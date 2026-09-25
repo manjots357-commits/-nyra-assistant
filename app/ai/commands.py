@@ -2072,9 +2072,11 @@ COMMAND_REGISTRY: list[Command] = [
         name="spotify_search_play",
         permission=PermissionLevel.SAFE,
         pattern=re.compile(
-            r"\b(?:spotify\s+te\s+)?(?P<query>.+?)\s+(?:chalaa|laa|play)\s*(?:kar|karo|do)?\s*$"
-            r"|\bplay\s+(?P<query2>.+?)\s+(?:on\s+)?spotify\b"
-            r"|\bspotify\s+(?:te\s+)?play\s+(?P<query3>.+)$"
+            # Anchored + negative lookahead: any phrase mentioning YouTube
+            # ("youtube te gaana laa") belongs to open_youtube, not Spotify.
+            r"^(?!.*\byoutube\b)(?:spotify\s+te\s+)?(?P<query>.+?)\s+(?:chalaa|laa|play)\s*(?:kar|karo|do)?\s*$"
+            r"|^(?!.*\byoutube\b).*?\bplay\s+(?P<query2>.+?)\s+(?:on\s+)?spotify\b"
+            r"|^(?!.*\byoutube\b).*?\bspotify\s+(?:te\s+)?play\s+(?P<query3>.+)$"
         ),
         handle=_handle_spotify_search_play,
         description='"Arijit Singh chalaa", "play Shape of You on spotify" — searches and plays.',
@@ -2083,11 +2085,13 @@ COMMAND_REGISTRY: list[Command] = [
         name="spotify_volume",
         permission=PermissionLevel.SAFE,
         pattern=re.compile(
+            # "spotify" is REQUIRED: plain "volume 50" / "volume 50 kar de"
+            # is the SYSTEM volume (volume_set), not Spotify's.
             r"\bspotify\s+volume\s+(?P<vol>\d+)\b"
-            r"|\b(?:spotify\s+)?volume\s+(?:set\s+)?(?:to\s+)?(?P<vol2>\d+)\s*%?\b"
+            r"|\bspotify\s+volume\s+(?:set\s+)?(?:to\s+)?(?P<vol2>\d+)\s*%?\b"
         ),
         handle=_handle_spotify_volume,
-        description='"spotify volume 70", "volume 50" — sets Spotify volume.',
+        description='"spotify volume 70", "spotify volume set to 80" — sets Spotify volume.',
     ),
     Command(
         name="spotify_recent",
@@ -2234,10 +2238,14 @@ COMMAND_REGISTRY: list[Command] = [
         permission=PermissionLevel.LOW_RISK,
         pattern=re.compile(
             r"\b(?:open|launch|start)\s+(?:up\s+)?youtube\b"
-            r"|\byoutube" + _HINGLISH_OPEN_SUFFIX
+            r"|\byoutube" + _HINGLISH_OPEN_SUFFIX +
+            # Play intent on YouTube ("youtube te gaana laa", "play X on
+            # youtube") -- must not fall through to spotify_search_play.
+            r"|\byoutube\s+(?:te|pe|par|on|vich)\s+.*\b(?:chalaa|chala|chalao|laa|la|lagaa|laga|play)\b"
+            r"|\bplay\s+.+?\s+(?:on\s+|in\s+)?youtube\b"
         ),
         handle=_handle_open_youtube,
-        description='"open/launch/start YouTube", or "YouTube kholo" — opens youtube.com in the default browser.',
+        description='"open/launch/start YouTube", "YouTube kholo", or "youtube te gaana laa" — opens youtube.com in the default browser.',
     ),
     Command(
         name="open_downloads",
