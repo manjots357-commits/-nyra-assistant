@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CYBER AI</title>
+<style>
+  :root{
+    --bg:#05070a; --panel:#0b0f16; --panel-2:#0e1420;
+    --line:rgba(0,229,255,0.14); --cyan:#00e5ff; --cyan-dim:#0891a8;
+    --text:#dbe7ee; --text-dim:#7b8b98; --ok:#28e0a0; --warn:#ffb020; --err:#ff4d6d;
+    --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:radial-gradient(circle at 50% -10%, #0c1622 0%, var(--bg) 60%);
+    color:var(--text); font-family:var(--font); min-height:100vh;
+  }
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px 28px; border-bottom:1px solid var(--line);
+    background:rgba(6,10,16,0.7); backdrop-filter:blur(6px);
+    position:sticky; top:0; z-index:10;
+  }
+  .brand{display:flex; align-items:center; gap:12px;}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--cyan);
+    box-shadow:0 0 12px var(--cyan);}
+  .brand h1{font-size:18px; letter-spacing:4px; margin:0; font-weight:600;}
+  .brand small{color:var(--text-dim); letter-spacing:2px; font-size:11px;}
+  #statePill{
+    padding:6px 14px; border-radius:20px; border:1px solid var(--line);
+    font-size:12px; letter-spacing:2px; color:var(--cyan);
+  }
+  main{max-width:1180px; margin:0 auto; padding:28px;}
+  .grid{display:grid; grid-template-columns: 320px 1fr; gap:24px;}
+  @media (max-width: 880px){ .grid{grid-template-columns:1fr;} }
+
+  .core-card{
+    background:linear-gradient(180deg, var(--panel), var(--panel-2));
+    border:1px solid var(--line); border-radius:16px; padding:28px;
+    display:flex; flex-direction:column; align-items:center; gap:18px;
+  }
+  .orb{
+    width:150px; height:150px; border-radius:50%; position:relative;
+    background:radial-gradient(circle at 35% 30%, rgba(0,229,255,0.35), rgba(0,229,255,0.02) 65%);
+    border:1px solid var(--line);
+  }
+  .orb::before, .orb::after{
+    content:""; position:absolute; inset:0; border-radius:50%;
+    border:1px solid var(--cyan-dim); opacity:0.5;
+    animation: pulse 3.5s ease-in-out infinite;
+  }
+  .orb::after{ animation-delay:1.2s; }
+  @keyframes pulse{
+    0%{ transform:scale(0.75); opacity:0.6; }
+    70%{ transform:scale(1.25); opacity:0; }
+    100%{ transform:scale(1.25); opacity:0; }
+  }
+  .orb.listening::before, .orb.listening::after{ animation-duration:1.4s; border-color:var(--cyan); }
+  .orb-label{font-size:13px; letter-spacing:3px; color:var(--text-dim);}
+
+  .cards{display:flex; flex-direction:column; gap:10px; width:100%;}
+  .row{display:flex; justify-content:space-between; font-size:13px; padding:8px 0;
+    border-bottom:1px dashed rgba(255,255,255,0.06);}
+  .row span:first-child{color:var(--text-dim);}
+  .badge{padding:2px 10px; border-radius:10px; font-size:11px; letter-spacing:1px;}
+  .badge.on{color:var(--ok); border:1px solid var(--ok);}
+  .badge.off{color:var(--text-dim); border:1px solid var(--text-dim);}
+  .badge.err{color:var(--err); border:1px solid var(--err);}
+  .badge.busy{color:var(--warn); border:1px solid var(--warn);}
+  #voiceResult{font-size:13px; line-height:1.6; margin-top:6px;}
+  #voiceResult .k{color:var(--text-dim); font-size:11px; letter-spacing:1px;}
+  #voiceResult .v{color:var(--text);}
+  #voiceResult.err .v{color:var(--err);}
+
+  .panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:16px;
+    padding:22px; margin-bottom:20px;
+  }
+  .panel h2{margin:0 0 16px 0; font-size:13px; letter-spacing:3px; color:var(--cyan-dim);}
+  .stat-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr)); gap:14px;}
+  .stat{background:var(--panel-2); border:1px solid var(--line); border-radius:12px; padding:14px;}
+  .stat .val{font-size:22px; font-weight:600;}
+  .stat .lbl{font-size:11px; color:var(--text-dim); letter-spacing:1px; margin-top:4px;}
+  .bar{height:5px; border-radius:3px; background:rgba(255,255,255,0.08); margin-top:8px; overflow:hidden;}
+  .bar > i{display:block; height:100%; background:var(--cyan);}
+
+  #log{max-height:280px; overflow-y:auto; font-size:12.5px; font-family:Consolas, monospace;}
+  #log .line{padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.04); color:var(--text-dim);}
+  #log .line b{color:var(--text); font-weight:500;}
+  .toolbar{display:flex; justify-content:flex-end; margin-bottom:10px;}
+  button{
+    background:transparent; border:1px solid var(--cyan-dim); color:var(--cyan);
+    padding:6px 14px; border-radius:8px; font-size:12px; letter-spacing:1px; cursor:pointer;
+  }
+  button:hover{background:rgba(0,229,255,0.08);}
+  button.danger{border-color:var(--err); color:var(--err);}
+
+  #loginOverlay{
+    position:fixed; inset:0; background:rgba(2,4,7,0.92); display:flex;
+    align-items:center; justify-content:center; z-index:50;
+  }
+  #loginBox{background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:32px; width:360px; text-align:center;}
+  #loginBox input{
+    width:100%; padding:10px 12px; margin:14px 0; background:var(--panel-2);
+    border:1px solid var(--line); border-radius:8px; color:var(--text); font-size:13px;
+  }
+  #loginBox p{color:var(--text-dim); font-size:12.5px; line-height:1.5;}
+  [hidden]{display:none!important;}
+</style>
+</head>
+<body>
+
+<div id="loginOverlay">
+  <div id="loginBox">
+    <h2 style="letter-spacing:3px;color:var(--cyan);">CYBER AI</h2>
+    <p>Enter the dashboard token printed in your server console/log
+    (<code>logs/cyber-ai.log</code>) to connect.</p>
+    <input id="tokenInput" type="password" placeholder="dashboard token" autocomplete="off" />
+    <button onclick="saveToken()">CONNECT</button>
+  </div>
+</div>
+
+<header>
+  <div class="brand">
+    <div class="dot"></div>
+    <div>
+      <h1>CYBER&nbsp;AI</h1>
+      <small>PERSONAL COMMAND LAYER</small>
+    </div>
+  </div>
+  <div id="statePill">STANDBY</div>
+</header>
+
+<main>
+  <div class="grid">
+    <div class="core-card">
+      <div class="orb" id="orb"></div>
+      <div class="orb-label" id="orbLabel">STANDBY</div>
+      <div class="cards" style="width:100%;">
+        <div class="row"><span>AI STATUS</span><span id="aiStatus" class="badge off">STANDBY</span></div>
+        <div class="row"><span>MICROPHONE</span><span id="micStatus" class="badge off">OFF</span></div>
+        <div class="row"><span>WAKE WORD</span><span id="wakeStatus" class="badge off">OFF</span></div>
+        <div class="row"><span>NETWORK</span><span id="netStatus" class="badge off">—</span></div>
+      </div>
+      <button class="danger" style="width:100%;" onclick="emergencyStop()">STOP ALL TASKS</button>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h2>SYSTEM STATUS</h2>
+        <div class="stat-grid">
+          <div class="stat"><div class="val" id="cpuVal">--%</div><div class="lbl">CPU</div>
+            <div class="bar"><i id="cpuBar" style="width:0%"></i></div></div>
+          <div class="stat"><div class="val" id="ramVal">--%</div><div class="lbl">RAM</div>
+            <div class="bar"><i id="ramBar" style="width:0%"></i></div></div>
+          <div class="stat"><div class="val" id="diskVal">--%</div><div class="lbl">STORAGE</div>
+            <div class="bar"><i id="diskBar" style="width:0%"></i></div></div>
+          <div class="stat"><div class="val" id="battVal">--</div><div class="lbl">BATTERY</div></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="toolbar">
+          <button id="voiceTestBtn" onclick="testVoice()">TEST VOICE</button>
+        </div>
+        <h2>VOICE I/O (PHASE 2)</h2>
+        <p style="color:var(--text-dim); font-size:12.5px; margin:0 0 4px 0;">
+          Click, then speak a short test command. Uses your laptop's real
+          microphone/speakers (not the browser's) via the local server.
+        </p>
+        <div id="voiceResult"></div>
+      </div>
+
+      <div class="panel">
+        <div class="toolbar">
+          <button id="wakeToggleBtn" onclick="toggleWakeWord()">START WAKE WORD</button>
+        </div>
+        <h2>WAKE WORD (PHASE 3)</h2>
+        <p style="color:var(--text-dim); font-size:12.5px; margin:0 0 4px 0;">
+          While listening, CYBER AI stays in STANDBY and only starts a
+          command capture after hearing <b>"Hey Cyber"</b> or
+          <b>"Hello Cyber"</b> — it does not process anything else you say.
+        </p>
+        <div id="wakeResult" style="font-size:13px; color:var(--text-dim);"></div>
+      </div>
+
+      <div class="panel">
+        <h2>CONFIGURATION</h2>
+        <div class="stat-grid" id="configGrid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));"></div>
+      </div>
+
+      <div class="panel">
+        <div class="toolbar">
+          <button onclick="clearLog()">CLEAR LOG</button>
+        </div>
+        <h2>ACTIVITY LOG</h2>
+        <div id="log"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+let TOKEN = "";
+let wakeEnabled = false;
+let wakeTogglePending = false;
+
+function saveToken(){
+  TOKEN = document.getElementById('tokenInput').value.trim();
+  if(!TOKEN) return;
+  document.getElementById('loginOverlay').setAttribute('hidden','');
+  refresh();
+  setInterval(refresh, 4000);
+}
+
+async function api(path, opts={}){
+  opts.headers = Object.assign({}, opts.headers, {"Authorization": "Bearer " + TOKEN});
+  const res = await fetch(path, opts);
+  if(res.status === 401){ document.getElementById('loginOverlay').removeAttribute('hidden'); throw new Error('unauthorized'); }
+  return res.json();
+}
+
+function pct(el, bar, value){
+  el.textContent = value.toFixed(0) + "%";
+  bar.style.width = Math.min(100, value) + "%";
+}
+
+async function refresh(){
+  try{
+    const data = await api('/api/status');
+    const aiEl = document.getElementById('aiStatus');
+    aiEl.textContent = data.ai_status;
+    aiEl.className = 'badge ' + (
+      data.ai_status === 'ERROR' ? 'err' :
+      data.ai_status === 'STANDBY' ? 'off' : 'busy'
+    );
+    document.getElementById('micStatus').textContent = data.microphone;
+    document.getElementById('micStatus').className = 'badge ' + (data.microphone==='ACTIVE' ? 'on':'off');
+    document.getElementById('wakeStatus').textContent = data.wake_word;
+    document.getElementById('wakeStatus').className = 'badge ' + (data.wake_word==='ON' ? 'on':'off');
+
+    wakeEnabled = data.wake_word === 'ON';
+    const wakeBtn = document.getElementById('wakeToggleBtn');
+    if (!wakeTogglePending) wakeBtn.textContent = wakeEnabled ? 'STOP WAKE WORD' : 'START WAKE WORD';
+    if (data.wake) {
+      const w = data.wake;
+      let msg = w.enabled
+        ? `Listening for "Hey Cyber" / "Hello Cyber" (engine: ${w.engine}).`
+        : 'Not listening — click START WAKE WORD to enable.';
+      if (w.last_detected_at) msg += ` Last detected: ${w.last_detected_at.replace('T',' ').slice(0,19)} UTC.`;
+      if (w.last_error) msg += ` Last error: ${w.last_error}`;
+      const wakeBox = document.getElementById('wakeResult');
+      wakeBox.style.color = w.last_error ? 'var(--err)' : 'var(--text-dim)';
+      wakeBox.textContent = msg;
+    }
+
+    document.getElementById('orbLabel').textContent = data.ai_status;
+    document.getElementById('statePill').textContent = data.ai_status;
+    document.getElementById('orb').className = 'orb' + (
+      (data.ai_status==='LISTENING' || data.ai_status==='SPEAKING') ? ' listening':''
+    );
+
+    // Live countdown while a voice test's single continuous recording
+    // is in progress (voice.listen_total is only nonzero during that).
+    if (data.ai_status === 'LISTENING' && data.voice && data.voice.listen_total > 0) {
+      const box = document.getElementById('voiceResult');
+      box.className = '';
+      const remaining = Math.ceil(data.voice.listen_remaining);
+      box.innerHTML = `<div class="k">LISTENING</div><div class="v">${remaining}s remaining (of ${data.voice.listen_total}s) — speak your command now.</div>`;
+    }
+
+    const s = data.system;
+    pct(document.getElementById('cpuVal'), document.getElementById('cpuBar'), s.cpu_percent);
+    pct(document.getElementById('ramVal'), document.getElementById('ramBar'), s.ram_percent);
+    pct(document.getElementById('diskVal'), document.getElementById('diskBar'), s.disk_percent);
+    document.getElementById('battVal').textContent = s.battery ? (s.battery.percent + "%" + (s.battery.plugged_in? " ⚡":"")) : "N/A";
+    const net = document.getElementById('netStatus');
+    net.textContent = s.network_connected ? "CONNECTED" : "OFFLINE";
+    net.className = 'badge ' + (s.network_connected ? 'on':'off');
+
+    const cfgGrid = document.getElementById('configGrid');
+    cfgGrid.innerHTML = "";
+    for(const [k,v] of Object.entries(data.config)){
+      const div = document.createElement('div');
+      div.className = 'stat';
+      div.innerHTML = `<div class="val" style="font-size:14px;">${v}</div><div class="lbl">${k.replace(/_/g,' ').toUpperCase()}</div>`;
+      cfgGrid.appendChild(div);
+    }
+
+    const act = await api('/api/activity?limit=40');
+    const log = document.getElementById('log');
+    log.innerHTML = act.items.map(i =>
+      `<div class="line"><b>${i.timestamp.replace('T',' ').slice(0,19)}</b> — [${i.source}] ${i.event}${i.detail? ' — '+i.detail: ''}</div>`
+    ).join('');
+  }catch(e){ /* swallow — overlay already shown on auth failure */ }
+}
+
+async function clearLog(){
+  await api('/api/activity', {method:'DELETE'});
+  refresh();
+}
+
+async function toggleWakeWord(){
+  const btn = document.getElementById('wakeToggleBtn');
+  wakeTogglePending = true;
+  btn.disabled = true;
+  const startingUp = !wakeEnabled;
+  btn.textContent = startingUp ? 'STARTING…' : 'STOPPING…';
+  try{
+    const path = wakeEnabled ? '/api/wakeword/stop' : '/api/wakeword/start';
+    const res = await fetch(path, {method:'POST', headers:{"Authorization":"Bearer "+TOKEN}});
+    const data = await res.json();
+    if(!res.ok){
+      const box = document.getElementById('wakeResult');
+      box.style.color = 'var(--err)';
+      box.textContent = data.detail || 'Failed to toggle wake word.';
+    }
+  }catch(e){
+    const box = document.getElementById('wakeResult');
+    box.style.color = 'var(--err)';
+    box.textContent = 'Could not reach the server.';
+  } finally {
+    wakeTogglePending = false;
+    btn.disabled = false;
+    refresh();
+  }
+}
+
+function emergencyStop(){
+  alert('Emergency stop will be wired up in Phase 12 (Security & Permissions). No automations are running yet in Phase 1.');
+}
+
+let voicePolling = null;
+
+async function testVoice(){
+  const btn = document.getElementById('voiceTestBtn');
+  const box = document.getElementById('voiceResult');
+  btn.disabled = true;
+  box.className = '';
+  box.innerHTML = '<div class="k">LISTENING…</div><div class="v">Speak your test command now.</div>';
+
+  // Poll faster while the test is running so the orb/status feel live.
+  if (voicePolling) clearInterval(voicePolling);
+  voicePolling = setInterval(refresh, 700);
+
+  try{
+    const res = await fetch('/api/voice/test', {method:'POST', headers:{"Authorization":"Bearer "+TOKEN}});
+    const data = await res.json();
+    if(res.ok && data.ok){
+      box.className = '';
+      box.innerHTML = `<div class="k">HEARD</div><div class="v">${data.transcript || '(nothing recognized)'}</div>
+        <div class="k" style="margin-top:8px;">RESPONDED</div><div class="v">${data.response}</div>`;
+    } else {
+      box.className = 'err';
+      box.innerHTML = `<div class="k">FAILED</div><div class="v">${data.error || 'Unknown error'}</div>`;
+    }
+  }catch(e){
+    box.className = 'err';
+    box.innerHTML = `<div class="k">FAILED</div><div class="v">Could not reach the server.</div>`;
+  } finally {
+    btn.disabled = false;
+    clearInterval(voicePolling);
+    voicePolling = null;
+    refresh();
+  }
+}
+</script>
+</body>
+</html>

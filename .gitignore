@@ -1,0 +1,56 @@
+# ============================================================
+# NYRA / CYBER AI - .gitignore
+# Rule: NOTHING secret or personal ever goes to GitHub.
+# ============================================================
+
+# --- Secrets & keys (all .env variants except the template) ---
+.env
+.env.*
+!.env.example
+env_*.txt
+*.env.txt
+sk-*.txt
+*api*key*.txt
+*secret*
+!**/test*secret*.py
+*.pem
+*.key
+credentials*.json
+client_secret*.json
+token*.json
+*_token.json
+mcp_config.json
+
+# --- Personal data (memory DB, OAuth tokens, schedules, episodes) ---
+data/
+
+# --- Logs & test output (logs can contain transcripts/errors) ---
+logs/
+*.log
+*.log.*
+pytest_*.txt
+*_log.txt
+
+# --- Local backups & Claude/IDE working files ---
+Claude outputs/
+*.bak
+*.bak_*
+.claude/
+cyber-laptop-agent/
+.agents/
+
+# --- Build output / large binaries / audio samples ---
+dist/
+*.zip
+*.mp3
+*.wav
+*.mp4
+voice_samples*/
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/

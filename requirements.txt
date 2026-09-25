@@ -1,0 +1,47 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+python-dotenv==1.0.1
+psutil==6.0.0
+pydantic==2.9.2
+websockets==13.1
+aiosqlite==0.20.0
+
+# --- Phase 2: Voice I/O ---
+numpy==1.26.4
+scipy==1.13.1
+sounddevice==0.4.7
+faster-whisper==1.0.3
+pyttsx3==2.90
+# Neural TTS (TTS_PROVIDER=edge, the default) — Microsoft Edge's free,
+# keyless neural voices. NOT pinned with ==: Microsoft rotates the auth
+# token this endpoint requires and older releases stop working, so a
+# floor is safer here than an exact pin. pyttsx3 above stays the offline
+# fallback and is what runs if this is missing or the network is down.
+edge-tts>=6.1.12
+# Audio playback for the MP3 edge-tts returns. soundfile (libsndfile)
+# decodes it to a numpy array that the already-present sounddevice plays;
+# playsound is kept as a secondary backend. See _AUDIO_PLAYERS in
+# app/voice/tts.py — if both are missing, a ctypes/winmm path still works.
+soundfile>=0.12.1
+playsound==1.2.2
+# pywin32 -- Windows SAPI (pyttsx3's driver) already pulls this in
+# transitively, so it was working without ever being declared here.
+# Phase 13's startup-check audit made that gap visible: it's also a
+# direct, explicit dependency of app/notifications/tools.py (Phase 10's
+# desktop balloon notifications, via win32gui/win32api/win32con) and
+# app/voice/tts.py's local-voice enumeration, so it's listed explicitly
+# now rather than relying on pyttsx3 to keep bundling it.
+pywin32==312
+
+# --- Phase 6: Browser automation ---
+# Optional. Only needed for the "open the browser" / "go to <site>" /
+# "search for <query>" voice commands (app/browser/*). The rest of
+# CYBER AI imports and runs fine without it. After installing, also run
+# `playwright install chromium` once to download the browser binary.
+# playwright==1.47.0
+
+# --- Phase 2/3: Vision (Eyes + Watch) ---
+# Optional. Only needed for the "camera vekh" / "vekh ke dass" voice
+# commands (app/vision/capture.py). Everything else imports and runs
+# fine without it; NYRA just says the install line out loud instead.
+# opencv-python==4.10.0.84

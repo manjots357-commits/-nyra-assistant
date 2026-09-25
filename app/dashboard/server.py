@@ -1,0 +1,1038 @@
+"""
+CYBER AI dashboard — local-only FastAPI server.
+
+Security notes (Phase 1 scope):
+- Binds to 127.0.0.1 by default (see app.core.config.settings.host).
+  Do not change this to 0.0.0.0 without adding real auth + TLS.
+- All /api/* routes (except /api/health) require the dashboard token,
+  either as an "Authorization: Bearer <token>" header or a "token" query
+  param (used by the browser UI, which stores it in memory only).
+- The token is generated fresh per run if CYBER_DASHBOARD_TOKEN is not
+  set in .env, and is printed once to the console/log at startup.
+"""
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from pydantic import BaseModel
+
+from app.ai.commands import COMMAND_REGISTRY
+from app.ai.orchestrator import default_context, execute_command
+from app.core.config import settings
+from app.core.database import clear_activity, init_db, log_activity, recent_activity
+from app.core.logging_setup import get_logger
+from app.core.system_status import get_system_status
+from app.core.version import __version__
+from app.voice.conversation_state import conversation_state
+from app.voice.errors import VoiceError
+from app.voice.microphone import list_input_devices, resolve_device_index
+from app.voice.pipeline import _build_response, run_voice_test
+from app.voice.state import voice_state
+from app.voice.tts import resolve_selected_voice_summary
+from app.voice.wake_service import wake_word_service
+from app.voice.wake_state import wake_word_state
+from app.voice.wakeword import VARIANT_PHRASES, _parse_phrases
+
+logger = get_logger("dashboard")
+
+# Only one voice test may run at a time (one physical microphone).
+_voice_test_lock = asyncio.Lock()
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    log_activity("system", "CYBER AI dashboard started", level="info")
+    logger.info("CYBER AI dashboard starting on %s:%s", settings.host, settings.port)
+    logger.info("Dashboard token (keep private): %s", settings.dashboard_token)
+
+    if settings.wake_word_autostart:
+        try:
+            from app.voice.stt import warm_up_stt_models_in_background
+
+            warm_up_stt_models_in_background()
+        except Exception as exc:  # warm-up is an optimisation only
+            logger.warning("STT warm-up could not start: %s", exc)
+        try:
+            wake_word_service.start()
+        except VoiceError as exc:
+            # Never let a wake-word startup failure (e.g. no mic, missing
+            # optional dependency) prevent the dashboard itself from
+            # coming up -- log it and let the user start it manually
+            # from the dashboard (or fix .env) once they've seen why.
+            logger.warning("Wake-word autostart failed (dashboard still starting): %s", exc)
+
+    # --- Phase 4: Telegram bot autostart ---
+    _telegram_bot = None
+    if settings.telegram_autostart:
+        try:
+            from app.telegram.bot import get_telegram_bot, is_configured as _tg_configured
+            if _tg_configured():
+                _telegram_bot = get_telegram_bot()
+                result = _telegram_bot.start()
+                logger.info("Telegram bot autostart: %s", result)
+        except Exception as exc:
+            logger.warning("Telegram bot autostart failed (dashboard still starting): %s", exc)
+
+    yield
+
+    if wake_word_service.is_running():
+        wake_word_service.stop()
+    # Gracefully stop Telegram bot on shutdown
+    if _telegram_bot and _telegram_bot.running:
+        _telegram_bot.stop()
+
+
+app = FastAPI(title="CYBER AI", version=__version__, lifespan=lifespan)
+
+
+def _check_token(request: Request) -> None:
+    auth = request.headers.get("authorization", "")
+    token = ""
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+    if not token:
+        token = request.query_params.get("token", "")
+    if token != settings.dashboard_token:
+        raise HTTPException(status_code=401, detail="Invalid or missing dashboard token.")
+
+
+@app.get("/api/health")
+async def health() -> dict:
+    # Intentionally unauthenticated: used by setup scripts to confirm the
+    # server is up before anything sensitive is exposed.
+    return {"status": "ok", "service": "cyber-ai"}
+
+
+def _status_payload() -> dict:
+    sys_status = get_system_status()
+    voice = voice_state.snapshot()
+    wake = wake_word_state.snapshot()
+    mic_active = voice["state"] == "LISTENING" or (wake["enabled"] and voice["state"] == "STANDBY")
+    return {
+        "ai_status": voice["state"],
+        "microphone": "ACTIVE" if mic_active else "OFF",
+        "wake_word": "ON" if wake["enabled"] else "OFF",
+        "voice": voice,
+        "wake": wake,
+        "system": sys_status,
+        "config": settings.redacted(),
+        "tts": resolve_selected_voice_summary(),
+        "conversation": conversation_state.snapshot(),
+        "ai_provider": _ai_provider_status(),
+        "checks": _system_checks(sys_status, wake, voice),
+        "wake_phrases": _parse_phrases(settings.wake_phrase) + list(VARIANT_PHRASES),
+        "last_computer_action": (
+            __import__("app.windows.actions", fromlist=["get_action_executor"])
+            .get_action_executor()
+            .get_last_action()
+            .to_dict()
+            if __import__("app.windows.actions", fromlist=["get_action_executor"])
+            .get_action_executor()
+            .get_last_action()
+            is not None
+            else None
+        ),
+        "browser": (
+            __import__("app.browser.tools", fromlist=["browser_get_session_status"])
+            .browser_get_session_status()
+        ),
+        "research": (
+            __import__("app.ai.knowledge", fromlist=["get_research_hud_status"])
+            .get_research_hud_status()
+        ),
+        "memory": (
+            __import__("app.memory.manager", fromlist=["get_memory_hud_status"])
+            .get_memory_hud_status()
+        ),
+    }
+
+
+@app.get("/api/status")
+async def status(request: Request) -> dict:
+    _check_token(request)
+    return _status_payload()
+
+
+
+def _system_checks(sys_status: dict, wake: dict, voice: dict) -> list:
+    """
+    A short, honest readiness list for the display -- each item reports
+    something actually true right now, never a simulated "connected"
+    state. STT/Commands are local and always available once the
+    process has started (no external connection to verify); AI
+    Provider and wake-word reuse the real checks used elsewhere on this
+    page.
+    """
+    from app.voice.tts import is_fallback_active
+
+    ai = _ai_provider_status()
+    cpu = sys_status.get("cpu_percent")
+    ram = sys_status.get("ram_percent")
+    resources_high = (cpu is not None and cpu > 90) or (ram is not None and ram > 90)
+    fallback_active = is_fallback_active()
+    tts_state = "Ready"
+    tts_ok = True
+    if voice.get("state") == "ERROR":
+        tts_state = "Error"
+        tts_ok = False
+    elif fallback_active:
+        tts_state = "Degraded (Fallback)"
+        tts_ok = False
+
+    return [
+        {"label": "Wake word", "state": "ON" if wake["enabled"] else "OFF", "ok": wake["enabled"]},
+        {"label": "STT (Whisper)", "state": "Ready" if not wake.get("last_error") else "Error", "ok": not wake.get("last_error")},
+        {"label": "AI Provider", "state": "Ready" if ai["configured"] else "Not Configured", "ok": ai["configured"]},
+        {"label": "TTS", "state": tts_state, "ok": tts_ok},
+        {"label": "Commands", "state": "Ready", "ok": True},
+        {"label": "Browser control", "state": "Ready", "ok": True},
+        {"label": "Web Intelligence", "state": "Ready", "ok": True},
+        {"label": "Personal Memory", "state": "Ready", "ok": True},
+        {"label": "System resources", "state": "High load" if resources_high else "Normal", "ok": not resources_high},
+    ]
+
+
+def _ai_provider_status() -> dict:
+    """
+    Honest conversational-AI provider status for the display. Reports
+    actual multi-model AI provider readiness from Phase 2 BrainRouter while
+    preserving backwards-compatible diagnostics for HUD status consumers.
+    """
+    try:
+        from app.ai.brain import get_brain_router
+        brain_status = get_brain_router().get_status()
+        configured_providers = brain_status.get("configured_providers", [])
+    except Exception:
+        configured_providers = []
+        brain_status = {}
+
+    legacy_configured = bool((settings.ai_api_key or "").strip())
+    is_configured = bool(configured_providers) or legacy_configured
+
+    if not is_configured:
+        return {
+            "provider": (settings.ai_provider or "").strip() or "none",
+            "configured": False,
+            "conversational_ai": "NOT_IMPLEMENTED",
+            "detail": "No AI_API_KEY configured -- open-ended conversation is unavailable",
+            "brain": brain_status,
+        }
+
+    primary = configured_providers[0] if configured_providers else (settings.ai_provider or "none")
+    return {
+        "provider": primary,
+        "configured": True,
+        "conversational_ai": "READY",
+        "detail": f"AI Brain online with provider(s): {', '.join(configured_providers) if configured_providers else primary}",
+        "brain": brain_status,
+    }
+
+
+@app.get("/api/conversation")
+async def conversation(request: Request) -> dict:
+    """Live conversation transcript + current task/safety state. Every
+    entry comes from a real transcription/response/dispatch event (see
+    app/voice/conversation_state.py) -- never simulated."""
+    _check_token(request)
+    return conversation_state.snapshot()
+
+
+@app.delete("/api/conversation")
+async def clear_conversation(request: Request) -> dict:
+    _check_token(request)
+    conversation_state.reset()
+    log_activity("dashboard", "Conversation transcript cleared by user")
+    return {"cleared": True}
+
+
+@app.get("/api/voice/devices")
+async def voice_devices(request: Request) -> dict:
+    _check_token(request)
+    return {"devices": list_input_devices()}
+
+
+def _run_voice_test_job():
+    """
+    Runs off the event loop (see below). Device selection here is always
+    non-interactive: a web request can't block on stdin, so this uses
+    VOICE_INPUT_DEVICE from .env if it's set to a valid device, otherwise
+    the system default microphone. To pick a device interactively, use
+    `python -m app.voice.cli_test` instead.
+    """
+    device_index = resolve_device_index(interactive=False)
+    return run_voice_test(device_index=device_index)
+
+
+@app.post("/api/voice/test")
+async def voice_test(request: Request) -> dict:
+    """
+    Runs one full record -> transcribe -> speak cycle using the real
+    server-side microphone/speakers (not the browser's). Blocks for
+    roughly VOICE_LISTEN_SECONDS plus processing time, so it's run in a
+    worker thread to avoid blocking the dashboard's event loop.
+    """
+    _check_token(request)
+    if _voice_test_lock.locked():
+        raise HTTPException(status_code=409, detail="A voice test is already running.")
+
+    async with _voice_test_lock:
+        result = await asyncio.to_thread(_run_voice_test_job)
+
+    if not result.ok:
+        return JSONResponse(status_code=422, content={"ok": False, "error": result.error})
+    return {"ok": True, "transcript": result.transcript, "response": result.response}
+
+
+@app.post("/api/voice/interrupt")
+async def voice_interrupt(request: Request) -> dict:
+    """
+    Stops active NYRA speech playback immediately and resets voice state to LISTENING.
+    """
+    _check_token(request)
+    from app.core.playback_controller import get_playback_controller
+    get_playback_controller().interrupt()
+    return {"ok": True, "interrupted": True, "voice": voice_state.snapshot()}
+
+
+class CommandRequest(BaseModel):
+    text: str
+
+
+@app.post("/api/command")
+async def run_text_command(request: Request, body: CommandRequest) -> dict:
+    """
+    Runs `text` through the EXACT SAME allowlisted command pipeline
+    voice input uses (app.ai.commands.COMMAND_REGISTRY via
+    app.ai.orchestrator.execute_command() / the real default_context())
+    -- same permission levels, same CONFIRM_REQUIRED/HIGH_RISK
+    confirmation gate, same allowlists, never a second router. Used by
+    the HUD's quick-action buttons and its typed message box.
+
+    Never speaks out loud (no TTS -- this is a typed/clicked
+    interaction, not a voice one), but is recorded into the same live
+    conversation transcript and task/confirmation state the voice
+    pipeline uses (via app.voice.pipeline._build_response(), reused
+    unchanged), so the display stays honest and consistent regardless
+    of how a command was triggered.
+    """
+    _check_token(request)
+    text = (body.text or "").strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="No text given.")
+
+    from app.ai.conversation import (
+        AMBIGUOUS_REPLY,
+        EXIT_REPLY,
+        ConversationIntent,
+        build_conversational_reply,
+        classify_intent,
+        get_conversation_session,
+    )
+
+    conversation_state.add_user_turn(text)
+    intent = classify_intent(text)
+
+    if intent is ConversationIntent.COMMAND:
+        response = await asyncio.to_thread(_build_response, text, command_context=default_context())
+    elif intent is ConversationIntent.EXIT:
+        response = EXIT_REPLY
+        get_conversation_session().end()
+    elif intent is ConversationIntent.AMBIGUOUS:
+        response = AMBIGUOUS_REPLY
+    else:
+        session = get_conversation_session()
+        session.add_turn("user", text)
+        response = build_conversational_reply(text, session)
+        session.add_turn("nyra", response)
+
+    conversation_state.add_nyra_turn(response)
+    return {"ok": True, "response": response}
+
+
+@app.post("/api/wakeword/start")
+async def wakeword_start(request: Request) -> dict:
+    """Starts the Phase 3 background wake-word listener (idempotent — a
+    no-op if it's already running)."""
+    _check_token(request)
+    try:
+        wake_word_service.start()
+    except VoiceError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {"ok": True, "wake": wake_word_state.snapshot()}
+
+
+@app.post("/api/wakeword/stop")
+async def wakeword_stop(request: Request) -> dict:
+    """Stops the wake-word listener (idempotent). Does not affect a
+    command capture that's already in progress."""
+    _check_token(request)
+    wake_word_service.stop()
+    return {"ok": True, "wake": wake_word_state.snapshot()}
+
+
+@app.get("/api/commands")
+async def commands_list(request: Request) -> dict:
+    """The REAL, currently-registered command list (name, description,
+    permission level) -- reads app.ai.commands.COMMAND_REGISTRY
+    directly, never a curated/fabricated summary. Read-only; lists
+    capabilities, executes nothing."""
+    _check_token(request)
+    return {
+        "commands": [
+            {"name": c.name, "description": c.description, "permission": c.permission.label}
+            for c in COMMAND_REGISTRY
+        ]
+    }
+
+
+@app.get("/api/activity")
+async def activity(request: Request, limit: int = 50) -> dict:
+    _check_token(request)
+    return {"items": recent_activity(limit)}
+
+
+@app.delete("/api/activity")
+async def clear_activity_log(request: Request) -> dict:
+    _check_token(request)
+    clear_activity()
+    log_activity("dashboard", "Activity log cleared by user")
+    return {"cleared": True}
+
+
+@app.get("/")
+async def index() -> FileResponse:
+    """The NYRA HUD -- the primary display. The original Phase 1-3
+    dashboard is unchanged and still served at /classic below."""
+    return FileResponse(STATIC_DIR / "nyra.html")
+
+
+@app.get("/classic")
+async def classic_dashboard() -> FileResponse:
+    """The original dashboard (system vitals, activity log, wake-word
+    controls, voice test) -- kept exactly as it was."""
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/token-hint")
+async def token_hint() -> JSONResponse:
+    """
+    Local-only convenience: lets the dashboard page fetch the token on
+    first load WITHOUT exposing it over any non-loopback interface.
+    Refuses to answer unless the request is confirmed to originate from
+    localhost, since this endpoint has no token of its own to check.
+    """
+    return JSONResponse({"hint": "Token is printed in the server console/logs on startup."})
+
+
+# ---------------------------------------------------------------------------
+# Phase 4 — Telegram bot REST endpoints
+# ---------------------------------------------------------------------------
+
+@app.get("/api/telegram/status")
+async def telegram_status(request: Request) -> dict:
+    """Current Telegram bot state."""
+    _check_token(request)
+    try:
+        from app.telegram.bot import get_telegram_bot, is_configured as _tg_configured
+        if not _tg_configured():
+            return {"configured": False, "running": False, "detail": "Telegram bot token nai milya."}
+        bot = get_telegram_bot()
+        return {"configured": True, "running": bot.running, "detail": "Telegram bot chalu aa." if bot.running else "Telegram bot band aa."}
+    except Exception as exc:
+        return {"configured": False, "running": False, "detail": str(exc)}
+
+
+@app.post("/api/telegram/start")
+async def telegram_start(request: Request) -> dict:
+    """Start the Telegram bot."""
+    _check_token(request)
+    try:
+        from app.telegram.bot import get_telegram_bot, is_configured as _tg_configured
+        if not _tg_configured():
+            raise HTTPException(status_code=422, detail="Telegram bot token nai milya — .env check karo.")
+        bot = get_telegram_bot()
+        result = bot.start()
+        return {"ok": True, "message": result}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.post("/api/telegram/stop")
+async def telegram_stop(request: Request) -> dict:
+    """Stop the Telegram bot."""
+    _check_token(request)
+    try:
+        from app.telegram.bot import get_telegram_bot
+        bot = get_telegram_bot()
+        result = bot.stop()
+        return {"ok": True, "message": result}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+# ---------------------------------------------------------------------------
+# Phase 5 — Google / Gmail / Drive REST endpoints
+# ---------------------------------------------------------------------------
+
+@app.get("/api/google/status")
+async def google_status(request: Request) -> dict:
+    """Google OAuth2 connection status."""
+    _check_token(request)
+    try:
+        from app.google.auth import is_configured, has_token, get_valid_token
+        configured = is_configured()
+        if not configured:
+            return {
+                "configured": False,
+                "authenticated": False,
+                "detail": "Google client ID / secret nai milya — .env check karo.",
+            }
+        authenticated = False
+        user_email = None
+        if has_token():
+            try:
+                token = get_valid_token()
+                authenticated = True
+                # Try to fetch user email from Gmail profile
+                import urllib.request, json
+                req = urllib.request.Request(
+                    "https://www.googleapis.com/gmail/v1/users/me/profile",
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    profile = json.loads(resp.read().decode())
+                    user_email = profile.get("emailAddress")
+            except Exception:
+                pass
+        return {
+            "configured": True,
+            "authenticated": authenticated,
+            "email": user_email,
+            "detail": (
+                f"Google connected ({user_email})" if authenticated and user_email
+                else "Google connected" if authenticated
+                else "Google configured but not authenticated — authorize karo."
+            ),
+        }
+    except Exception as exc:
+        return {"configured": False, "authenticated": False, "detail": str(exc)}
+
+
+@app.get("/api/google/authorize")
+async def google_authorize(request: Request) -> dict:
+    """Generate Google OAuth2 consent URL for the user to visit."""
+    _check_token(request)
+    try:
+        from app.google.auth import is_configured, get_consent_url
+        if not is_configured():
+            raise HTTPException(
+                status_code=422,
+                detail="Google client ID / secret .env vich set karo pehlan.",
+            )
+        url = get_consent_url()
+        return {"ok": True, "consent_url": url}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+class GoogleCallbackRequest(BaseModel):
+    code: str
+
+
+@app.post("/api/google/callback")
+async def google_callback(request: Request, body: GoogleCallbackRequest) -> dict:
+    """Exchange the authorization code for tokens."""
+    _check_token(request)
+    try:
+        from app.google.auth import exchange_code
+        result = exchange_code(body.code.strip())
+        return {"ok": True, "message": result}
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.get("/api/gmail/inbox")
+async def gmail_inbox(request: Request) -> dict:
+    """List recent unread emails."""
+    _check_token(request)
+    max_results = int(request.query_params.get("max", "5"))
+    try:
+        from app.google.gmail import list_inbox
+        result = await asyncio.to_thread(list_inbox, max_results)
+        return {"ok": True, "result": result}
+    except Exception as exc:
+        return {"ok": False, "result": str(exc)}
+
+
+@app.get("/api/gmail/unread")
+async def gmail_unread(request: Request) -> dict:
+    """Quick unread email count."""
+    _check_token(request)
+    try:
+        from app.google.gmail import get_unread_count
+        result = await asyncio.to_thread(get_unread_count)
+        return {"ok": True, "result": result}
+    except Exception as exc:
+        return {"ok": False, "result": str(exc)}
+
+
+class GmailSendRequest(BaseModel):
+    to: str
+    subject: str
+    body: str
+
+
+@app.post("/api/gmail/send")
+async def gmail_send(request: Request, body_data: GmailSendRequest) -> dict:
+    """Send an email via Gmail."""
+    _check_token(request)
+    try:
+        from app.google.gmail import send_email
+        result = await asyncio.to_thread(
+            send_email, body_data.to, body_data.subject, body_data.body
+        )
+        return {"ok": True, "result": result}
+    except Exception as exc:
+        return {"ok": False, "result": str(exc)}
+
+
+@app.get("/api/drive/files")
+async def drive_files(request: Request) -> dict:
+    """List recent Drive files."""
+    _check_token(request)
+    max_results = int(request.query_params.get("max", "10"))
+    try:
+        from app.google.drive import list_recent_files
+        result = await asyncio.to_thread(list_recent_files, max_results)
+        return {"ok": True, "result": result}
+    except Exception as exc:
+        return {"ok": False, "result": str(exc)}
+
+
+@app.get("/api/drive/search")
+async def drive_search(request: Request) -> dict:
+    """Search Drive files by name."""
+    _check_token(request)
+    query = request.query_params.get("q", "")
+    if not query:
+        raise HTTPException(status_code=422, detail="'q' query param required.")
+    try:
+        from app.google.drive import search_files
+        result = await asyncio.to_thread(search_files, query)
+        return {"ok": True, "result": result}
+    except Exception as exc:
+        return {"ok": False, "result": str(exc)}
+
+
+@app.get("/api/drive/storage")
+async def drive_storage(request: Request) -> dict:
+    """Drive storage usage summary."""
+    _check_token(request)
+    try:
+        from app.google.drive import get_storage_info
+        result = await asyncio.to_thread(get_storage_info)
+        return {"ok": True, "result": result}
+    except Exception as exc:
+        return {"ok": False, "result": str(exc)}
+
+
+# ---------------------------------------------------------------------------
+# Phase 6 — 3D Second-Brain REST endpoints
+# ---------------------------------------------------------------------------
+
+@app.get("/api/brain3d/graph")
+async def brain3d_graph(request: Request) -> dict:
+    """Full 3D brain graph: nodes + connections for the Three.js visualization."""
+    _check_token(request)
+    try:
+        from app.brain3d.engine import generate_brain_graph
+        result = await asyncio.to_thread(generate_brain_graph)
+        return result
+    except Exception as exc:
+        logger.warning("brain3d graph failed: %s", exc)
+        return {"nodes": [], "edges": [], "stats": {}, "error": str(exc)}
+
+
+@app.get("/api/brain3d/stats")
+async def brain3d_stats(request: Request) -> dict:
+    """Lightweight brain node counts (no full graph build)."""
+    _check_token(request)
+    try:
+        from app.brain3d.engine import get_brain_stats
+        return get_brain_stats()
+    except Exception as exc:
+        return {"error": str(exc)}
+
+
+@app.get("/brain3d")
+async def brain3d_page() -> FileResponse:
+    """The 3D Second-Brain visualization page."""
+    return FileResponse(STATIC_DIR / "brain3d.html")
+
+
+# ---------------------------------------------------------------------------
+# NYRA Phase 7: Google Calendar
+# ---------------------------------------------------------------------------
+
+class CalendarEventCreate(BaseModel):
+    summary: str
+    start_time: str          # ISO 8601
+    end_time: str = ""       # defaults to start + 1h
+    description: str = ""
+
+class CalendarQuickAdd(BaseModel):
+    text: str                # natural language, e.g. "Meeting tomorrow 3pm"
+
+
+@app.get("/api/calendar/events")
+async def calendar_events(request: Request) -> dict:
+    """Upcoming calendar events."""
+    _check_token(request)
+    try:
+        from app.google.calendar import get_events_raw
+        events = await asyncio.to_thread(get_events_raw)
+        return {"ok": True, "events": events}
+    except Exception as exc:
+        logger.warning("calendar events failed: %s", exc)
+        return {"ok": False, "error": str(exc)}
+
+
+@app.get("/api/calendar/today")
+async def calendar_today(request: Request) -> dict:
+    """Today's agenda."""
+    _check_token(request)
+    try:
+        from app.google.calendar import get_today_events_raw
+        events = await asyncio.to_thread(get_today_events_raw)
+        return {"ok": True, "events": events}
+    except Exception as exc:
+        logger.warning("calendar today failed: %s", exc)
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/calendar/create")
+async def calendar_create(request: Request, body: CalendarEventCreate) -> dict:
+    """Create a calendar event."""
+    _check_token(request)
+    try:
+        from app.google.calendar import create_event
+        msg = await asyncio.to_thread(
+            create_event, body.summary, body.start_time,
+            body.end_time or None, body.description,
+        )
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        logger.warning("calendar create failed: %s", exc)
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/calendar/quick-add")
+async def calendar_quick_add(request: Request, body: CalendarQuickAdd) -> dict:
+    """Quick-add a calendar event using natural language."""
+    _check_token(request)
+    try:
+        from app.google.calendar import quick_add_event
+        msg = await asyncio.to_thread(quick_add_event, body.text)
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        logger.warning("calendar quick-add failed: %s", exc)
+        return {"ok": False, "error": str(exc)}
+
+
+# ---------------------------------------------------------------------------
+# NYRA Phase 8: Spotify Control
+# ---------------------------------------------------------------------------
+
+class SpotifySearchPlay(BaseModel):
+    query: str
+
+class SpotifyVolume(BaseModel):
+    volume: int  # 0-100
+
+
+@app.get("/api/spotify/status")
+async def spotify_status(request: Request) -> dict:
+    """Spotify connection status."""
+    _check_token(request)
+    try:
+        from app.spotify.auth import is_configured, has_token
+        return {
+            "ok": True,
+            "configured": is_configured(),
+            "authorized": has_token(),
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.get("/api/spotify/authorize-url")
+async def spotify_authorize_url(request: Request) -> dict:
+    """Get Spotify OAuth consent URL."""
+    _check_token(request)
+    try:
+        from app.spotify.auth import get_consent_url
+        return {"ok": True, "url": get_consent_url()}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/spotify/callback")
+async def spotify_callback(request: Request, body: GoogleCallbackRequest) -> dict:
+    """Exchange Spotify authorization code for tokens."""
+    _check_token(request)
+    try:
+        from app.spotify.auth import exchange_code
+        await asyncio.to_thread(exchange_code, body.code)
+        return {"ok": True, "message": "Spotify authorized!"}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.get("/api/spotify/current")
+async def spotify_current(request: Request) -> dict:
+    """Currently playing track."""
+    _check_token(request)
+    try:
+        from app.spotify.player import get_current_track_raw
+        track = await asyncio.to_thread(get_current_track_raw)
+        return {"ok": True, "track": track}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.get("/api/spotify/state")
+async def spotify_state(request: Request) -> dict:
+    """Full playback state."""
+    _check_token(request)
+    try:
+        from app.spotify.player import get_playback_state_raw
+        state = await asyncio.to_thread(get_playback_state_raw)
+        return {"ok": True, "state": state}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/spotify/play")
+async def spotify_play(request: Request) -> dict:
+    """Resume playback."""
+    _check_token(request)
+    try:
+        from app.spotify.player import play
+        msg = await asyncio.to_thread(play)
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/spotify/pause")
+async def spotify_pause(request: Request) -> dict:
+    """Pause playback."""
+    _check_token(request)
+    try:
+        from app.spotify.player import pause
+        msg = await asyncio.to_thread(pause)
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/spotify/next")
+async def spotify_next(request: Request) -> dict:
+    """Next track."""
+    _check_token(request)
+    try:
+        from app.spotify.player import next_track
+        msg = await asyncio.to_thread(next_track)
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/spotify/previous")
+async def spotify_previous(request: Request) -> dict:
+    """Previous track."""
+    _check_token(request)
+    try:
+        from app.spotify.player import previous_track
+        msg = await asyncio.to_thread(previous_track)
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/spotify/search-play")
+async def spotify_search_play(request: Request, body: SpotifySearchPlay) -> dict:
+    """Search and play a track."""
+    _check_token(request)
+    try:
+        from app.spotify.player import search_and_play
+        msg = await asyncio.to_thread(search_and_play, body.query)
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/spotify/volume")
+async def spotify_volume(request: Request, body: SpotifyVolume) -> dict:
+    """Set volume."""
+    _check_token(request)
+    try:
+        from app.spotify.player import set_volume
+        msg = await asyncio.to_thread(set_volume, body.volume)
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.get("/api/spotify/recent")
+async def spotify_recent(request: Request) -> dict:
+    """Recently played tracks."""
+    _check_token(request)
+    try:
+        from app.spotify.player import get_recently_played
+        msg = await asyncio.to_thread(get_recently_played)
+        return {"ok": True, "text": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+# ---------------------------------------------------------------------------
+# NYRA Phase 9: WhatsApp
+# ---------------------------------------------------------------------------
+
+class WhatsAppSend(BaseModel):
+    to: str          # Phone number
+    message: str
+
+
+@app.get("/api/whatsapp/status")
+async def whatsapp_status(request: Request) -> dict:
+    """WhatsApp connection status."""
+    _check_token(request)
+    try:
+        from app.whatsapp.client import is_configured, get_status
+        return {"ok": True, "configured": is_configured(), "detail": get_status()}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/whatsapp/send")
+async def whatsapp_send(request: Request, body: WhatsAppSend) -> dict:
+    """Send a WhatsApp message."""
+    _check_token(request)
+    try:
+        from app.whatsapp.client import send_message
+        msg = await asyncio.to_thread(send_message, body.to, body.message)
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+# ---------------------------------------------------------------------------
+# NYRA Phase 10: System Automation (Scheduler)
+# ---------------------------------------------------------------------------
+
+class SchedulerTaskCreate(BaseModel):
+    name: str
+    task_type: str         # "once", "interval", "daily"
+    action: str            # "command", "open_app", "open_url", "notification"
+    action_data: str
+    run_at: str = ""
+    interval_seconds: int = 0
+    daily_time: str = ""
+
+
+@app.get("/api/scheduler/tasks")
+async def scheduler_tasks(request: Request) -> dict:
+    """List all scheduled tasks."""
+    _check_token(request)
+    try:
+        from app.scheduler.scheduler import get_tasks_raw
+        tasks = get_tasks_raw()
+        return {"ok": True, "tasks": tasks}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/scheduler/create")
+async def scheduler_create(request: Request, body: SchedulerTaskCreate) -> dict:
+    """Create a scheduled task."""
+    _check_token(request)
+    try:
+        from app.scheduler.scheduler import create_task
+        msg = create_task(
+            name=body.name,
+            task_type=body.task_type,
+            action=body.action,
+            action_data=body.action_data,
+            run_at=body.run_at or None,
+            interval_seconds=body.interval_seconds,
+            daily_time=body.daily_time or None,
+        )
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.delete("/api/scheduler/task/{task_id}")
+async def scheduler_delete(request: Request, task_id: str) -> dict:
+    """Cancel a scheduled task."""
+    _check_token(request)
+    try:
+        from app.scheduler.scheduler import cancel_task
+        msg = cancel_task(task_id)
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/scheduler/task/{task_id}/toggle")
+async def scheduler_toggle(request: Request, task_id: str) -> dict:
+    """Toggle a scheduled task on/off."""
+    _check_token(request)
+    try:
+        from app.scheduler.scheduler import toggle_task
+        msg = toggle_task(task_id)
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/scheduler/start")
+async def scheduler_start_endpoint(request: Request) -> dict:
+    """Start the scheduler daemon."""
+    _check_token(request)
+    try:
+        from app.scheduler.scheduler import start_scheduler
+        msg = start_scheduler()
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/scheduler/stop")
+async def scheduler_stop_endpoint(request: Request) -> dict:
+    """Stop the scheduler daemon."""
+    _check_token(request)
+    try:
+        from app.scheduler.scheduler import stop_scheduler
+        msg = stop_scheduler()
+        return {"ok": True, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

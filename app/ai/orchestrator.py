@@ -1,0 +1,364 @@
+"""
+Phase 4 command orchestrator: transcript -> matched Command -> executed
+-> spoken response. This replaces Phase 2's fixed test acknowledgement
+(the old `_build_test_response` in app/voice/pipeline.py) with real —
+but strictly allowlisted — command execution. See app/ai/commands.py
+for the registry itself and the "no shell execution from voice" design;
+this module just walks that registry and reports the outcome.
+
+Heavy/optional pieces (the real launcher, real system status) are
+imported lazily inside `default_context()`, not at module load time,
+consistent with the lazy-import pattern used throughout app/voice/* —
+though in this case everything involved is stdlib/psutil, already a
+hard dependency, so this is about keeping import-time side effects
+minimal rather than making an optional dependency skippable.
+
+Permission enforcement (Phase 12): execute_command() is the SOLE place
+in this codebase that calls a Command's handler (verified by test —
+see tests/test_phase12.py) -- app/voice/pipeline.py and everything else
+that runs a voice command goes through this one function, so gating it
+here gates every real path with no alternate bypass. A SAFE/LOW_RISK
+command still runs immediately, exactly as always. A
+CONFIRM_REQUIRED/HIGH_RISK command's handler is NOT called here at all
+-- instead a PendingConfirmation is recorded (app/security/confirmation.py)
+and a spoken "say yes/no" prompt is returned; the action only actually
+runs if resolve_pending_confirmation(confirmed=True) is later called,
+which app/ai/commands.py's confirm_yes/confirm_no commands do. See
+_run_matched_command() and resolve_pending_confirmation() below.
+"""
+from __future__ import annotations
+
+from app.ai.commands import COMMAND_REGISTRY, Command, CommandContext, CommandError
+from app.core.database import log_activity
+from app.core.logging_setup import get_logger
+from app.security.confirmation import (
+    PendingConfirmation,
+    audit_log_entry,
+    get_confirmation_store,
+)
+from app.security.permissions import PermissionLevel
+
+logger = get_logger("ai.orchestrator")
+
+
+def _episode_status_text(episode_number: int) -> str:
+    """
+    Composes the full spoken status for "check episode <N>" / "show
+    episode <N> status": local workflow state (app/core/episodes.py) +
+    computed YouTube readiness (app/youtube/tools.py) + any prepared
+    social post states (app/social/tools.py). Lives here, not in
+    app/core/episodes.py, so that shared foundation module never has to
+    import back from app/youtube or app/social -- see episodes.py's
+    module docstring on layering.
+    """
+    from app.core.episode_studio import workspace_status_text
+    from app.core.episodes import get_episode, save_episode
+    from app.story.tools import story_analysis_status_text
+    from app.youtube.tools import check_episode_youtube_status
+
+    episode = get_episode(episode_number)
+    if episode is None:
+        return f"Episode {episode_number} has not been prepared yet."
+
+    youtube_status = check_episode_youtube_status(episode)
+    parts = [
+        f"state is {episode.state.value.replace('_', ' ').lower()}",
+        f"YouTube status is {youtube_status.replace('_', ' ').lower()}",
+        workspace_status_text(episode_number),
+        story_analysis_status_text(episode),
+    ]
+    if episode.social_posts:
+        platform_bits = ", ".join(
+            f"{platform} {post.get('state', 'DRAFT').lower()}"
+            for platform, post in sorted(episode.social_posts.items())
+        )
+        parts.append(f"social posts: {platform_bits}")
+    save_episode(episode)
+    return f"Episode {episode_number}: " + "; ".join(parts) + "."
+
+
+def default_context() -> CommandContext:
+    """The real CommandContext used in production — backed by the actual
+    launcher functions and real system status. Tests should build their
+    own CommandContext (or a duck-typed fake) instead of using this."""
+    from datetime import datetime
+
+    from app.automation.tools import (
+        git_pull,
+        git_status,
+        open_project_in_vscode,
+        run_build,
+        run_tests,
+    )
+    from app.browser.tools import (
+        browser_close_current_tab,
+        browser_go_back,
+        browser_go_forward,
+        browser_list_all_tabs,
+        browser_open_new_tab,
+        browser_safe_click_element,
+        browser_safe_fill_field,
+        browser_switch_to_tab,
+        close_browser,
+        get_page_info,
+        navigate,
+        open_browser,
+        read_page,
+        scroll,
+        search,
+    )
+    from app.command_center.tools import (
+        voice_approval_preview,
+        voice_approve_platform_publish,
+        voice_cancel_platform_publish,
+        voice_generate_metadata_fields,
+        voice_image_to_video,
+        voice_pipeline_status,
+        voice_publish_request,
+        voice_request_platform_publish,
+        voice_run_pipeline,
+        voice_run_stage,
+        voice_set_episode_visibility,
+    )
+    from app.core.episode_studio import voice_create_episode_workspace
+    from app.core.episodes import voice_prepare_episode
+    from app.story.tools import voice_analyze_episode_story
+    from app.core.config import PROJECT_ROOT
+    from app.core.system_status import get_system_status
+    from app.files.tools import create_file, create_folder, list_folder, move_file, open_approved_file, read_file
+    from app.memory.tools import forget, list_memories, recall, remember
+    from app.social.tools import voice_prepare_social_posts
+    from app.windows.launcher import (
+        close_application,
+        downloads_path,
+        focus_application,
+        is_app_running,
+        launch_application_verified,
+        launch_youtube_verified,
+        open_application,
+        open_folder,
+        open_url,
+    )
+    from app.youtube.tools import voice_check_youtube_ready, voice_prepare_youtube_upload
+
+    def _cyber_singh_folder_path() -> str:
+        from app.image.references import reference_root
+
+        return str(reference_root())
+
+    return CommandContext(
+        open_application=open_application,
+        open_url=open_url,
+        open_folder=open_folder,
+        downloads_path=downloads_path,
+        get_system_status=get_system_status,
+        now=datetime.now,
+        browser_open=open_browser,
+        browser_close=close_browser,
+        browser_navigate=navigate,
+        browser_search=search,
+        browser_read_page=read_page,
+        browser_scroll=scroll,
+        browser_get_info=get_page_info,
+        file_create_folder=create_folder,
+        file_create=create_file,
+        file_list=list_folder,
+        file_read=read_file,
+        file_move=move_file,
+        automation_open_vscode=open_project_in_vscode,
+        automation_git_status=git_status,
+        automation_git_pull=git_pull,
+        automation_run_tests=run_tests,
+        automation_run_build=run_build,
+        episode_prepare=voice_prepare_episode,
+        episode_status=_episode_status_text,
+        youtube_check_ready=voice_check_youtube_ready,
+        youtube_prepare_upload=voice_prepare_youtube_upload,
+        social_prepare_posts=voice_prepare_social_posts,
+        memory_remember=remember,
+        memory_recall=recall,
+        memory_forget=forget,
+        memory_list=list_memories,
+        episode_workspace_create=voice_create_episode_workspace,
+        episode_story_analyze=voice_analyze_episode_story,
+        command_center_run_stage=voice_run_stage,
+        command_center_run_pipeline=voice_run_pipeline,
+        command_center_status=voice_pipeline_status,
+        command_center_image_to_video=voice_image_to_video,
+        command_center_publish=voice_publish_request,
+        command_center_generate_metadata_fields=voice_generate_metadata_fields,
+        command_center_request_platform_publish=voice_request_platform_publish,
+        command_center_approve_platform_publish=voice_approve_platform_publish,
+        command_center_cancel_platform_publish=voice_cancel_platform_publish,
+        command_center_approval_preview=voice_approval_preview,
+        command_center_set_visibility=voice_set_episode_visibility,
+        app_launch_verified=launch_application_verified,
+        app_is_running=is_app_running,
+        cyber_singh_folder_path=_cyber_singh_folder_path,
+        youtube_open_verified=launch_youtube_verified,
+        app_focus=focus_application,
+        app_close=close_application,
+        file_open_approved=open_approved_file,
+        project_folder_path=lambda: str(PROJECT_ROOT),
+        browser_back=browser_go_back,
+        browser_forward=browser_go_forward,
+        browser_new_tab=browser_open_new_tab,
+        browser_switch_tab=browser_switch_to_tab,
+        browser_close_tab=browser_close_current_tab,
+        browser_list_tabs=browser_list_all_tabs,
+        browser_safe_click=browser_safe_click_element,
+        browser_safe_fill=browser_safe_fill_field,
+        web_research=lambda topic, engine=None: __import__("app.ai.knowledge", fromlist=["get_research_engine"]).get_research_engine().research_and_reply(prompt=topic, engine=engine or "duckduckgo"),
+    )
+
+
+class CommandResult:
+    __slots__ = ("ok", "command_name", "response", "error")
+
+    def __init__(self, ok: bool, command_name: str = "", response: str = "", error: str = ""):
+        self.ok = ok
+        self.command_name = command_name
+        self.response = response
+        self.error = error
+
+
+def find_command(transcript: str, registry: list[Command] | None = None):
+    """Return the (command, match) for the FIRST command in `registry`
+    whose pattern matches `transcript`, or (None, None) if nothing
+    matches. Order matters — see the comment in commands.py."""
+    for command in (registry if registry is not None else COMMAND_REGISTRY):
+        m = command.match(transcript)
+        if m:
+            return command, m
+    return None, None
+
+
+def execute_command(
+    transcript: str,
+    *,
+    context: CommandContext | None = None,
+    registry: list[Command] | None = None,
+) -> CommandResult:
+    """
+    Match `transcript` against the allowlisted command registry and run
+    whichever command matches. Never raises: an unrecognized transcript,
+    a command that fails, or a genuinely unexpected error all come back
+    as `CommandResult(ok=False, error=<a spoken-friendly message>)`
+    rather than propagating — the voice pipeline always has something
+    safe to say back to the user.
+    """
+    context = context if context is not None else default_context()
+    transcript = (transcript or "").strip()
+
+    if not transcript:
+        return CommandResult(ok=False, error="I didn't catch any words in that recording.")
+
+    command, match = find_command(transcript, registry)
+    if command is None:
+        logger.info("No command matched transcript: %r", transcript)
+        return CommandResult(
+            ok=False,
+            error=f'Sorry, I didn\'t understand that command: "{transcript}".',
+        )
+
+    if command.permission.requires_confirmation:
+        return _request_confirmation(command, match, context, transcript)
+
+    return _run_matched_command(command, match, context, transcript)
+
+
+def _run_matched_command(
+    command: Command, match: "object", context: CommandContext, transcript: str
+) -> CommandResult:
+    """
+    The actual execute-and-format-result step -- shared by the normal
+    SAFE/LOW_RISK path above and by resolve_pending_confirmation()'s
+    later re-execution of a previously gated CONFIRM_REQUIRED/HIGH_RISK
+    command. Never raises: see execute_command()'s own docstring.
+    """
+    try:
+        response = command.handle(match, context)
+        logger.info("Executed command %r for transcript %r", command.name, transcript)
+        log_activity("ai", f"Command executed: {command.name}", transcript)
+        return CommandResult(ok=True, command_name=command.name, response=response)
+    except CommandError as exc:
+        logger.warning("Command %r failed: %s", command.name, exc)
+        log_activity("ai", f"Command failed: {command.name}", str(exc), level="error")
+        return CommandResult(ok=False, command_name=command.name, error=str(exc))
+    except Exception as exc:  # pragma: no cover - safety net for the unexpected
+        logger.exception("Unexpected error executing command %r", command.name)
+        log_activity(
+            "ai", f"Command failed (unexpected): {command.name}", str(exc), level="error"
+        )
+        return CommandResult(
+            ok=False,
+            command_name=command.name,
+            error=f"Something went wrong running that command: {exc}",
+        )
+
+
+def _request_confirmation(
+    command: Command, match: "object", context: CommandContext, transcript: str
+) -> CommandResult:
+    """
+    Called instead of running the handler when command.permission is
+    CONFIRM_REQUIRED or HIGH_RISK. Records a PendingConfirmation (see
+    app/security/confirmation.py) and returns a spoken prompt -- the
+    handler is never invoked here. If another confirmation was already
+    pending, it is superseded (replaced) and audit-logged as such
+    rather than silently dropped.
+    """
+    store = get_confirmation_store()
+    pending = PendingConfirmation(command=command, match=match, context=context, transcript=transcript)
+    previous = store.set(pending)
+    if previous is not None:
+        audit_log_entry(
+            previous.command.name, previous.command.permission,
+            confirmed=False, result="superseded", detail=previous.transcript,
+        )
+
+    audit_log_entry(command.name, command.permission, confirmed=False, result="pending", detail=transcript)
+    logger.info("Command %r requires confirmation (%s); awaiting yes/no.", command.name, pending.id)
+
+    verb = "high-risk action" if command.permission == PermissionLevel.HIGH_RISK else "action"
+    description = command.description or command.name
+    message = (
+        f'That\'s a {verb} that requires confirmation: "{description}". '
+        'Say "yes" to confirm, or "no" to cancel.'
+    )
+    return CommandResult(ok=True, command_name=command.name, response=message)
+
+
+def resolve_pending_confirmation(confirmed: bool) -> CommandResult:
+    """
+    Resolves whatever confirmation is currently pending: if `confirmed`
+    is True, actually runs the gated command now (via
+    _run_matched_command(), the same execution/error-formatting path
+    every normal command uses) and audit-logs the real outcome; if
+    False, discards it and audit-logs a cancellation. Returns a plain
+    informational CommandResult (never an error) if nothing was
+    pending -- that's a normal condition (a stray "yes"/"no" with
+    nothing waiting on it), not a failure.
+    """
+    store = get_confirmation_store()
+    pending = store.get()
+    if pending is None:
+        return CommandResult(ok=True, response="There's nothing waiting for confirmation.")
+
+    store.clear()
+    command: Command = pending.command  # type: ignore[assignment]
+
+    if not confirmed:
+        audit_log_entry(command.name, command.permission, confirmed=False, result="cancelled", detail=pending.transcript)
+        logger.info("Cancelled pending action %r (%s)", command.name, pending.id)
+        description = command.description or command.name
+        return CommandResult(ok=True, command_name=command.name, response=f'Cancelled: "{description}".')
+
+    logger.info("Confirmed pending action %r (%s)", command.name, pending.id)
+    result = _run_matched_command(command, pending.match, pending.context, pending.transcript)
+    audit_log_entry(
+        command.name, command.permission, confirmed=True,
+        result="success" if result.ok else "failed",
+        detail=result.response if result.ok else result.error,
+    )
+    return result

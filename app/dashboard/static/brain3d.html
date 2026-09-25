@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NYRA — 3D Second Brain</title>
+<style>
+  :root {
+    --bg: #03050a;
+    --glass: rgba(13,19,29,0.78);
+    --line: rgba(110,190,255,0.12);
+    --ice: #63d4ff;
+    --violet: #9d7bff;
+    --pink: #ff9ecf;
+    --green: #33e0a1;
+    --orange: #ffb648;
+    --text: #e7f1f8;
+    --text-dim: #8092a3;
+    --font: "Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif;
+    --mono: "Cascadia Code",ui-monospace,"SF Mono",Consolas,monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Canvas fills everything */
+  #brain-canvas { position: fixed; inset: 0; z-index: 0; }
+
+  /* Top bar */
+  .top-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px 24px;
+    background: linear-gradient(180deg, rgba(3,5,10,0.92) 0%, rgba(3,5,10,0.0) 100%);
+    pointer-events: none;
+  }
+  .top-bar > * { pointer-events: auto; }
+  .top-bar h1 {
+    font-size: 16px; font-weight: 600; letter-spacing: 0.04em;
+    background: linear-gradient(135deg, var(--ice), var(--violet));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .top-bar .stats {
+    display: flex; gap: 18px; font-size: 12px; color: var(--text-dim);
+  }
+  .top-bar .stats span { display: flex; align-items: center; gap: 4px; }
+  .top-bar .stats .dot {
+    width: 8px; height: 8px; border-radius: 50%; display: inline-block;
+  }
+  .dot-mem { background: var(--ice); }
+  .dot-cmd { background: var(--green); }
+  .dot-conv { background: var(--violet); }
+
+  .top-bar .back-btn {
+    padding: 6px 14px; border-radius: 6px;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08);
+    color: var(--text-dim); font-size: 12px; cursor: pointer;
+    transition: background 0.2s;
+  }
+  .top-bar .back-btn:hover { background: rgba(255,255,255,0.12); color: var(--text); }
+
+  /* Search */
+  .search-box {
+    margin-left: auto;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .search-box input {
+    width: 200px; padding: 6px 12px; border-radius: 6px;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+    color: var(--text); font-size: 12px; font-family: var(--font);
+    outline: none; transition: border 0.2s;
+  }
+  .search-box input:focus { border-color: var(--ice); }
+  .search-box input::placeholder { color: var(--text-dim); }
+
+  /* Legend */
+  .legend {
+    position: fixed; bottom: 20px; left: 24px; z-index: 10;
+    display: flex; gap: 16px; font-size: 11px; color: var(--text-dim);
+  }
+  .legend span { display: flex; align-items: center; gap: 5px; }
+
+  /* Info panel (click-to-inspect) */
+  .info-panel {
+    position: fixed; top: 70px; right: 20px; z-index: 10;
+    width: 320px; max-height: calc(100vh - 100px);
+    background: var(--glass); backdrop-filter: blur(24px);
+    border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px; overflow-y: auto;
+    display: none; /* shown on click */
+    animation: fadeIn 0.25s ease;
+  }
+  .info-panel.visible { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+  .info-panel .close-btn {
+    position: absolute; top: 10px; right: 12px;
+    background: none; border: none; color: var(--text-dim); font-size: 16px;
+    cursor: pointer;
+  }
+  .info-panel h3 {
+    font-size: 14px; font-weight: 600; margin-bottom: 8px;
+    color: var(--ice);
+  }
+  .info-panel .tag {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 10px; font-weight: 600; letter-spacing: 0.05em;
+    margin-bottom: 10px;
+  }
+  .tag-memory { background: rgba(99,212,255,0.15); color: var(--ice); }
+  .tag-command { background: rgba(51,224,161,0.15); color: var(--green); }
+  .tag-conversation { background: rgba(157,123,255,0.15); color: var(--violet); }
+
+  .info-panel .detail {
+    font-size: 13px; line-height: 1.6; color: var(--text-dim);
+    word-break: break-word;
+  }
+  .info-panel .connections-title {
+    font-size: 11px; font-weight: 600; color: var(--text-dim);
+    margin-top: 14px; margin-bottom: 6px; text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .info-panel .conn-item {
+    font-size: 12px; color: var(--text-dim); padding: 3px 0;
+    cursor: pointer; transition: color 0.15s;
+  }
+  .info-panel .conn-item:hover { color: var(--text); }
+
+  /* Loading overlay */
+  .loading {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: var(--bg);
+  }
+  .loading.hidden { display: none; }
+  .loading .spinner {
+    width: 40px; height: 40px; border: 3px solid rgba(99,212,255,0.2);
+    border-top-color: var(--ice); border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading p { margin-top: 16px; font-size: 13px; color: var(--text-dim); }
+
+  /* Controls hint */
+  .controls-hint {
+    position: fixed; bottom: 20px; right: 24px; z-index: 10;
+    font-size: 11px; color: var(--text-dim); opacity: 0.6;
+    text-align: right; line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+
+<div class="loading" id="loading">
+  <div class="spinner"></div>
+  <p>Loading NYRA brain...</p>
+</div>
+
+<canvas id="brain-canvas"></canvas>
+
+<div class="top-bar">
+  <button class="back-btn" onclick="window.location.href='/'">&#8592; NYRA HUD</button>
+  <h1>3D SECOND BRAIN</h1>
+  <div class="stats" id="stats">
+    <span><span class="dot dot-mem"></span> <span id="stat-mem">0</span> memories</span>
+    <span><span class="dot dot-cmd"></span> <span id="stat-cmd">0</span> commands</span>
+    <span><span class="dot dot-conv"></span> <span id="stat-conv">0</span> conversations</span>
+  </div>
+  <div class="search-box">
+    <input type="text" id="search-input" placeholder="Search nodes..." />
+  </div>
+</div>
+
+<div class="legend">
+  <span><span class="dot dot-mem"></span> Memory</span>
+  <span><span class="dot dot-cmd"></span> Command</span>
+  <span><span class="dot dot-conv"></span> Conversation</span>
+</div>
+
+<div class="info-panel" id="info-panel">
+  <button class="close-btn" onclick="closePanel()">&times;</button>
+  <h3 id="panel-title"></h3>
+  <span class="tag" id="panel-tag"></span>
+  <div class="detail" id="panel-detail"></div>
+  <div class="connections-title" id="panel-conn-title" style="display:none;">CONNECTED TO</div>
+  <div id="panel-connections"></div>
+</div>
+
+<div class="controls-hint">
+  Drag: rotate &middot; Scroll: zoom &middot; Right-drag: pan<br>
+  Click node: inspect &middot; Search: filter
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/r169/three.module.min.js"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------------------------------------------------------------
+// Config
+// ---------------------------------------------------------------
+const NODE_COLORS = {
+  memory:       0x63d4ff,
+  command:      0x33e0a1,
+  conversation: 0x9d7bff,
+};
+const EDGE_COLOR    = 0x2a4060;
+const EDGE_HL_COLOR = 0x63d4ff;
+const BG_COLOR      = 0x03050a;
+const GLOW_COLOR    = 0x63d4ff;
+
+// ---------------------------------------------------------------
+// State
+// ---------------------------------------------------------------
+let graphData   = { nodes: [], edges: [], stats: {} };
+let nodeMeshes  = [];  // { mesh, data, originalColor, label }
+let edgeLines   = [];  // { line, source, target }
+let selectedNode = null;
+
+// ---------------------------------------------------------------
+// Three.js setup
+// ---------------------------------------------------------------
+const canvas   = document.getElementById('brain-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(BG_COLOR, 1);
+
+const scene  = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+camera.position.set(0, 0, 100);
+
+// Ambient + directional light
+scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(50, 80, 60);
+scene.add(dirLight);
+
+// Subtle glow point light at center
+const glow = new THREE.PointLight(GLOW_COLOR, 0.6, 200);
+glow.position.set(0, 0, 0);
+scene.add(glow);
+
+// ---------------------------------------------------------------
+// OrbitControls (inline minimal implementation)
+// ---------------------------------------------------------------
+let isDragging = false, isRightDrag = false;
+let prevMouse = { x: 0, y: 0 };
+let spherical = { theta: 0, phi: Math.PI / 2, radius: 100 };
+let panOffset = new THREE.Vector3();
+
+function updateCamera() {
+  const sp = spherical;
+  const sinPhi = Math.sin(sp.phi);
+  camera.position.set(
+    panOffset.x + sp.radius * sinPhi * Math.sin(sp.theta),
+    panOffset.y + sp.radius * Math.cos(sp.phi),
+    panOffset.z + sp.radius * sinPhi * Math.cos(sp.theta)
+  );
+  camera.lookAt(panOffset.x, panOffset.y, panOffset.z);
+}
+
+canvas.addEventListener('mousedown', e => {
+  isDragging = true;
+  isRightDrag = e.button === 2;
+  prevMouse = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - prevMouse.x;
+  const dy = e.clientY - prevMouse.y;
+  prevMouse = { x: e.clientX, y: e.clientY };
+  if (isRightDrag) {
+    const panSpeed = 0.15;
+    const right = new THREE.Vector3();
+    const up = new THREE.Vector3();
+    camera.getWorldDirection(up);
+    right.crossVectors(up, camera.up).normalize();
+    up.copy(camera.up).normalize();
+    panOffset.add(right.multiplyScalar(-dx * panSpeed));
+    panOffset.add(up.multiplyScalar(dy * panSpeed));
+  } else {
+    spherical.theta -= dx * 0.005;
+    spherical.phi   -= dy * 0.005;
+    spherical.phi = Math.max(0.1, Math.min(Math.PI - 0.1, spherical.phi));
+  }
+  updateCamera();
+});
+canvas.addEventListener('mouseup', () => { isDragging = false; });
+canvas.addEventListener('mouseleave', () => { isDragging = false; });
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  spherical.radius *= 1 + e.deltaY * 0.001;
+  spherical.radius = Math.max(20, Math.min(400, spherical.radius));
+  updateCamera();
+}, { passive: false });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+updateCamera();
+
+// ---------------------------------------------------------------
+// Raycaster for click-to-inspect
+// ---------------------------------------------------------------
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+
+canvas.addEventListener('click', e => {
+  mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const meshes = nodeMeshes.map(n => n.mesh);
+  const hits = raycaster.intersectObjects(meshes);
+  if (hits.length > 0) {
+    const hit = hits[0].object;
+    const nodeInfo = nodeMeshes.find(n => n.mesh === hit);
+    if (nodeInfo) selectNode(nodeInfo);
+  } else {
+    closePanel();
+  }
+});
+
+// ---------------------------------------------------------------
+// Force-directed layout (simple spring simulation)
+// ---------------------------------------------------------------
+function layoutNodes(nodes, edges) {
+  const N = nodes.length;
+  if (N === 0) return;
+
+  // Init positions: sphere with some randomness
+  const positions = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const phi = Math.acos(2 * Math.random() - 1);
+    const theta = Math.random() * Math.PI * 2;
+    const r = 30 + Math.random() * 20;
+    positions[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    positions[i * 3 + 2] = r * Math.cos(phi);
+  }
+
+  // Build adjacency by ID
+  const idxMap = {};
+  nodes.forEach((n, i) => { idxMap[n.id] = i; });
+
+  // Iterate force simulation
+  const ITERS = 120;
+  const repulsion = 800;
+  const spring = 0.02;
+  const damping = 0.92;
+  const vel = new Float32Array(N * 3);
+
+  for (let iter = 0; iter < ITERS; iter++) {
+    // Repulsion (all pairs, O(N^2) — fine for <500 nodes)
+    for (let i = 0; i < N; i++) {
+      for (let j = i + 1; j < N; j++) {
+        let dx = positions[i*3]   - positions[j*3];
+        let dy = positions[i*3+1] - positions[j*3+1];
+        let dz = positions[i*3+2] - positions[j*3+2];
+        let dist = Math.sqrt(dx*dx + dy*dy + dz*dz) + 0.1;
+        let force = repulsion / (dist * dist);
+        let fx = (dx / dist) * force;
+        let fy = (dy / dist) * force;
+        let fz = (dz / dist) * force;
+        vel[i*3]   += fx; vel[i*3+1] += fy; vel[i*3+2] += fz;
+        vel[j*3]   -= fx; vel[j*3+1] -= fy; vel[j*3+2] -= fz;
+      }
+    }
+
+    // Attraction (edges)
+    for (const e of edges) {
+      const si = idxMap[e.source];
+      const ti = idxMap[e.target];
+      if (si === undefined || ti === undefined) continue;
+      let dx = positions[ti*3]   - positions[si*3];
+      let dy = positions[ti*3+1] - positions[si*3+1];
+      let dz = positions[ti*3+2] - positions[si*3+2];
+      let dist = Math.sqrt(dx*dx + dy*dy + dz*dz) + 0.1;
+      let force = spring * dist * (e.weight || 1);
+      let fx = (dx / dist) * force;
+      let fy = (dy / dist) * force;
+      let fz = (dz / dist) * force;
+      vel[si*3]   += fx; vel[si*3+1] += fy; vel[si*3+2] += fz;
+      vel[ti*3]   -= fx; vel[ti*3+1] -= fy; vel[ti*3+2] -= fz;
+    }
+
+    // Apply velocity + damping
+    for (let i = 0; i < N * 3; i++) {
+      vel[i] *= damping;
+      positions[i] += vel[i];
+    }
+  }
+
+  // Write back
+  nodes.forEach((n, i) => {
+    n._x = positions[i*3];
+    n._y = positions[i*3+1];
+    n._z = positions[i*3+2];
+  });
+}
+
+// ---------------------------------------------------------------
+// Build scene from graph data
+// ---------------------------------------------------------------
+function buildScene(data) {
+  // Clear old
+  nodeMeshes.forEach(n => scene.remove(n.mesh));
+  edgeLines.forEach(e => scene.remove(e.line));
+  nodeMeshes = [];
+  edgeLines = [];
+
+  const nodes = data.nodes || [];
+  const edges = data.edges || [];
+
+  // Run force layout
+  layoutNodes(nodes, edges);
+
+  // Create node meshes
+  const sphereGeo = new THREE.SphereGeometry(1, 24, 24);
+
+  for (const n of nodes) {
+    const color = NODE_COLORS[n.type] || 0xffffff;
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.25,
+      roughness: 0.4,
+      metalness: 0.3,
+    });
+    const mesh = new THREE.Mesh(sphereGeo, mat);
+    const s = (n.size || 1) * 1.4;
+    mesh.scale.set(s, s, s);
+    mesh.position.set(n._x, n._y, n._z);
+    scene.add(mesh);
+    nodeMeshes.push({ mesh, data: n, originalColor: color, label: n.label });
+  }
+
+  // Create edges
+  const idMap = {};
+  nodeMeshes.forEach(nm => { idMap[nm.data.id] = nm; });
+
+  for (const e of edges) {
+    const sn = idMap[e.source];
+    const tn = idMap[e.target];
+    if (!sn || !tn) continue;
+
+    const points = [sn.mesh.position.clone(), tn.mesh.position.clone()];
+    const geo = new THREE.BufferGeometry().setFromPoints(points);
+    const mat = new THREE.LineBasicMaterial({
+      color: EDGE_COLOR,
+      transparent: true,
+      opacity: 0.15 + Math.min(e.weight * 0.1, 0.35),
+    });
+    const line = new THREE.Line(geo, mat);
+    scene.add(line);
+    edgeLines.push({ line, source: e.source, target: e.target, weight: e.weight });
+  }
+}
+
+// ---------------------------------------------------------------
+// Node selection & info panel
+// ---------------------------------------------------------------
+function selectNode(nodeInfo) {
+  // Reset previous
+  if (selectedNode) {
+    selectedNode.mesh.material.emissiveIntensity = 0.25;
+    selectedNode.mesh.scale.divideScalar(1.3);
+  }
+
+  selectedNode = nodeInfo;
+  nodeInfo.mesh.material.emissiveIntensity = 0.7;
+  nodeInfo.mesh.scale.multiplyScalar(1.3);
+
+  // Highlight connected edges
+  edgeLines.forEach(e => {
+    const connected = e.source === nodeInfo.data.id || e.target === nodeInfo.data.id;
+    e.line.material.color.setHex(connected ? EDGE_HL_COLOR : EDGE_COLOR);
+    e.line.material.opacity = connected ? 0.6 : 0.15;
+  });
+
+  // Info panel
+  const panel = document.getElementById('info-panel');
+  const titleEl = document.getElementById('panel-title');
+  const tagEl = document.getElementById('panel-tag');
+  const detailEl = document.getElementById('panel-detail');
+  const connTitle = document.getElementById('panel-conn-title');
+  const connList = document.getElementById('panel-connections');
+
+  titleEl.textContent = nodeInfo.data.label;
+  tagEl.textContent = nodeInfo.data.type.toUpperCase();
+  tagEl.className = 'tag tag-' + nodeInfo.data.type;
+  detailEl.textContent = nodeInfo.data.detail || nodeInfo.data.label;
+
+  // Find connections
+  const connNodes = [];
+  const idMap = {};
+  nodeMeshes.forEach(nm => { idMap[nm.data.id] = nm; });
+
+  edgeLines.forEach(e => {
+    if (e.source === nodeInfo.data.id && idMap[e.target]) {
+      connNodes.push(idMap[e.target]);
+    } else if (e.target === nodeInfo.data.id && idMap[e.source]) {
+      connNodes.push(idMap[e.source]);
+    }
+  });
+
+  connList.innerHTML = '';
+  if (connNodes.length > 0) {
+    connTitle.style.display = 'block';
+    connNodes.forEach(cn => {
+      const div = document.createElement('div');
+      div.className = 'conn-item';
+      div.textContent = cn.data.label;
+      div.onclick = () => selectNode(cn);
+      connList.appendChild(div);
+    });
+  } else {
+    connTitle.style.display = 'none';
+  }
+
+  panel.classList.add('visible');
+}
+
+window.closePanel = function() {
+  if (selectedNode) {
+    selectedNode.mesh.material.emissiveIntensity = 0.25;
+    selectedNode.mesh.scale.divideScalar(1.3);
+    selectedNode = null;
+  }
+  edgeLines.forEach(e => {
+    e.line.material.color.setHex(EDGE_COLOR);
+    e.line.material.opacity = 0.15 + Math.min(e.weight * 0.1, 0.35);
+  });
+  document.getElementById('info-panel').classList.remove('visible');
+};
+
+// ---------------------------------------------------------------
+// Search / filter
+// ---------------------------------------------------------------
+document.getElementById('search-input').addEventListener('input', e => {
+  const q = e.target.value.toLowerCase().trim();
+  nodeMeshes.forEach(nm => {
+    const match = !q || nm.data.label.toLowerCase().includes(q)
+                     || (nm.data.detail || '').toLowerCase().includes(q);
+    nm.mesh.visible = match;
+    nm.mesh.material.opacity = match ? 1 : 0.1;
+  });
+  edgeLines.forEach(el => {
+    const sVisible = nodeMeshes.find(n => n.data.id === el.source)?.mesh.visible;
+    const tVisible = nodeMeshes.find(n => n.data.id === el.target)?.mesh.visible;
+    el.line.visible = sVisible && tVisible;
+  });
+});
+
+// ---------------------------------------------------------------
+// Animation loop with slow auto-rotate + node pulse
+// ---------------------------------------------------------------
+let time = 0;
+let autoRotate = true;
+
+function animate() {
+  requestAnimationFrame(animate);
+  time += 0.005;
+
+  if (autoRotate && !isDragging) {
+    spherical.theta += 0.001;
+    updateCamera();
+  }
+
+  // Subtle pulse on nodes
+  nodeMeshes.forEach((nm, i) => {
+    const pulse = 1 + Math.sin(time * 2 + i * 0.5) * 0.04;
+    const base = (nm.data.size || 1) * 1.4;
+    const s = base * pulse * (selectedNode === nm ? 1.3 : 1);
+    nm.mesh.scale.set(s, s, s);
+  });
+
+  renderer.render(scene, camera);
+}
+
+// ---------------------------------------------------------------
+// Resize handler
+// ---------------------------------------------------------------
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------------------------------------------------------------
+// Fetch data + boot
+// ---------------------------------------------------------------
+async function boot() {
+  const loading = document.getElementById('loading');
+  try {
+    // Get token from URL params or prompt
+    const params = new URLSearchParams(window.location.search);
+    let token = params.get('token') || '';
+    if (!token) {
+      token = prompt('Enter your NYRA dashboard token:');
+      if (!token) { loading.innerHTML = '<p>Token required.</p>'; return; }
+    }
+
+    const resp = await fetch('/api/brain3d/graph?token=' + encodeURIComponent(token));
+    if (!resp.ok) throw new Error('API error ' + resp.status);
+    graphData = await resp.json();
+
+    // Update stats
+    const st = graphData.stats || {};
+    document.getElementById('stat-mem').textContent = st.memory_nodes || 0;
+    document.getElementById('stat-cmd').textContent = st.command_nodes || 0;
+    document.getElementById('stat-conv').textContent = st.conversation_nodes || 0;
+
+    buildScene(graphData);
+    loading.classList.add('hidden');
+    animate();
+
+    // Auto-refresh every 30s
+    setInterval(async () => {
+      try {
+        const r = await fetch('/api/brain3d/graph?token=' + encodeURIComponent(token));
+        if (r.ok) {
+          const fresh = await r.json();
+          const fst = fresh.stats || {};
+          // Only rebuild if node count changed
+          if (fst.total_nodes !== (graphData.stats || {}).total_nodes) {
+            graphData = fresh;
+            document.getElementById('stat-mem').textContent = fst.memory_nodes || 0;
+            document.getElementById('stat-cmd').textContent = fst.command_nodes || 0;
+            document.getElementById('stat-conv').textContent = fst.conversation_nodes || 0;
+            buildScene(graphData);
+          }
+        }
+      } catch(_) {}
+    }, 30000);
+
+  } catch(err) {
+    loading.innerHTML = '<p style="color:#ff5c78;">Failed to load brain: ' + err.message + '</p>';
+  }
+}
+
+boot();
+</script>
+</body>
+</html>
