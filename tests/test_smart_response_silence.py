@@ -279,7 +279,7 @@ def test_casual_companion_speaks_natural_reply():
         smart_response=True,
     )
     assert len(tts.spoken) == 1
-    assert "Main theek haan!" in tts.spoken[0]
+    assert "Main bilkul theek aan" in tts.spoken[0]
 
     # "sun meri gall"
     ws.run_conversation_turn(

@@ -171,8 +171,8 @@ def test_greeting_response_busy_enters_active_conversation():
     assert still is True
     assert session.is_active() is True
     assert tts.spoken == [GREETING_BUSY_REPLY]
-    assert "Achha, samajh gayi" in GREETING_BUSY_REPLY
-    assert "Hun dasso, ki karna aa?" in GREETING_BUSY_REPLY
+    assert "Changa, samajh gayi" in GREETING_BUSY_REPLY
+    assert "Dass, ki karna?" in GREETING_BUSY_REPLY
 
 
 def test_black_hole_explanation_and_multi_turn_follow_ups():
