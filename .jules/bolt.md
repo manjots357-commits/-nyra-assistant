@@ -1,0 +1,3 @@
+## 2026-10-04 - Unblocking `psutil` in frequent API endpoints
+**Learning:** Using `psutil.cpu_percent(interval=X)` blocks the current thread for `X` seconds. In an async environment (like FastAPI) or in endpoints that are polled frequently by the UI (like `api/status` polled every second), this synchronous sleep cascades and severely impacts throughput/responsiveness.
+**Action:** Use `psutil.cpu_percent(interval=None)` for polling endpoints. When called repeatedly, it calculates the percentage instantly over the time elapsed since the previous call, perfectly matching the frontend's natural polling interval without blocking the server.

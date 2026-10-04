@@ -32,7 +32,10 @@ def get_system_status() -> dict:
         pass
 
     return {
-        "cpu_percent": psutil.cpu_percent(interval=0.2),
+        # ⚡ Bolt: Use interval=None to prevent blocking the async event loop
+        # (saves 200ms per call on this heavily polled endpoint).
+        # When called repeatedly, psutil returns CPU% since the last call instantly.
+        "cpu_percent": psutil.cpu_percent(interval=None),
         "ram_percent": vm.percent,
         "ram_used_gb": round(vm.used / (1024 ** 3), 2),
         "ram_total_gb": round(vm.total / (1024 ** 3), 2),
