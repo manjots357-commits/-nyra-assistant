@@ -634,7 +634,8 @@ def _is_punjabi(text: str) -> bool:
     punjabi_keywords = [
         r"\baa\b", r"\bae\b", r"\bki\b", r"\bkive\b", r"\bkiddan\b", r"\bnai\b", r"\bhune\b", r"\bfer\b",
         r"\bkithe\b", r"\bmainu\b", r"\btainu\b", r"\btuhada\b", r"\bsadda\b", r"\bkarda\b", r"\bkardi\b",
-        r"\bhaanji\b", r"\bhanji\b", r"\bsri akal\b", r"\bsat sri\b", r"\bpaji\b", r"\bpaaji\b", r"\bgal\b"
+        r"\bhaanji\b", r"\bhanji\b", r"\bsri akal\b", r"\bsat sri\b", r"\bpaji\b", r"\bpaaji\b", r"\bgal\b",
+        r"\bkaro\b", r"\bmera\b", r"\bmeri\b", r"\bhaige\b", r"\bsi\b", r"\bassi\b", r"\baaho\b", r"\boho\b"
     ]
     pattern = re.compile("|".join(punjabi_keywords), re.IGNORECASE)
     return bool(pattern.search(text))
