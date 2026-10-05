@@ -623,6 +623,23 @@ EDGE_EN_US_FEMALE_VOICES = (
 )
 
 
+import re
+
+def _is_punjabi(text: str) -> bool:
+    """
+    Rudimentary detection for Punjabi/Hinglish text based on common Roman Punjabi keywords.
+    Uses regex word boundaries to avoid false positives (e.g. 'gal' matching 'galaxy').
+    """
+    # A few very common Roman Punjabi words.
+    punjabi_keywords = [
+        r"\baa\b", r"\bae\b", r"\bki\b", r"\bkive\b", r"\bkiddan\b", r"\bnai\b", r"\bhune\b", r"\bfer\b",
+        r"\bkithe\b", r"\bmainu\b", r"\btainu\b", r"\btuhada\b", r"\bsadda\b", r"\bkarda\b", r"\bkardi\b",
+        r"\bhaanji\b", r"\bhanji\b", r"\bsri akal\b", r"\bsat sri\b", r"\bpaji\b", r"\bpaaji\b", r"\bgal\b"
+    ]
+    pattern = re.compile("|".join(punjabi_keywords), re.IGNORECASE)
+    return bool(pattern.search(text))
+
+
 def _guard_against_indian_voice(voice: str, language: str) -> str:
     """
     Hard safety net for the project rule "never use an en-IN voice unless
@@ -778,11 +795,18 @@ class EdgeTTS(TTSProvider):
         volume_str = edge_volume_percent(self.volume)
         spoken = humanize_for_speech(text)
 
+        # Dynamic language selection: If text looks like Punjabi, use a real Punjabi (pa-IN) voice.
+        # Edge TTS actually supports voices like pa-IN-OjasNeural and pa-IN-VaaniNeural.
+        # We only override if the current voice is NOT already a Punjabi voice.
+        active_voice = self.voice
+        if _is_punjabi(spoken) and "pa-in" not in active_voice.lower():
+            active_voice = "pa-IN-VaaniNeural" if "female" in self.gender.lower() or self.gender == "any" else "pa-IN-OjasNeural"
+
         async def _synthesize(target_path: str) -> None:
             kwargs = {"rate": rate_str, "volume": volume_str}
             if self.pitch and _edge_supports_pitch(edge_tts):
                 kwargs["pitch"] = self.pitch
-            communicate = edge_tts.Communicate(spoken, self.voice, **kwargs)
+            communicate = edge_tts.Communicate(spoken, active_voice, **kwargs)
             await communicate.save(target_path)
 
         async def _synthesize_with_timeout(target_path: str) -> None:
