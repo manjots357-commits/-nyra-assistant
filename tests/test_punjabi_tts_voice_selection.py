@@ -7,8 +7,8 @@ def test_is_punjabi_detection():
     assert _is_punjabi("Hello, how are you?") is False
     assert _is_punjabi("The quick brown fox jumps over the lazy dog.") is False
 
-def test_punjabi_voice_selection_overrides_to_pa_in(monkeypatch):
-    """Verify Punjabi text forces pa-IN voice while English leaves it untouched."""
+def test_punjabi_voice_selection_overrides_to_en_in(monkeypatch):
+    """Verify Punjabi text forces en-IN voice while English leaves it untouched."""
     tts = EdgeTTS(voice="en-US-JennyNeural", gender="female")
 
     # We monkeypatch edge_tts to intercept the communicate call.
@@ -27,7 +27,7 @@ def test_punjabi_voice_selection_overrides_to_pa_in(monkeypatch):
     try:
         # Punjabi text
         tts.synthesize_to_file("haanji, mainu gal samjh aa gayi", "fake.mp3")
-        assert communicate_args["voice"] == "pa-IN-VaaniNeural"
+        assert communicate_args["voice"] == "en-IN-NeerjaNeural"
 
         # English text
         tts.synthesize_to_file("Hello there, this is English.", "fake.mp3")

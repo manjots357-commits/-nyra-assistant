@@ -795,12 +795,13 @@ class EdgeTTS(TTSProvider):
         volume_str = edge_volume_percent(self.volume)
         spoken = humanize_for_speech(text)
 
-        # Dynamic language selection: If text looks like Punjabi, use a real Punjabi (pa-IN) voice.
-        # Edge TTS actually supports voices like pa-IN-OjasNeural and pa-IN-VaaniNeural.
-        # We only override if the current voice is NOT already a Punjabi voice.
+        # Dynamic language selection: If text looks like Punjabi, use an en-IN voice.
+        # Edge TTS has no native pa-IN Punjabi voices available. The next best alternative
+        # is an Indian-English voice which pronounces Roman Hindi/Punjabi script naturally.
+        # We only override if the current voice is NOT already an Indian voice.
         active_voice = self.voice
-        if _is_punjabi(spoken) and "pa-in" not in active_voice.lower():
-            active_voice = "pa-IN-VaaniNeural" if "female" in self.gender.lower() or self.gender == "any" else "pa-IN-OjasNeural"
+        if _is_punjabi(spoken) and "en-in" not in active_voice.lower():
+            active_voice = "en-IN-NeerjaNeural" if "female" in self.gender.lower() or self.gender == "any" else "en-IN-PrabhatNeural"
 
         async def _synthesize(target_path: str) -> None:
             kwargs = {"rate": rate_str, "volume": volume_str}

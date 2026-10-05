@@ -31,6 +31,7 @@ playsound==1.2.2
 # desktop balloon notifications, via win32gui/win32api/win32con) and
 # app/voice/tts.py's local-voice enumeration, so it's listed explicitly
 # now rather than relying on pyttsx3 to keep bundling it.
+pywin32==312
 
 # --- Phase 6: Browser automation ---
 # Optional. Only needed for the "open the browser" / "go to <site>" /
@@ -44,4 +45,3 @@ playsound==1.2.2
 # commands (app/vision/capture.py). Everything else imports and runs
 # fine without it; NYRA just says the install line out loud instead.
 # opencv-python==4.10.0.84
-pywin32==312
