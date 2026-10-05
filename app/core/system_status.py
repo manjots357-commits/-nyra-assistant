@@ -4,11 +4,22 @@ Read-only system status (Level 0 / SAFE tool). No side effects.
 from __future__ import annotations
 
 import socket
+import time
 
 import psutil
 
+_cached_status = None
+_last_status_time = 0.0
+
 
 def get_system_status() -> dict:
+    global _cached_status, _last_status_time
+    now = time.time()
+
+    # Return cached system status to avoid blocking the thread on high-frequency API polling
+    if _cached_status is not None and (now - _last_status_time) < 1.0:
+        return _cached_status
+
     vm = psutil.virtual_memory()
     disk = psutil.disk_usage("/")
     battery = None
@@ -31,8 +42,8 @@ def get_system_status() -> dict:
     except Exception:
         pass
 
-    return {
-        "cpu_percent": psutil.cpu_percent(interval=0.2),
+    _cached_status = {
+        "cpu_percent": psutil.cpu_percent(interval=None),
         "ram_percent": vm.percent,
         "ram_used_gb": round(vm.used / (1024 ** 3), 2),
         "ram_total_gb": round(vm.total / (1024 ** 3), 2),
@@ -44,6 +55,8 @@ def get_system_status() -> dict:
         "hostname": socket.gethostname(),
         "active_window": active_window,
     }
+    _last_status_time = now
+    return _cached_status
 
 
 def _check_network(timeout: float = 1.0) -> bool:
