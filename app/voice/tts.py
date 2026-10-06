@@ -625,20 +625,21 @@ EDGE_EN_US_FEMALE_VOICES = (
 
 import re
 
+# A few very common Roman Punjabi words.
+_PUNJABI_KEYWORDS = [
+    r"\baa\b", r"\bae\b", r"\bki\b", r"\bkive\b", r"\bkiddan\b", r"\bnai\b", r"\bhune\b", r"\bfer\b",
+    r"\bkithe\b", r"\bmainu\b", r"\btainu\b", r"\btuhada\b", r"\bsadda\b", r"\bkarda\b", r"\bkardi\b",
+    r"\bhaanji\b", r"\bhanji\b", r"\bsri akal\b", r"\bsat sri\b", r"\bpaji\b", r"\bpaaji\b", r"\bgal\b",
+    r"\bkaro\b", r"\bmera\b", r"\bmeri\b", r"\bhaige\b", r"\bsi\b", r"\bassi\b", r"\baaho\b", r"\boho\b"
+]
+_PUNJABI_PATTERN = re.compile("|".join(_PUNJABI_KEYWORDS), re.IGNORECASE)
+
 def _is_punjabi(text: str) -> bool:
     """
     Rudimentary detection for Punjabi/Hinglish text based on common Roman Punjabi keywords.
     Uses regex word boundaries to avoid false positives (e.g. 'gal' matching 'galaxy').
     """
-    # A few very common Roman Punjabi words.
-    punjabi_keywords = [
-        r"\baa\b", r"\bae\b", r"\bki\b", r"\bkive\b", r"\bkiddan\b", r"\bnai\b", r"\bhune\b", r"\bfer\b",
-        r"\bkithe\b", r"\bmainu\b", r"\btainu\b", r"\btuhada\b", r"\bsadda\b", r"\bkarda\b", r"\bkardi\b",
-        r"\bhaanji\b", r"\bhanji\b", r"\bsri akal\b", r"\bsat sri\b", r"\bpaji\b", r"\bpaaji\b", r"\bgal\b",
-        r"\bkaro\b", r"\bmera\b", r"\bmeri\b", r"\bhaige\b", r"\bsi\b", r"\bassi\b", r"\baaho\b", r"\boho\b"
-    ]
-    pattern = re.compile("|".join(punjabi_keywords), re.IGNORECASE)
-    return bool(pattern.search(text))
+    return bool(_PUNJABI_PATTERN.search(text))
 
 
 def _guard_against_indian_voice(voice: str, language: str) -> str:
