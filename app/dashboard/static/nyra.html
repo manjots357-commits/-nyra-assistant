@@ -396,8 +396,8 @@
           <div class="micbtn">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0"/></svg>
           </div>
-          <input id="composerInput" type="text" placeholder="Type a message or just speak…" autocomplete="off" />
-          <button class="send" id="sendBtn" type="button" title="Send">➤</button>
+          <input id="composerInput" type="text" placeholder="Type a message or just speak…" autocomplete="off" aria-label="Message composer" />
+          <button class="send" id="sendBtn" type="button" title="Send" aria-label="Send message">➤</button>
         </div>
         <div class="composer-hint">Or just say "Nyra" and start talking…</div>
       </section>
@@ -446,7 +446,7 @@
   <div class="login">
     <h3>NYRA</h3>
     <p>Enter the dashboard token to connect.<br />It is printed in NYRA's console/log at startup.</p>
-    <input id="tokenInput" type="password" placeholder="Dashboard token" autocomplete="off" />
+    <input id="tokenInput" type="password" placeholder="Dashboard token" autocomplete="off" aria-label="Dashboard token" />
     <button id="connectBtn" type="button">Connect</button>
     <div class="err" id="loginErr"></div>
   </div>
