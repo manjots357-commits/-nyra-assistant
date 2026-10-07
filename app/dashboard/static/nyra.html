@@ -80,7 +80,6 @@
     width:34px; height:34px; border-radius:9px; display:grid; place-items:center; flex:none;
     background:rgba(110,190,255,0.07); border:1px solid var(--line);
   }
-  .navitem:focus-visible{outline:2px solid var(--ice); outline-offset:2px;}
   .navitem.active .ic{background:rgba(99,212,255,0.16); border-color:rgba(99,212,255,0.4);}
   .navitem .tt{display:flex; flex-direction:column; gap:1px; min-width:0;}
   .navitem .tt b{font-size:12.5px; font-weight:600; letter-spacing:0.2px;}
@@ -324,10 +323,10 @@
       <div class="tag">Your AI Companion ♥</div>
     </div>
     <nav>
-      <div class="navitem active" data-nav="home" tabindex="0" role="button" aria-label="Home Overview"><span class="ic">◆</span><span class="tt"><b>Home</b><span>Overview</span></span></div>
-      <div class="navitem" data-nav="conversation" tabindex="0" role="button" aria-label="Conversation Chat with NYRA"><span class="ic">💬</span><span class="tt"><b>Conversation</b><span>Chat with NYRA</span></span></div>
-      <div class="navitem" data-nav="commands" tabindex="0" role="button" aria-label="Commands Control your PC"><span class="ic">⚡</span><span class="tt"><b>Commands</b><span>Control your PC</span></span></div>
-      <div class="navitem" data-nav="classic" tabindex="0" role="button" aria-label="Settings Full dashboard"><span class="ic">⚙</span><span class="tt"><b>Settings</b><span>Full dashboard</span></span></div>
+      <div class="navitem active" data-nav="home"><span class="ic">◆</span><span class="tt"><b>Home</b><span>Overview</span></span></div>
+      <div class="navitem" data-nav="conversation"><span class="ic">💬</span><span class="tt"><b>Conversation</b><span>Chat with NYRA</span></span></div>
+      <div class="navitem" data-nav="commands"><span class="ic">⚡</span><span class="tt"><b>Commands</b><span>Control your PC</span></span></div>
+      <div class="navitem" data-nav="classic"><span class="ic">⚙</span><span class="tt"><b>Settings</b><span>Full dashboard</span></span></div>
     </nav>
     <div class="spacer"></div>
     <div class="sidefoot">“Same team, bigger dreams” ♥<br /><a href="/classic">Open classic dashboard →</a></div>
@@ -394,10 +393,10 @@
         </div>
         <div class="notice" id="notice"><b id="noticeTitle">Notice</b><span id="noticeBody"></span></div>
         <div class="composer">
-          <div class="micbtn">
+          <div class="micbtn" aria-hidden="true" title="Microphone indicator">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0"/></svg>
           </div>
-          <input id="composerInput" type="text" placeholder="Type a message or just speak…" autocomplete="off" aria-label="Type a message or just speak" />
+          <input id="composerInput" type="text" placeholder="Type a message or just speak…" autocomplete="off" aria-label="Message composer" />
           <button class="send" id="sendBtn" type="button" title="Send" aria-label="Send message">➤</button>
         </div>
         <div class="composer-hint">Or just say "Nyra" and start talking…</div>
@@ -670,7 +669,7 @@ $("newEpisodeBtn").addEventListener("click", () => {
 
 /* ------------------------------ sidebar nav ------------------------------ */
 document.querySelectorAll(".navitem").forEach((item) => {
-  const handler = () => {
+  item.addEventListener("click", () => {
     const target = item.dataset.nav;
     document.querySelectorAll(".navitem").forEach((n) => n.classList.remove("active"));
     if (target === "classic"){ window.location.href = "/classic"; return; }
@@ -678,13 +677,6 @@ document.querySelectorAll(".navitem").forEach((item) => {
     if (target === "conversation"){ $("composerInput").focus(); document.querySelector(".convo").scrollIntoView({ behavior: "smooth", block: "center" }); }
     if (target === "commands"){ openCommandSheet(); }
     if (target === "home"){ window.scrollTo({ top: 0, behavior: "smooth" }); }
-  };
-  item.addEventListener("click", handler);
-  item.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      handler();
-    }
   });
 });
 
