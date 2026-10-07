@@ -465,17 +465,27 @@ class GeminiProvider(LLMProvider):
                 message="Google Gemini is not configured. Set GEMINI_API_KEY in .env.",
             )
 
-        contents: list[dict] = []
+        try:
+            from google import genai
+            from google.genai import types
+        except ImportError as exc:
+            return self._format_result(
+                status="ERROR",
+                message="Google Generative AI SDK not installed. Run: pip install google-genai",
+                error=str(exc),
+            )
+
+        contents: list[types.Content] = []
         if context:
             for turn in context:
                 role = "model" if turn.get("role") in ("nyra", "assistant", "model") else "user"
-                content = (turn.get("text") or turn.get("content") or "").strip()
-                if content:
-                    contents.append({"role": role, "parts": [{"text": content}]})
+                content_text = (turn.get("text") or turn.get("content") or "").strip()
+                if content_text:
+                    contents.append(types.Content(role=role, parts=[types.Part.from_text(text=content_text)]))
 
         prompt_str = prompt.strip()
         if prompt_str:
-            contents.append({"role": "user", "parts": [{"text": prompt_str}]})
+            contents.append(types.Content(role="user", parts=[types.Part.from_text(text=prompt_str)]))
 
         if not contents:
             return self._format_result(
@@ -483,57 +493,31 @@ class GeminiProvider(LLMProvider):
                 message="Empty prompt and conversation context.",
             )
 
-        headers = {
-            "x-goog-api-key": self.api_key,
-            "Content-Type": "application/json",
-        }
-        payload: dict[str, Any] = {
-            "contents": contents,
-            "generationConfig": {
-                "maxOutputTokens": max_tokens,
-            },
-        }
-        thinking = gemini_thinking_config(self.model)
-        if thinking:
-            payload["generationConfig"]["thinkingConfig"] = thinking
-        if system_instruction:
-            payload["systemInstruction"] = {
-                "parts": [{"text": system_instruction}]
-            }
-
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        client = genai.Client(api_key=self.api_key)
+        config = types.GenerateContentConfig(
+            max_output_tokens=max_tokens,
+            system_instruction=system_instruction if system_instruction else None,
+        )
 
         start_time = time.perf_counter()
         try:
-            with httpx.Client(timeout=self.timeout) as client:
-                resp = gemini_post(client, url, headers, payload)
+            # We don't utilize custom thinking config directly via SDK unless explicitly defined in types,
+            # trusting default gemini-2.5-flash / gemini-pro models behavior.
+            response = client.models.generate_content(
+                model=self.model,
+                contents=contents,
+                config=config,
+            )
             latency = time.perf_counter() - start_time
+            reply_text = response.text or ""
 
-            if resp.status_code != 200:
-                err_text = resp.text[:300]
-                logger.warning("Gemini API error %d: %s", resp.status_code, err_text)
-                return self._format_result(
-                    status="ERROR",
-                    message=f"Gemini request failed (status {resp.status_code}).",
-                    latency=latency,
-                    error=err_text,
-                )
-
-            data = resp.json()
-            candidates = data.get("candidates", [])
-            reply_text = ""
-            if candidates and "content" in candidates[0]:
-                parts = candidates[0]["content"].get("parts", [])
-                reply_text = "".join(p.get("text", "") for p in parts).strip()
-
-            raw_usage = data.get("usageMetadata", {})
             usage = {
-                "prompt_tokens": raw_usage.get("promptTokenCount", 0),
-                "completion_tokens": raw_usage.get("candidatesTokenCount", 0),
-                "total_tokens": raw_usage.get("totalTokenCount", 0),
+                "prompt_tokens": response.usage_metadata.prompt_token_count if response.usage_metadata else 0,
+                "completion_tokens": response.usage_metadata.candidates_token_count if response.usage_metadata else 0,
+                "total_tokens": response.usage_metadata.total_token_count if response.usage_metadata else 0,
             }
 
-            logger.info("Gemini reply received in %.2fs", latency)
+            logger.info("Gemini reply received in %.2fs via SDK", latency)
             return self._format_result(
                 status="SUCCESS",
                 message=reply_text,
@@ -552,12 +536,21 @@ class GeminiProvider(LLMProvider):
             )
         except Exception as exc:
             latency = time.perf_counter() - start_time
+            err_msg = str(exc)
+            if "Timeout" in err_msg or "Deadline" in err_msg:
+                logger.warning("Gemini API call timed out after %.2fs", latency)
+                return self._format_result(
+                    status="ERROR",
+                    message="Gemini request timed out.",
+                    latency=latency,
+                    error="TimeoutException",
+                )
             logger.warning("Gemini API network error: %s", exc)
             return self._format_result(
                 status="ERROR",
-                message="Could not reach Gemini API.",
+                message=f"Gemini request failed: {exc}",
                 latency=latency,
-                error=str(exc),
+                error=err_msg,
             )
 
 

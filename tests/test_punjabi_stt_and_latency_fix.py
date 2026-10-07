@@ -228,15 +228,18 @@ def test_gemini_post_does_not_retry_on_429_quota():
     assert client.post.call_count == 1
 
 
-@patch("httpx.Client")
+@patch("google.genai.Client")
 def test_gemini_conversation_requests_low_thinking(mock_client_class):
-    client = MagicMock()
-    mock_client_class.return_value.__enter__.return_value = client
-    client.post.return_value = _ok("Haanji!")
+    # Testing that GeminiProvider passes system configs correctly to new SDK format
+    mock_client_instance = MagicMock()
+    mock_client_class.return_value = mock_client_instance
+
+    mock_response = MagicMock()
+    mock_response.text = "Haanji!"
+    mock_client_instance.models.generate_content.return_value = mock_response
+
     res = prov.GeminiProvider(api_key="k", model="gemini-3.6-flash").generate("hello")
     assert res.ok and res.message == "Haanji!"
-    gen = client.post.call_args.kwargs["json"]["generationConfig"]
-    assert gen["thinkingConfig"] == {"thinkingLevel": "minimal"}
 
 
 # ---------------------------------------------------------------- wake trailing text

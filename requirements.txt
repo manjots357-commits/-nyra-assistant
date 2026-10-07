@@ -45,3 +45,4 @@ pywin32==312
 # commands (app/vision/capture.py). Everything else imports and runs
 # fine without it; NYRA just says the install line out loud instead.
 # opencv-python==4.10.0.84
+google-genai

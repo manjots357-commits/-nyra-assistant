@@ -170,43 +170,32 @@ def test_openai_provider_successful_generation(mock_client_class):
     assert payload["messages"][0] == {"role": "system", "content": "Be witty."}
 
 
-@patch("httpx.Client")
+@patch("google.genai.Client")
 def test_gemini_provider_successful_generation(mock_client_class):
-    mock_client = MagicMock()
-    mock_client_class.return_value.__enter__.return_value = mock_client
-    mock_client.post.return_value = MockResponse(
-        status_code=200,
-        json_data={
-            "candidates": [
-                {
-                    "content": {
-                        "parts": [{"text": "Hello from Gemini!"}],
-                        "role": "model",
-                    }
-                }
-            ],
-            "usageMetadata": {
-                "promptTokenCount": 12,
-                "candidatesTokenCount": 6,
-                "totalTokenCount": 18,
-            },
-        },
-    )
+    # Mocking SDK behavior
+    mock_client_instance = MagicMock()
+    mock_client_class.return_value = mock_client_instance
+
+    mock_response = MagicMock()
+    mock_response.text = "Hello from Gemini!"
+    mock_response.usage_metadata.prompt_token_count = 12
+    mock_response.usage_metadata.candidates_token_count = 6
+    mock_response.usage_metadata.total_token_count = 18
+    mock_client_instance.models.generate_content.return_value = mock_response
 
     provider = GeminiProvider(api_key="AIza-test")
     res = provider.generate("What is gravity?", system_instruction="Be scientific.")
+
     assert res.ok is True
     assert res.status == "SUCCESS"
     assert res.message == "Hello from Gemini!"
     assert res.data["provider"] == "gemini"
     assert res.data["usage"]["total_tokens"] == 18
 
-    # Verify Gemini payload structure
-    call_args = mock_client.post.call_args
+    # Verify SDK was called correctly
+    call_args = mock_client_instance.models.generate_content.call_args
     assert call_args is not None
-    payload = call_args.kwargs["json"]
-    assert "systemInstruction" in payload
-    assert payload["systemInstruction"]["parts"][0]["text"] == "Be scientific."
+    assert call_args.kwargs["config"].system_instruction == "Be scientific."
 
 
 @patch("httpx.Client")
@@ -236,6 +225,38 @@ def test_provider_handles_network_timeout(mock_client_class):
     provider = OpenAIProvider(api_key="sk-test")
     res = provider.generate("Test prompt")
     assert res.ok is False
+    assert "timed out" in res.message.lower()
+
+
+@patch("google.genai.Client")
+def test_gemini_provider_handles_sdk_errors_gracefully(mock_client_class):
+    # Mocking SDK error behavior
+    mock_client_instance = MagicMock()
+    mock_client_class.return_value = mock_client_instance
+
+    mock_client_instance.models.generate_content.side_effect = Exception("API rate limit exceeded")
+
+    provider = GeminiProvider(api_key="AIza-test")
+    res = provider.generate("Test prompt")
+
+    assert res.ok is False
+    assert res.status == "ERROR"
+    assert "API rate limit exceeded" in res.message
+
+
+@patch("google.genai.Client")
+def test_gemini_provider_handles_sdk_timeout(mock_client_class):
+    # Mocking SDK timeout behavior
+    mock_client_instance = MagicMock()
+    mock_client_class.return_value = mock_client_instance
+
+    mock_client_instance.models.generate_content.side_effect = Exception("Deadline Exceeded")
+
+    provider = GeminiProvider(api_key="AIza-test")
+    res = provider.generate("Test prompt")
+
+    assert res.ok is False
+    assert res.status == "ERROR"
     assert "timed out" in res.message.lower()
 
 
