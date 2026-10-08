@@ -34,6 +34,7 @@
     --sidebar-w:236px;
   }
   *{box-sizing:border-box;}
+  :focus-visible{outline:2px solid rgba(99,212,255,0.8); outline-offset:2px;}
   html,body{height:100%;}
   body{
     margin:0; background:var(--bg); color:var(--text); font-family:var(--font);
@@ -73,6 +74,7 @@
   .navitem{
     display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:11px; cursor:pointer;
     border:1px solid transparent; color:var(--text-dim); user-select:none;
+    background:transparent; font-family:inherit; text-align:left; width:100%;
   }
   .navitem:hover{background:rgba(110,190,255,0.05); color:var(--text);}
   .navitem.active{background:rgba(99,212,255,0.08); border-color:var(--line-2); color:var(--text);}
@@ -323,10 +325,10 @@
       <div class="tag">Your AI Companion ♥</div>
     </div>
     <nav>
-      <div class="navitem active" data-nav="home"><span class="ic">◆</span><span class="tt"><b>Home</b><span>Overview</span></span></div>
-      <div class="navitem" data-nav="conversation"><span class="ic">💬</span><span class="tt"><b>Conversation</b><span>Chat with NYRA</span></span></div>
-      <div class="navitem" data-nav="commands"><span class="ic">⚡</span><span class="tt"><b>Commands</b><span>Control your PC</span></span></div>
-      <div class="navitem" data-nav="classic"><span class="ic">⚙</span><span class="tt"><b>Settings</b><span>Full dashboard</span></span></div>
+      <button class="navitem active" data-nav="home"><span class="ic">◆</span><span class="tt"><b>Home</b><span>Overview</span></span></button>
+      <button class="navitem" data-nav="conversation"><span class="ic">💬</span><span class="tt"><b>Conversation</b><span>Chat with NYRA</span></span></button>
+      <button class="navitem" data-nav="commands"><span class="ic">⚡</span><span class="tt"><b>Commands</b><span>Control your PC</span></span></button>
+      <button class="navitem" data-nav="classic"><span class="ic">⚙</span><span class="tt"><b>Settings</b><span>Full dashboard</span></span></button>
     </nav>
     <div class="spacer"></div>
     <div class="sidefoot">“Same team, bigger dreams” ♥<br /><a href="/classic">Open classic dashboard →</a></div>
@@ -437,7 +439,7 @@
 
 <div class="sheet" id="cmdSheet" hidden>
   <div class="sheet-card">
-    <div class="sheet-head"><b>Registered commands</b><button class="sheet-close" data-close="cmdSheet" type="button">Close</button></div>
+    <div class="sheet-head"><b>Registered commands</b><button class="sheet-close" data-close="cmdSheet" type="button" aria-label="Close commands sheet">Close</button></div>
     <div class="sheet-body" id="cmdList">Loading…</div>
   </div>
 </div>
