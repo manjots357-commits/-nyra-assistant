@@ -4,8 +4,12 @@ Read-only system status (Level 0 / SAFE tool). No side effects.
 from __future__ import annotations
 
 import socket
+import time
 
 import psutil
+
+_last_network_check_time = 0.0
+_last_network_status = False
 
 
 def get_system_status() -> dict:
@@ -50,12 +54,23 @@ def get_system_status() -> dict:
 
 
 def _check_network(timeout: float = 1.0) -> bool:
+    global _last_network_check_time, _last_network_status
+
+    now = time.monotonic()
+    if now - _last_network_check_time < 10.0:
+        return _last_network_status
+
     try:
         socket.setdefaulttimeout(timeout)
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM).connect(("1.1.1.1", 53))
-        return True
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.connect(("1.1.1.1", 53))
+        _last_network_status = True
     except Exception:
-        return False
+        _last_network_status = False
+    finally:
+        _last_network_check_time = time.monotonic()
+
+    return _last_network_status
 
 
 def format_system_status_spoken(status: dict | None = None) -> str:
