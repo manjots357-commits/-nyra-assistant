@@ -27,7 +27,7 @@ def test_punjabi_voice_selection_overrides_to_en_in(monkeypatch):
     try:
         # Punjabi text
         tts.synthesize_to_file("haanji, mainu gal samjh aa gayi", "fake.mp3")
-        assert communicate_args["voice"] == "en-IN-NeerjaNeural"
+        assert communicate_args["voice"] == "hi-IN-SwaraNeural"
 
         # English text
         tts.synthesize_to_file("Hello there, this is English.", "fake.mp3")

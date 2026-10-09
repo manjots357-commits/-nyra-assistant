@@ -801,8 +801,8 @@ class EdgeTTS(TTSProvider):
         # is an Indian-English voice which pronounces Roman Hindi/Punjabi script naturally.
         # We only override if the current voice is NOT already an Indian voice.
         active_voice = self.voice
-        if _is_punjabi(spoken) and "en-in" not in active_voice.lower():
-            active_voice = "en-IN-NeerjaNeural" if "female" in self.gender.lower() or self.gender == "any" else "en-IN-PrabhatNeural"
+        if _is_punjabi(spoken) and "en-in" not in active_voice.lower() and "hi-in" not in active_voice.lower():
+            active_voice = "hi-IN-SwaraNeural" if "female" in self.gender.lower() or self.gender == "any" else "hi-IN-MadhurNeural"
 
         async def _synthesize(target_path: str) -> None:
             kwargs = {"rate": rate_str, "volume": volume_str}

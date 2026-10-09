@@ -240,9 +240,9 @@ class Settings:
         )
     )
     # --- NYRA Phase 3 Human Voice & Playback ---
-    nyra_voice_name: str = field(
-        default_factory=lambda: os.getenv("NYRA_VOICE_NAME", "en-US-JennyNeural") or "en-US-JennyNeural"
-    )
+    @property
+    def nyra_voice_name(self) -> str:
+        return self.tts_voice
     nyra_first_chunk_max_chars: int = field(
         default_factory=lambda: max(20, _parse_int(os.getenv("NYRA_FIRST_CHUNK_MAX_CHARS"), 60))
     )
@@ -489,7 +489,7 @@ class Settings:
             "tts_humanize": self.tts_humanize,
             "tts_edge_timeout_seconds": self.tts_edge_timeout_seconds,
             "tts_edge_retry_seconds": self.tts_edge_retry_seconds,
-            "nyra_voice_name": self.nyra_voice_name,
+            "nyra_voice_name": self.tts_voice,
             "nyra_first_chunk_max_chars": self.nyra_first_chunk_max_chars,
             "nyra_tts_rate": self.nyra_tts_rate,
             "nyra_stream_chunks": self.nyra_stream_chunks,

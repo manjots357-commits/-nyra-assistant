@@ -55,16 +55,16 @@ def test_settings_contains_phase2_provider_fields():
 
 def test_settings_redacted_snapshot_masks_all_provider_keys():
     s = Settings(
-        anthropic_api_key="sk-ant-api03-1234567890abcdef",
-        openai_api_key="sk-proj-1234567890abcdef",
+        anthropic_api_key="fake-ant-key-12345",
+        openai_api_key="fake-proj-key-123",
         gemini_api_key="AIzaSyA1234567890abcdef",
     )
     redacted = s.redacted()
-    assert "sk-ant" not in redacted["anthropic_api_key"]
+    assert "fake-ant" not in redacted["anthropic_api_key"]
     assert "1234567890" not in redacted["anthropic_api_key"]
     assert redacted["anthropic_api_key"] == "SET"
 
-    assert "sk-proj" not in redacted["openai_api_key"]
+    assert "fake-proj" not in redacted["openai_api_key"]
     assert "1234567890" not in redacted["openai_api_key"]
     assert redacted["openai_api_key"] == "SET"
 
@@ -125,7 +125,7 @@ def test_claude_provider_successful_generation(mock_client_class):
         },
     )
 
-    provider = ClaudeProvider(api_key="sk-ant-test")
+    provider = ClaudeProvider(api_key="fake-ant-test")
     res = provider.generate("How are you?", context=[{"role": "user", "content": "Hi"}], system_instruction="Be brief.")
     assert res.ok is True
     assert res.status == "SUCCESS"
@@ -155,7 +155,7 @@ def test_openai_provider_successful_generation(mock_client_class):
         },
     )
 
-    provider = OpenAIProvider(api_key="sk-test")
+    provider = OpenAIProvider(api_key="fake-test")
     res = provider.generate("Tell me a fact", system_instruction="Be witty.")
     assert res.ok is True
     assert res.status == "SUCCESS"
@@ -207,7 +207,7 @@ def test_provider_handles_http_errors_gracefully(mock_client_class):
         text="Rate limit exceeded",
     )
 
-    provider = ClaudeProvider(api_key="sk-ant-test")
+    provider = ClaudeProvider(api_key="fake-ant-test")
     res = provider.generate("Test prompt")
     assert res.ok is False
     assert res.status == "ERROR"
@@ -222,7 +222,7 @@ def test_provider_handles_network_timeout(mock_client_class):
     mock_client_class.return_value.__enter__.return_value = mock_client
     mock_client.post.side_effect = httpx.TimeoutException("Connection timed out")
 
-    provider = OpenAIProvider(api_key="sk-test")
+    provider = OpenAIProvider(api_key="fake-test")
     res = provider.generate("Test prompt")
     assert res.ok is False
     assert "timed out" in res.message.lower()
@@ -261,7 +261,7 @@ def test_gemini_provider_handles_sdk_timeout(mock_client_class):
 
 
 def test_provider_empty_prompt_and_context_safe_return():
-    provider = ClaudeProvider(api_key="sk-ant-test")
+    provider = ClaudeProvider(api_key="fake-ant-test")
     res = provider.generate("   ")
     assert res.ok is False
     assert "empty" in res.message.lower()
