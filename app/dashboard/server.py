@@ -506,13 +506,18 @@ async def google_status(request: Request) -> dict:
                 authenticated = True
                 # Try to fetch user email from Gmail profile
                 import urllib.request, json
-                req = urllib.request.Request(
-                    "https://www.googleapis.com/gmail/v1/users/me/profile",
-                    headers={"Authorization": f"Bearer {token}"},
-                )
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    profile = json.loads(resp.read().decode())
-                    user_email = profile.get("emailAddress")
+                import asyncio
+
+                def _fetch_profile():
+                    req = urllib.request.Request(
+                        "https://www.googleapis.com/gmail/v1/users/me/profile",
+                        headers={"Authorization": f"Bearer {token}"},
+                    )
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        return json.loads(resp.read().decode())
+
+                profile = await asyncio.to_thread(_fetch_profile)
+                user_email = profile.get("emailAddress")
             except Exception:
                 pass
         return {
