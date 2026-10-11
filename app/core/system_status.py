@@ -6,6 +6,7 @@ from __future__ import annotations
 import socket
 
 import psutil
+import time
 
 
 def get_system_status() -> dict:
@@ -49,13 +50,25 @@ def get_system_status() -> dict:
     }
 
 
+_NETWORK_CACHE: dict[str, tuple[bool, float]] = {}
+_NETWORK_CACHE_TTL = 10.0 # seconds
+
 def _check_network(timeout: float = 1.0) -> bool:
+    now = time.time()
+    if "connected" in _NETWORK_CACHE:
+        val, ts = _NETWORK_CACHE["connected"]
+        if now - ts < _NETWORK_CACHE_TTL:
+            return val
+
     try:
         socket.setdefaulttimeout(timeout)
         socket.socket(socket.AF_INET, socket.SOCK_STREAM).connect(("1.1.1.1", 53))
-        return True
+        connected = True
     except Exception:
-        return False
+        connected = False
+
+    _NETWORK_CACHE["connected"] = (connected, now)
+    return connected
 
 
 def format_system_status_spoken(status: dict | None = None) -> str:

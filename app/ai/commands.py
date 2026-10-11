@@ -2084,7 +2084,7 @@ COMMAND_REGISTRY: list[Command] = [
         permission=PermissionLevel.SAFE,
         pattern=re.compile(
             r"\bspotify\s+volume\s+(?P<vol>\d+)\b"
-            r"|\b(?:spotify\s+)?volume\s+(?:set\s+)?(?:to\s+)?(?P<vol2>\d+)\s*%?\b"
+            r"|\bspotify\s+volume\s+(?:set\s+)?(?:to\s+)?(?P<vol2>\d+)\s*%?\b"
         ),
         handle=_handle_spotify_volume,
         description='"spotify volume 70", "volume 50" — sets Spotify volume.',
