@@ -4,6 +4,7 @@ Read-only system status (Level 0 / SAFE tool). No side effects.
 from __future__ import annotations
 
 import socket
+import time
 
 import psutil
 
@@ -49,13 +50,29 @@ def get_system_status() -> dict:
     }
 
 
+_network_status_cache = {"time": 0.0, "status": False}
+_NETWORK_CHECK_TTL = 10.0
+
 def _check_network(timeout: float = 1.0) -> bool:
+    """
+    ⚡ Bolt Optimization: TTL caching prevents this synchronous socket
+    connection from blocking the main thread during frequent polling by
+    the dashboard.
+    """
+    now = time.time()
+    if now - _network_status_cache["time"] < _NETWORK_CHECK_TTL:
+        return _network_status_cache["status"]
+
     try:
         socket.setdefaulttimeout(timeout)
         socket.socket(socket.AF_INET, socket.SOCK_STREAM).connect(("1.1.1.1", 53))
-        return True
+        status = True
     except Exception:
-        return False
+        status = False
+
+    _network_status_cache["time"] = now
+    _network_status_cache["status"] = status
+    return status
 
 
 def format_system_status_spoken(status: dict | None = None) -> str:
