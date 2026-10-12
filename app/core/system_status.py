@@ -4,8 +4,13 @@ Read-only system status (Level 0 / SAFE tool). No side effects.
 from __future__ import annotations
 
 import socket
+import time
 
 import psutil
+
+
+_network_cache_time = 0.0
+_network_cache_result = False
 
 
 def get_system_status() -> dict:
@@ -50,12 +55,27 @@ def get_system_status() -> dict:
 
 
 def _check_network(timeout: float = 1.0) -> bool:
+    global _network_cache_time, _network_cache_result
+    now = time.monotonic()
+
+    # ⚡ Bolt Optimization: Cache the synchronous socket.connect check for 10 seconds.
+    # This prevents blocking the main FastAPI event loop for up to `timeout` seconds
+    # during the frequent (every 1s) dashboard polling when the network is unstable.
+    if _network_cache_time > 0 and (now - _network_cache_time < 10.0):
+        return _network_cache_result
+
     try:
-        socket.setdefaulttimeout(timeout)
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM).connect(("1.1.1.1", 53))
-        return True
+        # Instead of using the global setdefaulttimeout which can cause side-effects,
+        # create a socket and set timeout on the socket instance directly.
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(timeout)
+            s.connect(("1.1.1.1", 53))
+        _network_cache_result = True
     except Exception:
-        return False
+        _network_cache_result = False
+
+    _network_cache_time = time.monotonic()
+    return _network_cache_result
 
 
 def format_system_status_spoken(status: dict | None = None) -> str:
