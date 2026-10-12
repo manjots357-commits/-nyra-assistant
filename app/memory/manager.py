@@ -388,13 +388,29 @@ class PersonalMemoryStore:
                 self._last_op = f"FORGOT_ID_{query}"
                 return True
 
+            query_words = set(re.findall(r"\b[a-z0-9_]{3,}\b", query))
+
             # 2. Try content search
-            rows = conn.execute(
-                "SELECT * FROM personal_memory WHERE active = 1",
-            ).fetchall()
+            sql = "SELECT * FROM personal_memory WHERE active = 1"
+            params = []
+
+            if query or query_words:
+                sql += " AND ("
+                conditions = []
+
+                if query:
+                    conditions.append("content LIKE ?")
+                    params.append(f"%{query}%")
+
+                for word in query_words:
+                    conditions.append("content LIKE ?")
+                    params.append(f"%{word}%")
+
+                sql += " OR ".join(conditions) + ")"
+
+            rows = conn.execute(sql, params).fetchall()
 
             candidates = [MemoryRecord.from_row(r) for r in rows]
-            query_words = set(re.findall(r"\b[a-z0-9_]{3,}\b", query))
 
             matched_id = None
             for cand in candidates:
