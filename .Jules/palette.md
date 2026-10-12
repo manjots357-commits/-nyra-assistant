@@ -1,3 +1,7 @@
 ## 2024-03-21 - Accessible Names for Inputs and Icon-Only Buttons
 **Learning:** We discovered that many key interactive elements in the NYRA dashboard, specifically the composer text input, the send button (which is purely iconic: '➤'), and the connection token input, lacked accessible names. Without visible labels or `aria-label`s, screen reader users would struggle to understand their purpose. It's a critical pattern to remember: inputs without `<label>` tags and buttons without visible text MUST have `aria-label` attributes.
 **Action:** Always verify that every `<button>` has either readable text content or an `aria-label`. Similarly, verify every `<input>` either has an associated `<label>` (via `for` and `id`) or an `aria-label`.
+
+## 2024-05-24 - Focus Visible Accessibility
+**Learning:** Interactive elements like buttons and inputs across the app lacked clear visual focus indicators, which is a critical issue for keyboard navigation accessibility. Relying only on default browser outlines or having none at all makes it difficult for users traversing the interface via the Tab key to know where they are.
+**Action:** Add explicit `:focus-visible` outline styles matching the app's theme (e.g. `outline: 2px solid var(--cyan)`) to a global reset, and specifically style `:focus` states for input fields. Convert interactive elements incorrectly using `<div>` (like `.navitem`) to `<button>` to ensure they receive focus correctly by default and can be triggered via keyboard.
