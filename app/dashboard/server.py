@@ -13,6 +13,8 @@ Security notes (Phase 1 scope):
 from __future__ import annotations
 
 import asyncio
+import json
+import urllib.request
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -505,7 +507,6 @@ async def google_status(request: Request) -> dict:
                 token = get_valid_token()
                 authenticated = True
                 # Try to fetch user email from Gmail profile
-                import urllib.request, json
                 req = urllib.request.Request(
                     "https://www.googleapis.com/gmail/v1/users/me/profile",
                     headers={"Authorization": f"Bearer {token}"},
