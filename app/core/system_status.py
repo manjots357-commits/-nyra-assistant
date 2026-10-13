@@ -49,13 +49,29 @@ def get_system_status() -> dict:
     }
 
 
+import time
+
+_network_cache = {"status": False, "last_checked": 0.0}
+_NETWORK_TTL = 30.0
+
 def _check_network(timeout: float = 1.0) -> bool:
+    # ⚡ Bolt Optimization: Synchronous socket connections block the asyncio event loop.
+    # Caching this with a TTL prevents repeated 10ms-1000ms blocks when /api/status
+    # is polled frequently by the dashboard.
+    now = time.monotonic()
+    if now - _network_cache["last_checked"] < _NETWORK_TTL:
+        return _network_cache["status"]
+
     try:
         socket.setdefaulttimeout(timeout)
         socket.socket(socket.AF_INET, socket.SOCK_STREAM).connect(("1.1.1.1", 53))
-        return True
+        status = True
     except Exception:
-        return False
+        status = False
+
+    _network_cache["status"] = status
+    _network_cache["last_checked"] = now
+    return status
 
 
 def format_system_status_spoken(status: dict | None = None) -> str:
