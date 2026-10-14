@@ -4,9 +4,13 @@ Read-only system status (Level 0 / SAFE tool). No side effects.
 from __future__ import annotations
 
 import socket
+import time
 
 import psutil
 
+
+_net_status_cache = False
+_net_status_last_check = 0.0
 
 def get_system_status() -> dict:
     vm = psutil.virtual_memory()
@@ -50,12 +54,23 @@ def get_system_status() -> dict:
 
 
 def _check_network(timeout: float = 1.0) -> bool:
+    global _net_status_cache, _net_status_last_check
+
+    # ⚡ Bolt Optimization: TTL cache for network check
+    # Avoids ~15ms synchronous block (socket.connect) on main thread during frequent polling
+    now = time.time()
+    if now - _net_status_last_check < 15.0:
+        return _net_status_cache
+
     try:
         socket.setdefaulttimeout(timeout)
         socket.socket(socket.AF_INET, socket.SOCK_STREAM).connect(("1.1.1.1", 53))
-        return True
+        _net_status_cache = True
     except Exception:
-        return False
+        _net_status_cache = False
+
+    _net_status_last_check = now
+    return _net_status_cache
 
 
 def format_system_status_spoken(status: dict | None = None) -> str:
