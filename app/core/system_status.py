@@ -4,8 +4,15 @@ Read-only system status (Level 0 / SAFE tool). No side effects.
 from __future__ import annotations
 
 import socket
-
+import threading
+import time
 import psutil
+
+# Cache variables for network status
+_NETWORK_CACHE_TTL = 10.0
+_network_cache_lock = threading.Lock()
+_last_network_status = False
+_last_network_check_time = 0.0
 
 
 def get_system_status() -> dict:
@@ -50,12 +57,28 @@ def get_system_status() -> dict:
 
 
 def _check_network(timeout: float = 1.0) -> bool:
-    try:
-        socket.setdefaulttimeout(timeout)
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM).connect(("1.1.1.1", 53))
-        return True
-    except Exception:
-        return False
+    global _last_network_status, _last_network_check_time
+    now = time.monotonic()
+
+    # Fast path: check cache without lock
+    if now - _last_network_check_time < _NETWORK_CACHE_TTL:
+        return _last_network_status
+
+    with _network_cache_lock:
+        # Double-check inside lock
+        if time.monotonic() - _last_network_check_time < _NETWORK_CACHE_TTL:
+            return _last_network_status
+
+        try:
+            # Use create_connection context manager and instance timeout to avoid global state mutation
+            with socket.create_connection(("1.1.1.1", 53), timeout=timeout):
+                pass
+            _last_network_status = True
+        except Exception:
+            _last_network_status = False
+
+        _last_network_check_time = time.monotonic()
+        return _last_network_status
 
 
 def format_system_status_spoken(status: dict | None = None) -> str:
