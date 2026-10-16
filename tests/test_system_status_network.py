@@ -12,7 +12,8 @@ from app.core import system_status
 def reset_network_cache():
     original_status = system_status._last_network_status
     original_time = system_status._last_network_check_time
-    system_status._last_network_check_time = 0.0
+    # -inf ensures it is definitely older than the TTL
+    system_status._last_network_check_time = float('-inf')
     system_status._last_network_status = False
     yield
     system_status._last_network_status = original_status
