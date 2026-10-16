@@ -4,9 +4,16 @@ Read-only system status (Level 0 / SAFE tool). No side effects.
 from __future__ import annotations
 
 import socket
+import threading
 import time
 
 import psutil
+
+# Cache variables for network status
+_NETWORK_CACHE_TTL = 10.0
+_network_cache_lock = threading.Lock()
+_last_network_status = False
+_last_network_check_time = 0.0
 
 
 def get_system_status() -> dict:
@@ -50,28 +57,30 @@ def get_system_status() -> dict:
     }
 
 
-_NETWORK_CACHE = {"status": False, "timestamp": 0.0}
-
 def _check_network(timeout: float = 1.0) -> bool:
-    """
-    ⚡ Bolt Optimization: TTL caching prevents a 1-second synchronous block
-    on the main thread during every status poll if the network is down.
-    Caches the result for 10 seconds.
-    """
+    global _last_network_status, _last_network_check_time
     now = time.monotonic()
-    if now - _NETWORK_CACHE["timestamp"] < 10.0:
-        return _NETWORK_CACHE["status"]
 
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.settimeout(timeout)
-            s.connect(("1.1.1.1", 53))
-        _NETWORK_CACHE["status"] = True
-    except Exception:
-        _NETWORK_CACHE["status"] = False
+    # Fast path: check cache without lock
+    if now - _last_network_check_time < _NETWORK_CACHE_TTL:
+        return _last_network_status
 
-    _NETWORK_CACHE["timestamp"] = time.monotonic()
-    return _NETWORK_CACHE["status"]
+    with _network_cache_lock:
+        # Double-check inside lock
+        if time.monotonic() - _last_network_check_time < _NETWORK_CACHE_TTL:
+            return _last_network_status
+
+        try:
+            # Use context manager and instance timeout to avoid global state mutation
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.settimeout(timeout)
+                sock.connect(("1.1.1.1", 53))
+            _last_network_status = True
+        except Exception:
+            _last_network_status = False
+
+        _last_network_check_time = time.monotonic()
+        return _last_network_status
 
 
 def format_system_status_spoken(status: dict | None = None) -> str:
