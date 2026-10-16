@@ -70,10 +70,9 @@ def _check_network(timeout: float = 1.0) -> bool:
             return _last_network_status
 
         try:
-            # Use context manager and instance timeout to avoid global state mutation
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-                sock.settimeout(timeout)
-                sock.connect(("1.1.1.1", 53))
+            # Use create_connection context manager and instance timeout to avoid global state mutation
+            with socket.create_connection(("1.1.1.1", 53), timeout=timeout):
+                pass
             _last_network_status = True
         except Exception:
             _last_network_status = False
