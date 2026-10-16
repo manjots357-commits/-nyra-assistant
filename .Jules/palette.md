@@ -1,3 +1,7 @@
 ## 2024-03-21 - Accessible Names for Inputs and Icon-Only Buttons
 **Learning:** We discovered that many key interactive elements in the NYRA dashboard, specifically the composer text input, the send button (which is purely iconic: '➤'), and the connection token input, lacked accessible names. Without visible labels or `aria-label`s, screen reader users would struggle to understand their purpose. It's a critical pattern to remember: inputs without `<label>` tags and buttons without visible text MUST have `aria-label` attributes.
 **Action:** Always verify that every `<button>` has either readable text content or an `aria-label`. Similarly, verify every `<input>` either has an associated `<label>` (via `for` and `id`) or an `aria-label`.
+
+## 2026-10-16 - Keyboard Support for Non-Semantic Interactive Elements
+**Learning:** In the NYRA dashboard, custom interactive elements built using non-semantic tags like `<div>` (e.g., `.navitem`) lack native keyboard accessibility. They cannot be focused with the Tab key, they don't respond to Enter/Space key presses, and their purpose is opaque to assistive technologies.
+**Action:** When creating custom interactive elements out of non-semantic tags, always ensure full keyboard support by adding `role="button"`, `tabindex="0"`, `:focus-visible` styles for visual feedback, and `keydown` event listeners for Enter/Space keys. Alternatively, use native semantic elements like `<button>` or `<a>` whenever possible.

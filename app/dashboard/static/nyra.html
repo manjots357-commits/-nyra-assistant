@@ -75,6 +75,7 @@
     border:1px solid transparent; color:var(--text-dim); user-select:none;
   }
   .navitem:hover{background:rgba(110,190,255,0.05); color:var(--text);}
+  .navitem:focus-visible{outline:2px solid var(--ice); outline-offset:2px; background:rgba(110,190,255,0.05);}
   .navitem.active{background:rgba(99,212,255,0.08); border-color:var(--line-2); color:var(--text);}
   .navitem .ic{
     width:34px; height:34px; border-radius:9px; display:grid; place-items:center; flex:none;
@@ -323,10 +324,10 @@
       <div class="tag">Your AI Companion ♥</div>
     </div>
     <nav>
-      <div class="navitem active" data-nav="home"><span class="ic">◆</span><span class="tt"><b>Home</b><span>Overview</span></span></div>
-      <div class="navitem" data-nav="conversation"><span class="ic">💬</span><span class="tt"><b>Conversation</b><span>Chat with NYRA</span></span></div>
-      <div class="navitem" data-nav="commands"><span class="ic">⚡</span><span class="tt"><b>Commands</b><span>Control your PC</span></span></div>
-      <div class="navitem" data-nav="classic"><span class="ic">⚙</span><span class="tt"><b>Settings</b><span>Full dashboard</span></span></div>
+      <div class="navitem active" data-nav="home" role="button" tabindex="0"><span class="ic">◆</span><span class="tt"><b>Home</b><span>Overview</span></span></div>
+      <div class="navitem" data-nav="conversation" role="button" tabindex="0"><span class="ic">💬</span><span class="tt"><b>Conversation</b><span>Chat with NYRA</span></span></div>
+      <div class="navitem" data-nav="commands" role="button" tabindex="0"><span class="ic">⚡</span><span class="tt"><b>Commands</b><span>Control your PC</span></span></div>
+      <div class="navitem" data-nav="classic" role="button" tabindex="0"><span class="ic">⚙</span><span class="tt"><b>Settings</b><span>Full dashboard</span></span></div>
     </nav>
     <div class="spacer"></div>
     <div class="sidefoot">“Same team, bigger dreams” ♥<br /><a href="/classic">Open classic dashboard →</a></div>
@@ -669,7 +670,7 @@ $("newEpisodeBtn").addEventListener("click", () => {
 
 /* ------------------------------ sidebar nav ------------------------------ */
 document.querySelectorAll(".navitem").forEach((item) => {
-  item.addEventListener("click", () => {
+  const triggerNav = () => {
     const target = item.dataset.nav;
     document.querySelectorAll(".navitem").forEach((n) => n.classList.remove("active"));
     if (target === "classic"){ window.location.href = "/classic"; return; }
@@ -677,6 +678,13 @@ document.querySelectorAll(".navitem").forEach((item) => {
     if (target === "conversation"){ $("composerInput").focus(); document.querySelector(".convo").scrollIntoView({ behavior: "smooth", block: "center" }); }
     if (target === "commands"){ openCommandSheet(); }
     if (target === "home"){ window.scrollTo({ top: 0, behavior: "smooth" }); }
+  };
+  item.addEventListener("click", triggerNav);
+  item.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      triggerNav();
+    }
   });
 });
 
