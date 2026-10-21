@@ -4,3 +4,7 @@
 ## 2024-10-17 - Keyboard Accessibility for Custom Navigation
 **Learning:** Found that custom navigation items (`.navitem` div elements) in the NYRA dashboard were missing semantic roles, tab focus capabilities, and keyboard interaction handlers. This meant users navigating via keyboard could not reach or activate the main navigation tabs.
 **Action:** Always ensure that non-semantic interactive elements (like `div` or `span` used as buttons) are explicitly given `role="button"`, `tabindex="0"`, `:focus-visible` styles, and JavaScript handlers to trigger clicks on "Enter" or "Space" key presses.
+
+## 2024-10-21 - Keyboard Accessibility Focus Visibility for Custom Elements
+**Learning:** Found that custom buttons, and elements acting as buttons (`.close-btn`, `.back-btn`, `.qbtn`, `.send`, `.sheet-close`, `.login button`) lacked `:focus-visible` styles. While native elements have default focus rings, these are often overridden or insufficient against dark themes. This meant users navigating via keyboard lacked visual feedback of their current focus position.
+**Action:** Always ensure that any interactive elements (buttons, inputs, or semantic pseudo-buttons) are given explicit `:focus-visible` styles using high-contrast outlines (like `outline: 2px solid var(--ice); outline-offset: 2px;`) to support keyboard navigation clarity.
