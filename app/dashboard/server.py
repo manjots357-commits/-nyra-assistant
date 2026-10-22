@@ -112,8 +112,11 @@ async def health() -> dict:
     return {"status": "ok", "service": "cyber-ai"}
 
 
-def _status_payload() -> dict:
-    sys_status = get_system_status()
+async def _status_payload() -> dict:
+    # ⚡ Bolt Optimization: Offload the synchronous get_system_status (which includes
+    # a blocking network socket connection check) to a worker thread. This prevents
+    # the main FastAPI asyncio event loop from stalling for up to 1 second during polling.
+    sys_status = await asyncio.to_thread(get_system_status)
     voice = voice_state.snapshot()
     wake = wake_word_state.snapshot()
     mic_active = voice["state"] == "LISTENING" or (wake["enabled"] and voice["state"] == "STANDBY")
@@ -159,7 +162,7 @@ def _status_payload() -> dict:
 @app.get("/api/status")
 async def status(request: Request) -> dict:
     _check_token(request)
-    return _status_payload()
+    return await _status_payload()
 
 
 
