@@ -130,6 +130,7 @@
     cursor: pointer; transition: color 0.15s;
   }
   .info-panel .conn-item:hover { color: var(--text); }
+  .info-panel .conn-item:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; border-radius: 4px; color: var(--text); }
 
   /* Loading overlay */
   .loading {
@@ -172,7 +173,7 @@
     <span><span class="dot dot-conv"></span> <span id="stat-conv">0</span> conversations</span>
   </div>
   <div class="search-box">
-    <input type="text" id="search-input" placeholder="Search nodes..." />
+    <input type="text" id="search-input" placeholder="Search nodes..." aria-label="Search nodes" />
   </div>
 </div>
 
@@ -183,7 +184,7 @@
 </div>
 
 <div class="info-panel" id="info-panel">
-  <button class="close-btn" onclick="closePanel()">&times;</button>
+  <button class="close-btn" onclick="closePanel()" aria-label="Close information panel">&times;</button>
   <h3 id="panel-title"></h3>
   <span class="tag" id="panel-tag"></span>
   <div class="detail" id="panel-detail"></div>
@@ -519,7 +520,15 @@ function selectNode(nodeInfo) {
       const div = document.createElement('div');
       div.className = 'conn-item';
       div.textContent = cn.data.label;
+      div.setAttribute('role', 'button');
+      div.setAttribute('tabindex', '0');
       div.onclick = () => selectNode(cn);
+      div.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectNode(cn);
+        }
+      };
       connList.appendChild(div);
     });
   } else {
