@@ -159,7 +159,11 @@ def _status_payload() -> dict:
 @app.get("/api/status")
 async def status(request: Request) -> dict:
     _check_token(request)
-    return _status_payload()
+    # ⚡ Bolt Optimization: _status_payload eventually calls get_system_status
+    # which contains a synchronous socket.connect for network checking.
+    # To prevent blocking the main asyncio event loop, we offload this
+    # blocking call to a thread.
+    return await asyncio.to_thread(_status_payload)
 
 
 
