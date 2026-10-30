@@ -159,7 +159,7 @@ def _status_payload() -> dict:
 @app.get("/api/status")
 async def status(request: Request) -> dict:
     _check_token(request)
-    return _status_payload()
+    return await asyncio.to_thread(_status_payload)
 
 
 
