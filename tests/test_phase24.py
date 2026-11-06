@@ -21,6 +21,7 @@ Run with:
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -36,6 +37,7 @@ import app.core.database as database_mod  # noqa: E402
 import app.publishing.approval as approval_mod  # noqa: E402
 import app.publishing.tools as pub_tools  # noqa: E402
 from app.security.confirmation import (  # noqa: E402
+    PENDING_CONFIRMATION_TTL_SECONDS,
     PendingConfirmation,
     get_confirmation_store,
     reset_confirmation_store,
@@ -237,7 +239,7 @@ def test_approve_wrong_platform_refuses(episode_db):
 def test_approve_stale_expired_confirmation_refuses(episode_db):
     _make_episode(9)
     pending = _fake_pending("episode_publish_platform_request", {"episode": "9", "platform": "youtube"})
-    pending.created_at = 0.0  # guaranteed expired
+    pending.created_at = time.monotonic() - PENDING_CONFIRMATION_TTL_SECONDS - 1  # guaranteed expired
     get_confirmation_store().set(pending)
     assert pending.is_expired() is True
 
@@ -279,7 +281,7 @@ def test_cancel_wrong_platform_refuses(episode_db):
 def test_cancel_stale_expired_confirmation_refuses(episode_db):
     _make_episode(9)
     pending = _fake_pending("episode_publish_platform_request", {"episode": "9", "platform": "youtube"})
-    pending.created_at = 0.0
+    pending.created_at = time.monotonic() - PENDING_CONFIRMATION_TTL_SECONDS - 1
     get_confirmation_store().set(pending)
 
     result = cc_tools.voice_cancel_platform_publish(9, "youtube")

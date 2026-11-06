@@ -140,14 +140,11 @@ class TestConsentUrl:
 class TestGmailListInbox:
     def test_not_configured_returns_error(self):
         from app.google.auth import GoogleAuthError
-        with patch(
-            "app.google.gmail.get_valid_token",
-            side_effect=GoogleAuthError("Not configured"),
-        ):
-            # Need to patch at gmail module level
-            with patch("app.google.auth.get_valid_token", side_effect=GoogleAuthError("Not configured")):
-                from app.google.gmail import list_inbox
-                result = list_inbox()
+        # gmail imports get_valid_token lazily from app.google.auth inside
+        # each function, so that is the name to patch.
+        with patch("app.google.auth.get_valid_token", side_effect=GoogleAuthError("Not configured")):
+            from app.google.gmail import list_inbox
+            result = list_inbox()
         assert "Not configured" in result or "GOOGLE_CLIENT" in result
 
     def test_empty_inbox(self):

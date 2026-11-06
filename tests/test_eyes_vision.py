@@ -8,6 +8,7 @@ tests fake record_fn/stt_provider/tts_provider.
 from __future__ import annotations
 
 import base64
+import dataclasses
 import json
 
 import pytest
@@ -57,9 +58,12 @@ def _factory(response=None):
 
 @pytest.fixture(autouse=True)
 def _configured_key(monkeypatch):
-    from app.core.config import settings
-    monkeypatch.setattr(settings, "gemini_api_key", "test-key", raising=False)
-    monkeypatch.setattr(settings, "gemini_model", "gemini-3.6-flash", raising=False)
+    # Settings is a frozen dataclass: swap the module's copy instead of mutating it.
+    monkeypatch.setattr(
+        gemini_vision,
+        "settings",
+        dataclasses.replace(gemini_vision.settings, gemini_api_key="test-key", gemini_model="gemini-3.6-flash"),
+    )
 
 
 # ------------------------------------------------------------- happy path
@@ -102,8 +106,7 @@ def test_empty_question_falls_back_to_a_punjabi_default():
 # ------------------------------------------------------------- failures
 
 def test_missing_api_key_gives_a_punjabi_setup_message(monkeypatch):
-    from app.core.config import settings
-    monkeypatch.setattr(settings, "gemini_api_key", "", raising=False)
+    monkeypatch.setattr(gemini_vision, "settings", dataclasses.replace(gemini_vision.settings, gemini_api_key=""))
     assert describe_image(b"x", "q", client_factory=_factory()) == NOT_CONFIGURED_REPLY
 
 

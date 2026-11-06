@@ -355,7 +355,7 @@ def test_reciprocal_wellbeing_inquiry():
     assert still is True
     assert session.is_active() is True
     assert tts.spoken == [GREETING_RETURN_REPLY]
-    assert "ready haan" in GREETING_RETURN_REPLY
+    assert "Main theek aan" in GREETING_RETURN_REPLY
 
 
 def test_day_plan_query():

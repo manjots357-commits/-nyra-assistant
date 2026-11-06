@@ -61,7 +61,7 @@ class TestKeywordExtraction:
 # ===========================================================================
 
 class TestBuildMemoryNodes:
-    @patch("app.brain3d.engine.get_personal_memory_store")
+    @patch("app.memory.manager.get_personal_memory_store")
     def test_builds_from_memories(self, mock_store_fn):
         from app.brain3d.engine import _build_memory_nodes
 
@@ -80,7 +80,7 @@ class TestBuildMemoryNodes:
         assert nodes[0].group == "preference"
         assert "dark" in nodes[0].keywords
 
-    @patch("app.brain3d.engine.get_personal_memory_store")
+    @patch("app.memory.manager.get_personal_memory_store")
     def test_empty_store(self, mock_store_fn):
         from app.brain3d.engine import _build_memory_nodes
 
@@ -91,7 +91,7 @@ class TestBuildMemoryNodes:
         nodes = _build_memory_nodes()
         assert nodes == []
 
-    @patch("app.brain3d.engine.get_personal_memory_store", side_effect=Exception("no db"))
+    @patch("app.memory.manager.get_personal_memory_store", side_effect=Exception("no db"))
     def test_handles_import_error(self, _):
         from app.brain3d.engine import _build_memory_nodes
         nodes = _build_memory_nodes()
@@ -99,7 +99,7 @@ class TestBuildMemoryNodes:
 
 
 class TestBuildCommandNodes:
-    @patch("app.brain3d.engine.COMMAND_REGISTRY", new_callable=lambda: MagicMock)
+    @patch("app.ai.commands.COMMAND_REGISTRY", new_callable=lambda: MagicMock)
     def test_builds_from_registry(self, mock_reg):
         # We can't easily mock the import, so test via generate_brain_graph
         from app.brain3d.engine import _build_command_nodes
@@ -113,7 +113,7 @@ class TestBuildCommandNodes:
 
 
 class TestBuildConversationNodes:
-    @patch("app.brain3d.engine.conversation_state")
+    @patch("app.voice.conversation_state.conversation_state")
     def test_builds_from_turns(self, mock_cs):
         from app.brain3d.engine import _build_conversation_nodes
 
@@ -213,9 +213,9 @@ class TestGenerateBrainGraph:
 # ===========================================================================
 
 class TestGetBrainStats:
-    @patch("app.brain3d.engine.conversation_state")
-    @patch("app.brain3d.engine.COMMAND_REGISTRY", [1, 2, 3])
-    @patch("app.brain3d.engine.get_personal_memory_store")
+    @patch("app.voice.conversation_state.conversation_state")
+    @patch("app.ai.commands.COMMAND_REGISTRY", [1, 2, 3])
+    @patch("app.memory.manager.get_personal_memory_store")
     def test_returns_counts(self, mock_store_fn, mock_cs):
         from app.brain3d.engine import get_brain_stats
 

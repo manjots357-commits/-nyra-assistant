@@ -440,20 +440,21 @@ class TestSpotifyCommandPatterns(unittest.TestCase):
     def test_spotify_volume_patterns(self):
         pattern = (
             r"\bspotify\s+volume\s+(?P<vol>\d+)\b"
-            r"|\b(?:spotify\s+)?volume\s+(?:set\s+)?(?:to\s+)?(?P<vol2>\d+)\s*%?\b"
+            r"|\bspotify\s+volume\s+(?:set\s+)?(?:to\s+)?(?P<vol2>\d+)\s*%?\b"
         )
         m = self._match(pattern, "spotify volume 70")
         self.assertIsNotNone(m)
-        m = self._match(pattern, "volume 50")
+        m = self._match(pattern, "spotify volume set to 80%")
         self.assertIsNotNone(m)
-        m = self._match(pattern, "volume set to 80%")
-        self.assertIsNotNone(m)
+        # Plain "volume N" is the SYSTEM volume (volume_set), not Spotify.
+        self.assertIsNone(self._match(pattern, "volume 50"))
+        self.assertIsNone(self._match(pattern, "volume 50 kar de"))
 
     def test_spotify_search_play_patterns(self):
         pattern = (
-            r"\b(?:spotify\s+te\s+)?(?P<query>.+?)\s+(?:chalaa|laa|play)\s*(?:kar|karo|do)?\s*$"
-            r"|\bplay\s+(?P<query2>.+?)\s+(?:on\s+)?spotify\b"
-            r"|\bspotify\s+(?:te\s+)?play\s+(?P<query3>.+)$"
+            r"^(?!.*\byoutube\b)(?:spotify\s+te\s+)?(?P<query>.+?)\s+(?:chalaa|laa|play)\s*(?:kar|karo|do)?\s*$"
+            r"|^(?!.*\byoutube\b).*?\bplay\s+(?P<query2>.+?)\s+(?:on\s+)?spotify\b"
+            r"|^(?!.*\byoutube\b).*?\bspotify\s+(?:te\s+)?play\s+(?P<query3>.+)$"
         )
         m = self._match(pattern, "arijit singh chalaa")
         self.assertIsNotNone(m)
@@ -461,6 +462,8 @@ class TestSpotifyCommandPatterns(unittest.TestCase):
         self.assertIsNotNone(m)
         m = self._match(pattern, "spotify play brown munde")
         self.assertIsNotNone(m)
+        # Any phrase mentioning YouTube belongs to open_youtube, not Spotify.
+        self.assertIsNone(self._match(pattern, "youtube te gaana laa"))
 
     def test_spotify_recent_patterns(self):
         pattern = (

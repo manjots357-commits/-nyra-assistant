@@ -33,6 +33,7 @@ from app.voice.tts import (
     LocalPyttsx3TTS,
     get_tts_provider,
     is_elevenlabs_fallback_active,
+    reset_edge_cooldown,
     reset_elevenlabs_cooldown,
     resolve_elevenlabs_voice_id,
     resolve_selected_voice_summary,
@@ -307,6 +308,9 @@ def test_resolve_selected_voice_summary_for_elevenlabs(monkeypatch):
     )
     monkeypatch.setattr(tts_mod, "settings", dummy_settings)
     tts_mod.reset_voice_summary_cache()
+    # fallback_active reports either cooldown, so clear both -- an earlier
+    # test can leave the Edge cooldown running.
+    reset_edge_cooldown()
     reset_elevenlabs_cooldown()
 
     summary = resolve_selected_voice_summary()
