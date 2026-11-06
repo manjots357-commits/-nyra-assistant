@@ -2645,6 +2645,18 @@ COMMAND_REGISTRY: list[Command] = [
         description='"kis account te kehri email lagi hai" — speaks the 6 master email accounts and their associated platforms.',
     ),
     Command(
+        name="open_instagram_accounts",
+        permission=PermissionLevel.LOW_RISK,
+        pattern=re.compile(
+            r"\binstagram\s+accounts?\s+kholo\b"
+            r"|\bopen\s+instagram\s+accounts?\b"
+            r"|\binstagram\s+profiles?\s+kholo\b",
+            re.IGNORECASE,
+        ),
+        handle=_handle_open_instagram_accounts,
+        description='"instagram accounts kholo" ? opens official Instagram profiles in browser.',
+    ),
+    Command(
         name="single_platform_account",
         permission=PermissionLevel.SAFE,
         pattern=re.compile(
