@@ -2,12 +2,11 @@
 Wake-word alias & STT language fix — focused tests.
 
 Validates:
-1. All new wake-phrase aliases trigger phrase_detected().
-2. The "cyber" short-form (which was previously a non-match) now matches.
-3. "nyra" and "nyra wake up" aliases match.
-4. Existing "cyber wake up" variants still match (regression).
-5. Non-matches still correctly reject.
-6. STT_LANGUAGE=en is read and forwarded to Whisper.
+1. Strict wake-phrase aliases trigger phrase_detected().
+2. Standalone short forms ("nyra", "cyber", "hey nyra") are rejected.
+3. "nyra wake up" matches.
+4. Non-matches still correctly reject.
+5. STT_LANGUAGE=en is read and forwarded to Whisper.
 
 Run with:
     pytest tests/test_wake_alias_fix.py -v
@@ -23,22 +22,19 @@ import pytest  # noqa: E402
 
 from app.voice.wakeword import phrase_detected, _normalize, _squash  # noqa: E402
 
-# The full alias list configured in .env after this fix:
+# The strict wake phrase list configured in .env after this fix:
 CONFIGURED_PHRASES = [
-    "cyber wake up",
-    "hey cyber",
-    "cyber",
-    "nyra",
     "nyra wake up",
+    "cyber wake up",
 ]
 
 
 # =====================================================================
-# 1. Every configured alias triggers on an exact or near-exact match
+# 1. Configured wake-up aliases trigger on an exact or near-exact match
 # =====================================================================
 
 @pytest.mark.parametrize("transcript", [
-    # --- "cyber wake up" (original, preserved) ---
+    # --- "cyber wake up" (preserved) ---
     "cyber wake up",
     "Cyber Wake Up",
     "CYBER WAKE UP",
@@ -46,35 +42,20 @@ CONFIGURED_PHRASES = [
     "cyber wakeup",           # squashed variant Whisper sometimes emits
     "cyber   wake   up",     # irregular whitespace
     "hmm cyber wake up please",  # embedded in longer speech
-    # --- "hey cyber" (new alias) ---
-    "hey cyber",
-    "Hey Cyber",
-    "hey, cyber!",
-    "um, hey cyber",
-    # --- "cyber" (short-form, new alias) ---
-    "cyber",
-    "Cyber",
-    "CYBER",
-    "cyber.",
-    "okay cyber",
-    # --- "nyra" (new alias) ---
-    "nyra",
-    "Nyra",
-    "NYRA",
-    "hey nyra",
-    "nyra please",
-    # --- "nyra wake up" (new alias) ---
+    # --- "nyra wake up" (strict canonical) ---
     "nyra wake up",
     "Nyra Wake Up",
     "nyra, wake up!",
     "nyra wakeup",            # squashed variant
+    "nyra   wake   up",
+    "hello nyra wake up please",
 ])
 def test_all_aliases_trigger(transcript):
     assert phrase_detected(transcript, CONFIGURED_PHRASES) is True
 
 
 # =====================================================================
-# 2. Non-matches still correctly reject
+# 2. Non-matches and standalone names still correctly reject
 # =====================================================================
 
 @pytest.mark.parametrize("transcript", [
@@ -87,6 +68,22 @@ def test_all_aliases_trigger(transcript):
     "Thank you.",             # the hallucination that kept appearing
     "Let's go.",
     "See you next time!",
+    # Standalone non-wake phrases
+    "nyra",
+    "Nyra",
+    "NYRA",
+    "hey nyra",
+    "nyra please",
+    "cyber",
+    "Cyber",
+    "CYBER",
+    "cyber.",
+    "okay cyber",
+    "hey cyber",
+    "Hey Cyber",
+    "hey, cyber!",
+    "verify my voice",
+    "verify my",
 ])
 def test_non_matches_still_reject(transcript):
     assert phrase_detected(transcript, CONFIGURED_PHRASES) is False
@@ -98,55 +95,60 @@ def test_non_matches_still_reject(transcript):
 
 def test_normalize_strips_punctuation_preserves_words():
     assert _normalize("Nyra, wake up!") == "nyra wake up"
-
-def test_normalize_collapses_whitespace():
-    assert _normalize("cyber   wake   up") == "cyber wake up"
-
-def test_normalize_lowercases():
+    assert _normalize("  cyber   wake   up  ") == "cyber wake up"
     assert _normalize("CYBER WAKE UP") == "cyber wake up"
+    assert _normalize("hey, cyber!") == "hey cyber"
 
-def test_squash_removes_all_spaces():
-    assert _squash("cyber wake up") == "cyberwakeup"
+
+def test_squash_removes_all_whitespace():
     assert _squash("nyra wake up") == "nyrawakeup"
+    assert _squash("cyber wake up") == "cyberwakeup"
+    assert _squash("hey cyber") == "heycyber"
 
 
 # =====================================================================
-# 4. STT_LANGUAGE config is read and forwarded to Whisper
+# 4. STT language setting is forwarded to the underlying transcriber
 # =====================================================================
 
-def test_stt_language_en_configured():
-    """Verify the Settings object reads STT_LANGUAGE from .env correctly (empty for auto-detect or explicit code)."""
-    from app.core.config import settings
-    assert settings.stt_language in ("", None, "en"), (
-        f"Expected STT_LANGUAGE to be empty (auto-detect) or 'en' but got '{settings.stt_language}'."
-    )
-
-def test_local_whisper_stt_passes_language():
-    """Verify LocalWhisperSTT passes the language setting through."""
+def test_stt_language_defaults_to_en_and_is_configurable(monkeypatch):
+    """STT_LANGUAGE is configurable and used by LocalWhisperSTT."""
+    from app.core.config import Settings
     from app.voice.stt import LocalWhisperSTT
-    provider = LocalWhisperSTT(language="en")
-    assert provider.language == "en"
 
-def test_local_whisper_stt_auto_detect_when_empty():
-    """Verify that an empty language falls back to None (auto-detect)."""
-    from app.voice.stt import LocalWhisperSTT
-    provider = LocalWhisperSTT(language="")
-    # Empty string is treated as "not set" → should still be empty or None
-    # The constructor stores whatever is passed; stt.py line 47 converts "" → None
-    # via `settings.stt_language or None`
-    assert provider.language == "" or provider.language is None
+    monkeypatch.setenv("STT_LANGUAGE", "en")
+    s = Settings()
+    assert s.stt_language == "en"
+
+    stt = LocalWhisperSTT()
+    assert stt.language == "en"
 
 
 # =====================================================================
-# 5. WhisperWakeWordProvider correctly uses phrase aliases
+# 5. WhisperWakeWordProvider correctly uses strict wake phrases
 # =====================================================================
 
-def test_whisper_provider_detects_nyra_alias():
-    """WhisperWakeWordProvider with the full alias list detects 'nyra'."""
+def test_whisper_provider_detects_nyra_wake_up_alias():
+    """WhisperWakeWordProvider with the strict phrase list detects 'nyra wake up'."""
     from app.voice.wakeword import WhisperWakeWordProvider
 
     class FakeSTT:
-        def transcribe(self, audio):
+        def transcribe(self, audio, initial_prompt=None):
+            return "nyra wake up"
+
+    provider = WhisperWakeWordProvider(
+        record_fn=lambda dur, device_index=None, on_progress=None: b"chunk",
+        stt_provider=FakeSTT(),
+        phrases=CONFIGURED_PHRASES,
+    )
+    assert provider.listen_once() is True
+
+
+def test_whisper_provider_rejects_standalone_nyra():
+    """WhisperWakeWordProvider rejects bare 'nyra' without 'wake up'."""
+    from app.voice.wakeword import WhisperWakeWordProvider
+
+    class FakeSTT:
+        def transcribe(self, audio, initial_prompt=None):
             return "nyra"
 
     provider = WhisperWakeWordProvider(
@@ -154,29 +156,15 @@ def test_whisper_provider_detects_nyra_alias():
         stt_provider=FakeSTT(),
         phrases=CONFIGURED_PHRASES,
     )
-    assert provider.listen_once() is True
+    assert provider.listen_once() is False
 
-def test_whisper_provider_detects_cyber_short():
-    """WhisperWakeWordProvider with the full alias list detects bare 'cyber'."""
-    from app.voice.wakeword import WhisperWakeWordProvider
-
-    class FakeSTT:
-        def transcribe(self, audio):
-            return "Cyber"
-
-    provider = WhisperWakeWordProvider(
-        record_fn=lambda dur, device_index=None, on_progress=None: b"chunk",
-        stt_provider=FakeSTT(),
-        phrases=CONFIGURED_PHRASES,
-    )
-    assert provider.listen_once() is True
 
 def test_whisper_provider_rejects_thank_you():
     """The most common hallucination should NOT trigger."""
     from app.voice.wakeword import WhisperWakeWordProvider
 
     class FakeSTT:
-        def transcribe(self, audio):
+        def transcribe(self, audio, initial_prompt=None):
             return "Thank you."
 
     provider = WhisperWakeWordProvider(

@@ -88,6 +88,21 @@ def capture_screen_jpeg(monitor_index: int = 0) -> bytes:
     Pillow's ImageGrab on Windows.  Both are lazy imports so the command
     registry loads even without them installed.
     """
+    # --- Ensure attached to interactive desktop on Windows ---
+    import sys
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            hwinsta = user32.OpenWindowStationW("winsta0", False, 0x0000037F)
+            if hwinsta:
+                user32.SetProcessWindowStation(hwinsta)
+                hdesk = user32.OpenDesktopW("default", 0, False, 0x01FF)
+                if hdesk:
+                    user32.SetThreadDesktop(hdesk)
+        except Exception:
+            pass
+
     # --- Try mss first (fast, cross-platform) ---
     try:
         import mss  # type: ignore

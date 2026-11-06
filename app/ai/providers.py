@@ -60,6 +60,8 @@ def with_current_datetime(system_instruction: str) -> str:
 # break a working setup.
 GEMINI_RETRY_STATUSES = (500, 503)
 GEMINI_RETRY_DELAY_SECONDS = 0.8
+GEMINI_FALLBACK_MODELS: tuple[str, ...] = ("gemini-2.5-flash", "gemini-2.0-flash")
+GEMINI_MODEL_FALLBACK_STATUSES: tuple[int, ...] = (404, 429, 500, 502, 503, 504)
 
 
 # Gemini 3.x: try the fastest level first ("minimal" = almost no thinking,
@@ -433,7 +435,9 @@ class OpenAIProvider(LLMProvider):
 
 class GeminiProvider(LLMProvider):
     """
-    Google Gemini adapter via GenerateContent API.
+    Google Gemini adapter via GenerateContent API with automatic model fallback
+    (e.g. gemini-3.6-flash -> gemini-2.5-flash -> gemini-2.0-flash) on 503, 429,
+    404, or network/timeout errors.
     """
 
     def __init__(
@@ -441,6 +445,7 @@ class GeminiProvider(LLMProvider):
         api_key: str | None = None,
         model: str | None = None,
         timeout: float | None = None,
+        fallback_models: tuple[str, ...] | list[str] | None = None,
     ) -> None:
         super().__init__(
             name="gemini",
@@ -448,9 +453,19 @@ class GeminiProvider(LLMProvider):
             timeout=timeout,
         )
         self.api_key = (api_key if api_key is not None else settings.gemini_api_key).strip()
+        self.fallback_models = list(
+            fallback_models if fallback_models is not None else GEMINI_FALLBACK_MODELS
+        )
 
     def is_configured(self) -> bool:
         return bool(self.api_key)
+
+    def _candidate_models(self) -> list[str]:
+        candidates: list[str] = [self.model]
+        for fb in self.fallback_models:
+            if fb and fb.lower() != self.model.lower() and fb not in candidates:
+                candidates.append(fb)
+        return candidates
 
     def generate(
         self,
@@ -487,78 +502,123 @@ class GeminiProvider(LLMProvider):
             "x-goog-api-key": self.api_key,
             "Content-Type": "application/json",
         }
-        payload: dict[str, Any] = {
-            "contents": contents,
-            "generationConfig": {
-                "maxOutputTokens": max_tokens,
-            },
-        }
-        thinking = gemini_thinking_config(self.model)
-        if thinking:
-            payload["generationConfig"]["thinkingConfig"] = thinking
-        if system_instruction:
-            payload["systemInstruction"] = {
-                "parts": [{"text": system_instruction}]
-            }
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
-
+        candidate_models = self._candidate_models()
         start_time = time.perf_counter()
-        try:
-            with httpx.Client(timeout=self.timeout) as client:
-                resp = gemini_post(client, url, headers, payload)
-            latency = time.perf_counter() - start_time
+        last_error_result: ProviderResult | None = None
 
-            if resp.status_code != 200:
-                err_text = resp.text[:300]
-                logger.warning("Gemini API error %d: %s", resp.status_code, err_text)
-                return self._format_result(
-                    status="ERROR",
-                    message=f"Gemini request failed (status {resp.status_code}).",
-                    latency=latency,
-                    error=err_text,
-                )
-
-            data = resp.json()
-            candidates = data.get("candidates", [])
-            reply_text = ""
-            if candidates and "content" in candidates[0]:
-                parts = candidates[0]["content"].get("parts", [])
-                reply_text = "".join(p.get("text", "") for p in parts).strip()
-
-            raw_usage = data.get("usageMetadata", {})
-            usage = {
-                "prompt_tokens": raw_usage.get("promptTokenCount", 0),
-                "completion_tokens": raw_usage.get("candidatesTokenCount", 0),
-                "total_tokens": raw_usage.get("totalTokenCount", 0),
+        for idx, current_model in enumerate(candidate_models):
+            has_next = idx < len(candidate_models) - 1
+            payload: dict[str, Any] = {
+                "contents": contents,
+                "generationConfig": {
+                    "maxOutputTokens": max_tokens,
+                },
             }
+            thinking = gemini_thinking_config(current_model)
+            if thinking:
+                payload["generationConfig"]["thinkingConfig"] = thinking
+            if system_instruction:
+                payload["systemInstruction"] = {
+                    "parts": [{"text": system_instruction}]
+                }
 
-            logger.info("Gemini reply received in %.2fs", latency)
-            return self._format_result(
-                status="SUCCESS",
-                message=reply_text,
-                latency=latency,
-                usage=usage,
-            )
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{current_model}:generateContent"
 
-        except httpx.TimeoutException:
-            latency = time.perf_counter() - start_time
-            logger.warning("Gemini API call timed out after %.2fs", latency)
-            return self._format_result(
-                status="ERROR",
-                message="Gemini request timed out.",
-                latency=latency,
-                error="TimeoutException",
-            )
-        except Exception as exc:
-            latency = time.perf_counter() - start_time
-            logger.warning("Gemini API network error: %s", exc)
-            return self._format_result(
-                status="ERROR",
-                message="Could not reach Gemini API.",
-                latency=latency,
-                error=str(exc),
-            )
+            try:
+                with httpx.Client(timeout=self.timeout) as client:
+                    resp = gemini_post(client, url, headers, payload)
+                latency = time.perf_counter() - start_time
+
+                if resp.status_code != 200:
+                    err_text = (resp.text or "")[:300]
+                    logger.warning("Gemini API (%s) error %d: %s", current_model, resp.status_code, err_text)
+                    last_error_result = self._format_result(
+                        status="ERROR",
+                        message=f"Gemini request failed (status {resp.status_code}).",
+                        latency=latency,
+                        error=err_text,
+                    )
+                    if last_error_result.data:
+                        last_error_result.data["model"] = current_model
+                    if resp.status_code in GEMINI_MODEL_FALLBACK_STATUSES and has_next:
+                        logger.info(
+                            "Gemini model %s returned %d; automatically retrying with fallback model %s.",
+                            current_model,
+                            resp.status_code,
+                            candidate_models[idx + 1],
+                        )
+                        continue
+                    return last_error_result
+
+                data = resp.json()
+                candidates = data.get("candidates", [])
+                reply_text = ""
+                if candidates and "content" in candidates[0]:
+                    parts = candidates[0]["content"].get("parts", [])
+                    reply_text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+
+                raw_usage = data.get("usageMetadata", {})
+                usage = {
+                    "prompt_tokens": raw_usage.get("promptTokenCount", 0),
+                    "completion_tokens": raw_usage.get("candidatesTokenCount", 0),
+                    "total_tokens": raw_usage.get("totalTokenCount", 0),
+                }
+
+                logger.info("Gemini (%s) reply received in %.2fs", current_model, latency)
+                res = self._format_result(
+                    status="SUCCESS",
+                    message=reply_text,
+                    latency=latency,
+                    usage=usage,
+                )
+                if res.data:
+                    res.data["model"] = current_model
+                return res
+
+            except httpx.TimeoutException:
+                latency = time.perf_counter() - start_time
+                logger.warning("Gemini (%s) API call timed out after %.2fs", current_model, latency)
+                last_error_result = self._format_result(
+                    status="ERROR",
+                    message="Gemini request timed out.",
+                    latency=latency,
+                    error="TimeoutException",
+                )
+                if last_error_result.data:
+                    last_error_result.data["model"] = current_model
+                if has_next:
+                    logger.info(
+                        "Gemini model %s timed out; automatically retrying with fallback model %s.",
+                        current_model,
+                        candidate_models[idx + 1],
+                    )
+                    continue
+                return last_error_result
+            except Exception as exc:
+                latency = time.perf_counter() - start_time
+                logger.warning("Gemini (%s) API network error: %s", current_model, exc)
+                last_error_result = self._format_result(
+                    status="ERROR",
+                    message="Could not reach Gemini API.",
+                    latency=latency,
+                    error=str(exc),
+                )
+                if last_error_result.data:
+                    last_error_result.data["model"] = current_model
+                if has_next:
+                    logger.info(
+                        "Gemini model %s network error; automatically retrying with fallback model %s.",
+                        current_model,
+                        candidate_models[idx + 1],
+                    )
+                    continue
+                return last_error_result
+
+        return last_error_result or self._format_result(
+            status="ERROR",
+            message="Could not reach Gemini API.",
+        )
 
 
 class ProviderManager:
@@ -601,16 +661,18 @@ class ProviderManager:
         until = self._cooldown_until.get(name, 0.0)
         return max(0.0, until - time.time())
 
-    def record_failure(self, name: str) -> None:
+    def record_failure(self, name: str, is_fatal: bool = False) -> None:
         name = name.lower()
         count = self._failure_counts.get(name, 0) + 1
         self._failure_counts[name] = count
-        if count >= self.max_consecutive_failures:
-            self._cooldown_until[name] = time.time() + self.cooldown_duration
+        if is_fatal or count >= self.max_consecutive_failures:
+            cooldown_time = 300.0 if is_fatal else self.cooldown_duration
+            self._cooldown_until[name] = time.time() + cooldown_time
             logger.warning(
-                "Provider %s entered cooldown for %.0fs after %d consecutive failures.",
+                "Provider %s entered cooldown for %.0fs (fatal=%s, consecutive=%d).",
                 name,
-                self.cooldown_duration,
+                cooldown_time,
+                is_fatal,
                 count,
             )
 
@@ -680,7 +742,23 @@ class ProviderManager:
                 self.record_success(name)
                 return result
 
-            self.record_failure(name)
+            err_msg = ""
+            if result.data and isinstance(result.data, dict):
+                err_msg = str(result.data.get("error", ""))
+            err_msg = (err_msg + " " + (result.message or "")).lower()
+            is_fatal = any(
+                phrase in err_msg
+                for phrase in (
+                    "status 401",
+                    "status 403",
+                    "authentication_error",
+                    "invalid x-api-key",
+                    "credit_balance_exhausted",
+                    "insufficient_quota",
+                )
+            )
+
+            self.record_failure(name, is_fatal=is_fatal)
             last_error_result = result
             logger.warning(
                 "Provider %s returned %s: %s; falling back to next provider.",

@@ -1,0 +1,1491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NYRA • AI Native Social Media Agent Team (7 Zones • 9 Agents • 27 Brand OS Templates)</title>
+<style>
+  :root {
+    --bg-base: #050811;
+    --bg-panel: #0a101d;
+    --bg-card: #0e1628;
+    --bg-card-hover: #131e36;
+    --border-subtle: rgba(148, 163, 184, 0.16);
+    --border-cyan: rgba(0, 240, 255, 0.45);
+    --border-amber: rgba(245, 158, 11, 0.55);
+    --border-emerald: rgba(16, 185, 129, 0.55);
+    --border-rose: rgba(244, 63, 94, 0.55);
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --cyan: #00f0ff;
+    --amber: #f59e0b;
+    --emerald: #10b981;
+    --rose: #f43f5e;
+    --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background: radial-gradient(circle at 18% 12%, #0c1930 0%, #050811 65%);
+    color: var(--text-main);
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+    line-height: 1.45;
+  }
+
+  /* TOP ENTERPRISE COMMAND BAR */
+  .top-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 22px;
+    background: rgba(8, 13, 26, 0.94);
+    border-bottom: 1px solid var(--border-subtle);
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    backdrop-filter: blur(12px);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .back-hud-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    background: rgba(0, 240, 255, 0.08);
+    border: 1px solid var(--border-cyan);
+    color: var(--cyan);
+    text-decoration: none;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    transition: all 0.18s ease;
+  }
+  .back-hud-link:hover {
+    background: rgba(0, 240, 255, 0.18);
+    box-shadow: 0 0 14px rgba(0, 240, 255, 0.35);
+  }
+
+  .live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid var(--border-emerald);
+    color: var(--emerald);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+  .live-pill.halted {
+    background: rgba(244, 63, 94, 0.15);
+    border-color: var(--border-rose);
+    color: var(--rose);
+  }
+
+  .pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--emerald);
+    box-shadow: 0 0 8px var(--emerald);
+    animation: pulseGlow 1.6s infinite ease-in-out;
+  }
+
+  @keyframes pulseGlow {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.28); opacity: 0.55; }
+  }
+
+  .board-title {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #ffffff;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .control-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid var(--border-amber);
+    color: var(--amber);
+    font-weight: 600;
+  }
+
+  .btn-approve-top {
+    padding: 6px 13px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    border: none;
+    color: #04130d;
+    font-weight: 800;
+    font-size: 11.5px;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: transform 0.15s ease;
+  }
+  .btn-approve-top:hover {
+    transform: translateY(-1px);
+  }
+
+  .btn-kill-switch {
+    padding: 6px 13px;
+    border-radius: 6px;
+    background: rgba(244, 63, 94, 0.14);
+    border: 1px solid var(--border-rose);
+    color: var(--rose);
+    font-family: var(--font-mono);
+    font-weight: 800;
+    font-size: 11px;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: all 0.15s ease;
+  }
+  .btn-kill-switch.active {
+    background: var(--rose);
+    color: #fff;
+    box-shadow: 0 0 18px rgba(244, 63, 94, 0.65);
+  }
+
+  /* MAIN 2-PANE SPLIT LAYOUT */
+  .workspace-grid {
+    display: grid;
+    grid-template-columns: 1.52fr 1fr;
+    gap: 16px;
+    padding: 16px 22px 28px;
+    max-width: 1920px;
+    margin: 0 auto;
+  }
+
+  @media (max-width: 1280px) {
+    .workspace-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* LEFT / CENTER 7-ZONE ARCHITECTURE COLUMN */
+  .arch-column {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .layer-row-top {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .arch-box {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 12px 14px;
+    position: relative;
+  }
+
+  .arch-box.highlight-amber {
+    border-color: var(--border-amber);
+    box-shadow: inset 0 0 22px rgba(245, 158, 11, 0.05);
+  }
+
+  .arch-box.highlight-emerald {
+    border-color: var(--border-emerald);
+    box-shadow: inset 0 0 22px rgba(16, 185, 129, 0.05);
+  }
+
+  .layer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 9px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .layer-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--amber);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .layer-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  /* ZONE 01 & 02 CHIPS */
+  .chip-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 7px;
+  }
+
+  .signal-chip {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 6px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .signal-chip-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-main);
+  }
+
+  .signal-metric {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--cyan);
+  }
+
+  /* ZONE 03 ORCHESTRATOR PIPELINE BAR */
+  .orch-steps {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 7px;
+  }
+
+  .orch-step {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 7px 8px;
+    text-align: center;
+  }
+  .orch-step.active {
+    border-color: var(--amber);
+    background: rgba(245, 158, 11, 0.12);
+  }
+  .orch-step-num {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--amber);
+    font-weight: 700;
+  }
+  .orch-step-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+
+  /* ZONE 04 KNOWLEDGE LAYER (8 FOLDERS / 27 TEMPLATES + GUARDRAILS) */
+  .knowledge-split {
+    display: grid;
+    grid-template-columns: 1.7fr 1fr;
+    gap: 10px;
+  }
+
+  .folders-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 7px;
+  }
+
+  .folder-card {
+    background: var(--bg-card);
+    border: 1px dashed rgba(0, 240, 255, 0.38);
+    border-radius: 6px;
+    padding: 7px 9px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .folder-card:hover {
+    border-color: var(--cyan);
+    background: var(--bg-card-hover);
+  }
+  .folder-title {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--cyan);
+    font-weight: 700;
+    display: flex;
+    justify-content: space-between;
+  }
+  .folder-files {
+    margin-top: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .file-link-btn {
+    background: none;
+    border: none;
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 1px 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-link-btn:hover {
+    color: #fff;
+    text-decoration: underline;
+  }
+
+  .guardrail-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+  }
+
+  /* ZONE 05 DEPARTMENTS (8 SUB-AGENTS) */
+  .dept-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 9px;
+  }
+
+  .dept-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 7px;
+    transition: all 0.18s ease;
+  }
+  .dept-card.focus-card {
+    border-color: var(--border-amber);
+    box-shadow: 0 0 14px rgba(245, 158, 11, 0.12);
+  }
+
+  .dept-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .dept-code {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+
+  .dept-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .mini-badge {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    text-transform: uppercase;
+  }
+  .mini-badge.amber { background: rgba(245, 158, 11, 0.16); color: var(--amber); border: 1px solid var(--border-amber); }
+  .mini-badge.emerald { background: rgba(16, 185, 129, 0.16); color: var(--emerald); border: 1px solid var(--border-emerald); }
+  .mini-badge.cyan { background: rgba(0, 240, 255, 0.14); color: var(--cyan); border: 1px solid var(--border-cyan); }
+  .mini-badge.rose { background: rgba(244, 63, 94, 0.18); color: var(--rose); border: 1px solid var(--border-rose); }
+
+  .dept-headline {
+    font-size: 10.8px;
+    color: var(--text-muted);
+  }
+
+  .dept-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .tool-tag {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    padding: 2px 5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-muted);
+  }
+
+  /* ZONE 06 ENGAGE THE LOOP + ZONE 07 WHAT INTERRUPTS THE LOOP (8 PLAYBOOKS) */
+  .bottom-loop-row {
+    display: grid;
+    grid-template-columns: 1fr 1.45fr;
+    gap: 12px;
+  }
+
+  .engage-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .playbook-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+  }
+
+  .playbook-btn {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 7px 9px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    color: var(--text-main);
+  }
+  .playbook-btn:hover,
+  .playbook-btn.active {
+    border-color: var(--amber);
+    background: rgba(245, 158, 11, 0.12);
+  }
+  .playbook-btn-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--amber);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .playbook-btn-sub {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  /* RIGHT COLUMN: AGENT IN FOCUS & LIVE PIPELINE CONSOLE */
+  .focus-column {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .pipeline-runner-card {
+    background: linear-gradient(180deg, rgba(16, 26, 48, 0.95), rgba(10, 16, 29, 0.95));
+    border: 1px solid var(--border-cyan);
+    border-radius: 10px;
+    padding: 13px 15px;
+  }
+
+  .runner-form {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .topic-input {
+    flex: 1;
+    background: #060a14;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 8px 11px;
+    color: #ffffff;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+  }
+  .topic-input:focus {
+    outline: none;
+    border-color: var(--cyan);
+  }
+
+  .btn-run-pipeline {
+    padding: 8px 14px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #00f0ff, #0284c7);
+    border: none;
+    color: #021019;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .quick-topics-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 7px;
+  }
+  .quick-topic-pill {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(0, 240, 255, 0.08);
+    border: 1px solid var(--border-cyan);
+    color: var(--cyan);
+    cursor: pointer;
+  }
+
+  /* DRAFT PREVIEW CARD */
+  .draft-preview-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-emerald);
+    border-radius: 10px;
+    padding: 13px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .score-strip {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .score-pill {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid var(--border-emerald);
+    color: var(--emerald);
+  }
+
+  .script-box {
+    background: #060913;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 9px 11px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #e2e8f0;
+    white-space: pre-wrap;
+    max-height: 150px;
+    overflow-y: auto;
+  }
+
+  .action-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .btn-emerald {
+    padding: 7px 13px;
+    border-radius: 6px;
+    background: var(--emerald);
+    border: none;
+    color: #03140c;
+    font-weight: 800;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+
+  .btn-outline {
+    padding: 7px 12px;
+    border-radius: 6px;
+    background: transparent;
+    border: 1px solid var(--border-subtle);
+    color: var(--text-main);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-outline:hover {
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+
+  /* HANDOFF FEED */
+  .handoff-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    max-height: 210px;
+    overflow-y: auto;
+  }
+
+  .handoff-item {
+    background: var(--bg-card);
+    border-left: 3px solid var(--amber);
+    border-radius: 5px;
+    padding: 7px 10px;
+  }
+  .handoff-route {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--amber);
+    font-weight: 700;
+    display: flex;
+    justify-content: space-between;
+  }
+  .handoff-action {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #fff;
+    margin-top: 2px;
+  }
+  .handoff-detail {
+    font-size: 10.5px;
+    color: var(--text-muted);
+  }
+
+  /* STREAMING TERMINAL */
+  .terminal-window {
+    background: #04060a;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #10b981;
+    max-height: 185px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  /* MODAL DIALOG (Modern Web Guidance compliant) */
+  dialog:modal {
+    overscroll-behavior: contain;
+    margin: auto;
+    width: min(860px, 94vw);
+    max-height: 88vh;
+    background: var(--bg-panel);
+    color: var(--text-main);
+    border: 1px solid var(--border-amber);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background-color: rgba(2, 6, 14, 0.82);
+    backdrop-filter: blur(6px);
+  }
+
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border-subtle);
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+  }
+
+  .modal-section {
+    margin-bottom: 12px;
+  }
+  .modal-section h4 {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--amber);
+    margin-bottom: 5px;
+    text-transform: uppercase;
+  }
+  .modal-pre {
+    background: #060911;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: #f1f5f9;
+    white-space: pre-wrap;
+  }
+  .template-editor {
+    width: 100%;
+    min-height: 280px;
+    background: #060911;
+    border: 1px solid var(--border-cyan);
+    border-radius: 6px;
+    padding: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #f1f5f9;
+  }
+</style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header class="top-header">
+    <div class="header-left">
+      <a href="/" class="back-hud-link" id="backToHudBtn">← NYRA CYBER HUD</a>
+      <div class="live-pill" id="livePillContainer">
+        <span class="pulse-dot"></span>
+        <span id="headerStatusBadge">LIVE • ALL 62 AGENTS RUNNING</span>
+      </div>
+      <h1 class="board-title">AI NATIVE SOCIAL MEDIA AGENT TEAM</h1>
+    </div>
+    <div class="header-right">
+      <span class="control-badge" id="humanControlBadge">100% HUMAN CONTROL</span>
+      <button type="button" class="btn-kill-switch" id="killSwitchBtn" title="Emergency Halt for All Autonomous Publishing">
+        🛑 KILL SWITCH: OFF
+      </button>
+      <button type="button" class="btn-approve-top" id="openApproveModalBtn">
+        ✅ CHECK &amp; APPROVE QUEUE (<span id="queueCountBadge">1</span>)
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="workspace-grid">
+
+    <!-- LEFT / CENTER 7-ZONE ARCHITECTURE MAP -->
+    <section class="arch-column">
+
+      <!-- ZONE 01 SIGNALS & ZONE 02 SYSTEM OF RECORD -->
+      <div class="layer-row-top">
+        <div class="arch-box">
+          <div class="layer-header">
+            <span class="layer-tag">01 SIGNALS</span>
+            <span class="layer-sub">8 LIVE TELEMETRY STREAMS</span>
+          </div>
+          <div class="chip-grid" id="signalsGrid"></div>
+        </div>
+
+        <div class="arch-box">
+          <div class="layer-header">
+            <span class="layer-tag">02 SYSTEM OF RECORD</span>
+            <span class="layer-sub">UNIFIED BRAND SPINE</span>
+          </div>
+          <div class="chip-grid" id="recordGrid"></div>
+        </div>
+      </div>
+
+      <!-- ZONE 03 ORCHESTRATOR (AGENT 0) -->
+      <div class="arch-box highlight-amber">
+        <div class="layer-header">
+          <span class="layer-tag">03 ORCHESTRATOR (AGENT 00) — CENTRAL NERVOUS SYSTEM</span>
+          <span class="layer-sub" id="pipelineStageLabel">COLLECTS → SCORES → BRIEFS → DRAFTS IN YOUR VOICE → SCHEDULES → APPROVES</span>
+        </div>
+        <div class="orch-steps" id="orchestratorStepsGrid"></div>
+      </div>
+
+      <!-- ZONE 04 KNOWLEDGE LAYER + ACCESS (8 FOLDERS / 27 TEMPLATES + GUARDRAILS) -->
+      <div class="arch-box">
+        <div class="layer-header">
+          <span class="layer-tag">04 KNOWLEDGE LAYER + ACCESS</span>
+          <span class="layer-sub" id="knowledgeLayerSub">8 BRAND OS FOLDERS • 27 MARKDOWN TEMPLATES (`data/brand_os/`) + GUARDRAILS</span>
+        </div>
+        <div class="knowledge-split">
+          <div class="folders-grid" id="foldersGrid"></div>
+          <div class="guardrail-list" id="guardrailsGrid"></div>
+        </div>
+      </div>
+
+      <!-- ZONE 05 DEPARTMENTS (8 SPECIALIZED DEPARTMENT AGENTS) -->
+      <div class="arch-box">
+        <div class="layer-header">
+          <span class="layer-tag">05 DEPARTMENTS — 8 SPECIALIZED DEPARTMENT AGENTS (9 CORE AGENTS TOTAL)</span>
+          <span class="layer-sub">READS `/brand_os` • STREAMS VIA `claude.messages.create`</span>
+        </div>
+        <div class="dept-grid" id="departmentsGrid"></div>
+      </div>
+
+      <!-- ZONE 06 ENGAGE THE LOOP + ZONE 07 WHAT INTERRUPTS THE LOOP (8 PLAYBOOKS) -->
+      <div class="bottom-loop-row">
+        <div class="arch-box highlight-emerald">
+          <div class="layer-header">
+            <span class="layer-tag" style="color: var(--emerald);">06 ENGAGE THE LOOP</span>
+            <span class="layer-sub">OWNER INPUTS • QUEUES • KILL SWITCH</span>
+          </div>
+          <div class="engage-cards" id="engageLoopGrid"></div>
+        </div>
+
+        <div class="arch-box">
+          <div class="layer-header">
+            <span class="layer-tag">07 WHAT INTERRUPTS THE LOOP — 8 EVENT PLAYBOOKS</span>
+            <span class="layer-sub">CLICK ANY PLAYBOOK TO EXECUTE LIVE</span>
+          </div>
+          <div class="playbook-grid" id="playbooksGrid"></div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- RIGHT SPLIT PANEL: AGENT IN FOCUS -->
+    <aside class="focus-column">
+
+      <!-- PIPELINE TOPIC RUNNER -->
+      <div class="pipeline-runner-card">
+        <div class="layer-header" style="margin-bottom: 4px;">
+          <span class="layer-tag">AGENT IN FOCUS — CONTENT ENGINE • CREATIVE • PUBLISHING</span>
+          <span class="mini-badge amber" id="activePlaybookBadge">LIVE DISPATCH</span>
+        </div>
+        <p style="font-size: 11.5px; color: var(--text-muted);">
+          Click any of the 8 Playbooks on the left or enter a custom topic to run all 9 agents in Manjot Singh's Brand OS voice:
+        </p>
+        <form class="runner-form" id="pipelineForm">
+          <input
+            type="text"
+            id="topicInput"
+            class="topic-input"
+            placeholder="e.g. Cyber Singh Episode 9 or Is Retinol Worth It?..."
+            value="AI Native Social Media & Cyber Singh Universe"
+          />
+          <button type="submit" class="btn-run-pipeline" id="runPipelineBtn">
+            ⚡ RUN AGENT PIPELINE
+          </button>
+        </form>
+        <div class="quick-topics-row">
+          <button type="button" class="quick-topic-pill" data-topic="Cyber Singh Episode 9">Cyber Singh Episode 9</button>
+          <button type="button" class="quick-topic-pill" data-topic="Is Retinol Worth It?">Is Retinol Worth It?</button>
+          <button type="button" class="quick-topic-pill" data-topic="US B2B High-Converting Website Funnel">US B2B Website Funnel</button>
+        </div>
+      </div>
+
+      <!-- ACTIVE DRAFT & 1-CLICK APPROVAL -->
+      <div class="draft-preview-card" id="activeDraftCard">
+        <div class="layer-header" style="margin-bottom: 0;">
+          <span class="layer-tag" style="color: var(--emerald);" id="draftStatusTitle">
+            DRAFT READY FOR 1-CLICK APPROVAL
+          </span>
+          <span class="layer-sub" id="draftSlotLabel">Today • 19:30 IST</span>
+        </div>
+
+        <div class="score-strip" id="draftScoresStrip">
+          <span class="score-pill">Signal: 95/100</span>
+          <span class="score-pill">SEO: 94/100</span>
+          <span class="score-pill">Voice Check: PASSED (97%)</span>
+        </div>
+
+        <div>
+          <div style="font-family: var(--font-mono); font-size: 10.5px; color: var(--amber); margin-bottom: 4px;">
+            30S INSTAGRAM REEL / YOUTUBE SHORT SCRIPT:
+          </div>
+          <div class="script-box" id="draftReelScriptPreview">Loading Brand OS draft...</div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn-cyan" id="quickUploadNowBtn" style="background: rgba(0, 240, 255, 0.15); border: 1px solid var(--cyan); color: #fff; font-weight: 700;">
+            🚀 Upload Now
+          </button>
+          <button type="button" class="btn-emerald" id="quickApproveBtn">
+            ✅ Approve &amp; Schedule
+          </button>
+          <button type="button" class="btn-outline" id="quickRejectBtn" style="border-color: rgba(244,63,94,0.45); color: #fda4af;">
+            ❌ Reject
+          </button>
+          <button type="button" class="btn-outline" id="inspectFullDraftBtn">
+            🔍 Inspect All 6 Assets
+          </button>
+          <button type="button" class="btn-outline" id="regenerateDraftBtn">
+            ↻ Regenerate
+          </button>
+        </div>
+      </div>
+
+      <!-- CLAUDE.MD WORKSPACE INSPECTOR (data/social_team/) -->
+      <div class="arch-box highlight-amber">
+        <div class="layer-header">
+          <span class="layer-tag">CLAUDE.MD WORKSPACE (`data/social_team/`)</span>
+          <span class="layer-sub" id="ownerStopFileBadge">owner/STOP: ABSENT (ARMED)</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;" id="claudeWorkspaceFilesBar"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--emerald);margin-bottom:4px;">
+              📋 queue/needs-your-ok.md &amp; queue/held-for-voice-review.md
+            </div>
+            <div class="script-box" id="needsYourOkPreview" style="max-height:115px;font-size:10.5px;"></div>
+          </div>
+          <div>
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--cyan);margin-bottom:4px;">
+              📜 logs/activity.md (YYYY-MM-DD HH:MM | agent | action | file)
+            </div>
+            <div class="script-box" id="activityLogMdPreview" style="max-height:115px;font-size:10.5px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- INTER-AGENT HANDOFF FEED -->
+      <div class="arch-box">
+        <div class="layer-header">
+          <span class="layer-tag">LIVE INTER-AGENT HANDOFFS</span>
+          <span class="layer-sub">PUBLISHING ↔ ORCHESTRATOR ↔ CONTENT ↔ CREATIVE</span>
+        </div>
+        <div class="handoff-list" id="handoffsList"></div>
+      </div>
+
+      <!-- LIVE STREAMING TELEMETRY TERMINAL -->
+      <div class="arch-box">
+        <div class="layer-header">
+          <span class="layer-tag">LIVE AGENT STREAMING TERMINAL</span>
+          <span class="layer-sub">orchestrator.dispatch • claude.messages.create(stream: true) • seo_score • voice_check</span>
+        </div>
+        <div class="terminal-window" id="terminalWindow"></div>
+      </div>
+
+    </aside>
+
+  </main>
+
+  <!-- CHECK & APPROVE MODAL DIALOG -->
+  <dialog id="approveModal" closedby="any" aria-labelledby="approveModalTitle">
+    <div class="modal-header">
+      <div>
+        <h3 id="approveModalTitle" style="font-size: 15px; font-weight: 800; color: #fff;">
+          CHECK &amp; APPROVE MULTI-CHANNEL CAMPAIGN PACK
+        </h3>
+        <p style="font-size: 11px; color: var(--text-muted);" id="modalTopicSub">
+          Generated in Manjot Singh's Brand OS Voice
+        </p>
+      </div>
+      <button type="button" class="btn-outline" id="closeModalBtn">✕ CLOSE</button>
+    </div>
+
+    <div class="modal-section">
+      <h4>1. Viral Scroll-Stopper Hook (content/hook-bank.md)</h4>
+      <div class="modal-pre" id="modalHook"></div>
+    </div>
+
+    <div class="modal-section">
+      <h4>2. 30-Second Reel / YouTube Short Script (brand-brain/voice-guide.md)</h4>
+      <div class="modal-pre" id="modalReelScript"></div>
+    </div>
+
+    <div class="modal-section">
+      <h4>3. Instagram Caption (@cyber_singh.official)</h4>
+      <div class="modal-pre" id="modalIgCaption"></div>
+    </div>
+
+    <div class="modal-section">
+      <h4>4. LinkedIn B2B Authority Post (cyber-singh-ai)</h4>
+      <div class="modal-pre" id="modalLinkedin"></div>
+    </div>
+
+    <div class="modal-section">
+      <h4>5. Creative Studio Visual Prompt (creative/visual-spec.md)</h4>
+      <div class="modal-pre" id="modalVisualPrompt"></div>
+    </div>
+
+    <div class="modal-section">
+      <h4>6. 11pm / Midnight DM Auto-Reply (conversation/midnight-lead-responder.md)</h4>
+      <div class="modal-pre" id="modalDmReply"></div>
+    </div>
+
+    <div class="action-row" style="margin-top: 14px;">
+      <button type="button" class="btn-cyan" id="modalUploadNowBtn" style="background: rgba(0, 240, 255, 0.15); border: 1px solid var(--cyan); color: #fff; font-weight: 700;">
+        🚀 UPLOAD NOW TO PLATFORM
+      </button>
+      <button type="button" class="btn-emerald" id="modalApproveBtn">
+        ✅ APPROVE &amp; PUBLISH ACROSS ALL 6 CHANNELS
+      </button>
+      <button type="button" class="btn-outline" id="modalRegenerateBtn">
+        ↻ REGENERATE WITH NEW ANGLE
+      </button>
+    </div>
+  </dialog>
+
+  <!-- BRAND OS TEMPLATE VIEWER / EDITOR MODAL -->
+  <dialog id="templateModal" closedby="any" aria-labelledby="templateModalTitle">
+    <div class="modal-header">
+      <div>
+        <h3 id="templateModalTitle" style="font-size: 15px; font-weight: 800; color: var(--cyan);">
+          📄 BRAND OS MARKDOWN TEMPLATE
+        </h3>
+        <p style="font-size: 11px; color: var(--text-muted);" id="templateModalPath">
+          data/brand_os/brand-brain/CLAUDE.md
+        </p>
+      </div>
+      <button type="button" class="btn-outline" id="closeTemplateModalBtn">✕ CLOSE</button>
+    </div>
+    <textarea id="templateEditorTextarea" class="template-editor"></textarea>
+    <div class="action-row" style="margin-top: 12px;">
+      <button type="button" class="btn-emerald" id="saveTemplateBtn">💾 SAVE TO BRAND OS</button>
+    </div>
+  </dialog>
+
+<script>
+(function() {
+  let currentState = null;
+  let activeDraft = null;
+  let editingTemplatePath = "";
+  let editingWorkspaceMode = false; // false = brand_os, true = social_team workspace
+
+  const approveModal = document.getElementById("approveModal");
+  const templateModal = document.getElementById("templateModal");
+
+  // Fallback for browsers without declarative <dialog closedby="any"> support
+  [approveModal, templateModal].forEach((dlg) => {
+    if (dlg && !("closedBy" in HTMLDialogElement.prototype)) {
+      dlg.addEventListener("click", (event) => {
+        if (event.target !== dlg) return;
+        const rect = dlg.getBoundingClientRect();
+        const isDialogContent = (
+          rect.top <= event.clientY &&
+          event.clientY <= rect.top + rect.height &&
+          rect.left <= event.clientX &&
+          event.clientX <= rect.left + rect.width
+        );
+        if (isDialogContent) return;
+        dlg.close();
+      });
+    }
+  });
+
+  async function apiCall(path, options = {}) {
+    const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
+    const resp = await fetch(path, Object.assign({}, options, { headers }));
+    return resp.json();
+  }
+
+  function openTemplateEditor(path) {
+    if (!currentState || !currentState.knowledge_layer) return;
+    const allFiles = currentState.knowledge_layer.worktrees || [];
+    const found = allFiles.find(w => w.path === path);
+    if (!found) return;
+    editingWorkspaceMode = false;
+    editingTemplatePath = found.path;
+    document.getElementById("templateModalTitle").textContent = "📄 " + found.name;
+    document.getElementById("templateModalPath").textContent = "data/brand_os/" + found.path;
+    document.getElementById("templateEditorTextarea").value = found.content || "";
+    if (templateModal) templateModal.showModal();
+  }
+
+  async function openWorkspaceFileEditor(relPath) {
+    const res = await apiCall("/api/social-agent/workspace-file?path=" + encodeURIComponent(relPath));
+    if (!res || !res.ok) return;
+    editingWorkspaceMode = true;
+    editingTemplatePath = relPath;
+    document.getElementById("templateModalTitle").textContent = "📄 " + relPath;
+    document.getElementById("templateModalPath").textContent = "data/social_team/" + relPath;
+    document.getElementById("templateEditorTextarea").value = res.content || "";
+    if (templateModal) templateModal.showModal();
+  }
+
+  function renderState(state) {
+    if (!state) return;
+    currentState = state;
+
+    // Header & Kill Switch
+    if (state.header) {
+      document.getElementById("headerStatusBadge").textContent = state.header.status_badge;
+      document.getElementById("pipelineStageLabel").textContent = state.header.pipeline_stage;
+      const ksBtn = document.getElementById("killSwitchBtn");
+      const pill = document.getElementById("livePillContainer");
+      if (state.header.kill_switch) {
+        ksBtn.textContent = "🛑 KILL SWITCH: ON (HALTED)";
+        ksBtn.classList.add("active");
+        pill.classList.add("halted");
+      } else {
+        ksBtn.textContent = "🛑 KILL SWITCH: OFF";
+        ksBtn.classList.remove("active");
+        pill.classList.remove("halted");
+      }
+      if (state.header.active_playbook) {
+        document.getElementById("activePlaybookBadge").textContent = state.header.active_playbook.replace(/_/g, " ").toUpperCase();
+      }
+    }
+
+    // 01 Signals
+    const sigGrid = document.getElementById("signalsGrid");
+    sigGrid.innerHTML = (state.signals || []).map(s => `
+      <div class="signal-chip">
+        <div class="signal-chip-top">
+          <span>${s.name}</span>
+          <span class="mini-badge ${s.status === 'LIVE' ? 'emerald' : 'amber'}">${s.status}</span>
+        </div>
+        <div class="signal-metric">${s.metric}</div>
+      </div>
+    `).join("");
+
+    // 02 System of Record
+    const recGrid = document.getElementById("recordGrid");
+    recGrid.innerHTML = (state.system_of_record || []).map(r => `
+      <div class="signal-chip">
+        <div class="signal-chip-top">
+          <span>${r.name}</span>
+          <span class="mini-badge emerald">SYNCED</span>
+        </div>
+        <div class="signal-metric">${r.detail}</div>
+      </div>
+    `).join("");
+
+    // 03 Orchestrator
+    const orchGrid = document.getElementById("orchestratorStepsGrid");
+    orchGrid.innerHTML = (state.orchestrator_steps || []).map(st => `
+      <div class="orch-step ${st.status === 'ACTIVE' || st.status === 'GATE' ? 'active' : ''}">
+        <div class="orch-step-num">STEP ${st.step} • ${st.status}</div>
+        <div class="orch-step-label">${st.label}</div>
+      </div>
+    `).join("");
+
+    // 04 Knowledge Layer (8 Folders & 27 Templates)
+    const kl = state.knowledge_layer || {};
+    const foldersGrid = document.getElementById("foldersGrid");
+    foldersGrid.innerHTML = (kl.folders || []).map(f => `
+      <div class="folder-card">
+        <div class="folder-title">
+          <span>📁 ${f.label}</span>
+          <span>${f.file_count}</span>
+        </div>
+        <div class="folder-files">
+          ${(f.files || []).map(file => `
+            <button type="button" class="file-link-btn" data-template-path="${file.path}" title="Click to inspect/edit ${file.path}">
+              • ${file.name}
+            </button>
+          `).join("")}
+        </div>
+      </div>
+    `).join("");
+
+    foldersGrid.querySelectorAll("[data-template-path]").forEach(btn => {
+      btn.addEventListener("click", () => openTemplateEditor(btn.dataset.templatePath));
+    });
+
+    const grGrid = document.getElementById("guardrailsGrid");
+    grGrid.innerHTML = (kl.guardrails || []).map(g => `
+      <div class="signal-chip">
+        <div class="signal-chip-top">
+          <span>🛡️ ${g.name}</span>
+          <span class="mini-badge emerald">${g.status}</span>
+        </div>
+        <div class="signal-metric">${g.detail}</div>
+      </div>
+    `).join("");
+
+    // 05 Departments (8 Department Agents)
+    const deptGrid = document.getElementById("departmentsGrid");
+    deptGrid.innerHTML = (state.departments || []).map(d => `
+      <div class="dept-card ${d.badge === 'IN FOCUS' ? 'focus-card' : ''}">
+        <div>
+          <div class="dept-top">
+            <span class="dept-title"><span class="dept-code">${d.code}</span> ${d.name}</span>
+            <span class="mini-badge ${d.badge_type}">${d.badge}</span>
+          </div>
+          <div class="dept-headline" style="margin-top: 5px;">${d.headline}</div>
+        </div>
+        <div>
+          <div class="dept-tools">
+            ${(d.tools || []).map(t => `<span class="tool-tag">${t}</span>`).join("")}
+          </div>
+          <div style="font-family: var(--font-mono); font-size: 9.5px; color: var(--emerald); margin-top: 6px;">
+            ▸ ${d.live_output}
+          </div>
+        </div>
+      </div>
+    `).join("");
+
+    // 06 Engage Loop
+    const engGrid = document.getElementById("engageLoopGrid");
+    engGrid.innerHTML = (state.engage_loop || []).map(e => `
+      <div class="signal-chip">
+        <div class="signal-chip-top">
+          <span>${e.title}</span>
+          <span class="mini-badge amber">${e.status}</span>
+        </div>
+        <div class="signal-metric" style="margin-top: 3px;">${e.subtitle}</div>
+      </div>
+    `).join("");
+
+    // 07 Playbooks (8 Event Triggers)
+    const pbGrid = document.getElementById("playbooksGrid");
+    pbGrid.innerHTML = (state.playbooks || []).map(pb => `
+      <button type="button" class="playbook-btn ${state.header && state.header.active_playbook === pb.id ? 'active' : ''}" data-playbook="${pb.id}">
+        <div class="playbook-btn-title">
+          <span>⚡ ${pb.title}</span>
+          <span style="font-family:var(--font-mono);font-size:9px;color:var(--cyan);">RUN →</span>
+        </div>
+        <div class="playbook-btn-sub">${pb.trigger_signal}</div>
+      </button>
+    `).join("");
+
+    pbGrid.querySelectorAll("[data-playbook]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const playbookId = btn.dataset.playbook;
+        const res = await apiCall("/api/social-agent/playbook", {
+          method: "POST",
+          body: JSON.stringify({ playbook_id: playbookId }),
+        });
+        if (res && res.state) {
+          if (res.topic) document.getElementById("topicInput").value = res.topic;
+          renderState(res.state);
+        }
+      });
+    });
+
+    // Handoffs
+    const hoList = document.getElementById("handoffsList");
+    hoList.innerHTML = (state.handoffs || []).map(h => `
+      <div class="handoff-item">
+        <div class="handoff-route">
+          <span>${h.source} → ${h.target}</span>
+          <span>${h.timestamp}</span>
+        </div>
+        <div class="handoff-action">${h.action}</div>
+        <div class="handoff-detail">${h.detail}</div>
+      </div>
+    `).join("");
+
+    // Terminal
+    const term = document.getElementById("terminalWindow");
+    term.innerHTML = (state.terminal_logs || []).map(line => `<div>${line}</div>`).join("");
+    term.scrollTop = term.scrollHeight;
+
+    // CLAUDE.md Workspace Inspector (data/social_team/)
+    const ws = state.claude_md_workspace || {};
+    const stopBadge = document.getElementById("ownerStopFileBadge");
+    if (stopBadge) {
+      stopBadge.textContent = ws.owner_stop_present
+        ? "🛑 owner/STOP: PRESENT (HALTED)"
+        : "🟢 owner/STOP: ABSENT (ARMED)";
+      stopBadge.style.color = ws.owner_stop_present ? "var(--rose)" : "var(--emerald)";
+    }
+
+    const wsBar = document.getElementById("claudeWorkspaceFilesBar");
+    if (wsBar) {
+      const quickFiles = [
+        "CLAUDE.md",
+        "owner/brand-voice.md",
+        "owner/budget-cap.md",
+        "owner/approval-bar.md",
+        "owner/positioning.md",
+        "queue/needs-your-ok.md",
+        "queue/held-for-voice-review.md",
+        "logs/activity.md",
+      ];
+      const latestDrafts = (ws.draft_files || []).slice(0, 2).map(d => d.path);
+      const latestBriefs = (ws.brief_files || []).slice(0, 1).map(b => b.path);
+      const allQuick = quickFiles.concat(latestBriefs, latestDrafts);
+      wsBar.innerHTML = allQuick.map(p => `
+        <button type="button" class="quick-topic-pill" data-ws-file="${p}" title="Inspect/edit data/social_team/${p}">
+          📄 ${p}
+        </button>
+      `).join("");
+      wsBar.querySelectorAll("[data-ws-file]").forEach(btn => {
+        btn.addEventListener("click", () => openWorkspaceFileEditor(btn.dataset.wsFile));
+      });
+    }
+
+    const okPreview = document.getElementById("needsYourOkPreview");
+    if (okPreview) {
+      okPreview.textContent = (ws.needs_your_ok_md || "") + "\n---\n" + (ws.held_for_voice_review_md || "");
+    }
+    const actPreview = document.getElementById("activityLogMdPreview");
+    if (actPreview) {
+      actPreview.textContent = (ws.activity_log_lines || []).join("\n");
+      actPreview.scrollTop = actPreview.scrollHeight;
+    }
+
+    // Approval Queue
+    const queue = state.approval_queue || [];
+    const pendingCount = queue.filter(d => d.status === "PENDING_APPROVAL").length;
+    document.getElementById("queueCountBadge").textContent = String(pendingCount);
+
+    if (queue.length > 0) {
+      activeDraft = queue[0];
+      document.getElementById("draftStatusTitle").textContent =
+        activeDraft.status === "APPROVED"
+          ? `✅ APPROVED & SCHEDULED (${activeDraft.topic})`
+          : `⏳ PENDING 1-CLICK APPROVAL: ${activeDraft.topic}`;
+      document.getElementById("draftSlotLabel").textContent = activeDraft.scheduled_slot;
+      document.getElementById("draftScoresStrip").innerHTML = `
+        <span class="score-pill">Signal: ${activeDraft.signal_score}/100</span>
+        <span class="score-pill">SEO: ${activeDraft.seo_score}/100</span>
+        <span class="score-pill">Voice: ${activeDraft.voice_check}</span>
+      `;
+      document.getElementById("draftReelScriptPreview").textContent = activeDraft.reel_script_30s;
+
+      // Populate Modal
+      document.getElementById("modalTopicSub").textContent = `Topic: ${activeDraft.topic} • Status: ${activeDraft.status}`;
+      document.getElementById("modalHook").textContent = activeDraft.hook;
+      document.getElementById("modalReelScript").textContent = activeDraft.reel_script_30s;
+      document.getElementById("modalIgCaption").textContent = activeDraft.instagram_caption;
+      document.getElementById("modalLinkedin").textContent = activeDraft.linkedin_post;
+      document.getElementById("modalVisualPrompt").textContent = activeDraft.visual_prompt;
+      document.getElementById("modalDmReply").textContent = activeDraft.midnight_dm_reply;
+    }
+  }
+
+  async function loadInitialState() {
+    const data = await apiCall("/api/social-agent/state");
+    if (data && data.state) {
+      renderState(data.state);
+    }
+  }
+
+  document.getElementById("pipelineForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("runPipelineBtn");
+    const topic = document.getElementById("topicInput").value.trim() || "AI Native Social Media";
+    btn.textContent = "⏳ RUNNING 9 AGENTS...";
+    btn.disabled = true;
+    try {
+      const res = await apiCall("/api/social-agent/run", {
+        method: "POST",
+        body: JSON.stringify({ topic }),
+      });
+      if (res && res.state) {
+        renderState(res.state);
+      }
+    } finally {
+      btn.textContent = "⚡ RUN AGENT PIPELINE";
+      btn.disabled = false;
+    }
+  });
+
+  document.querySelectorAll(".quick-topic-pill").forEach(pill => {
+    pill.addEventListener("click", async () => {
+      const topic = pill.dataset.topic;
+      document.getElementById("topicInput").value = topic;
+      const res = await apiCall("/api/social-agent/run", {
+        method: "POST",
+        body: JSON.stringify({ topic }),
+      });
+      if (res && res.state) renderState(res.state);
+    });
+  });
+
+  async function triggerApprove() {
+    const draftId = activeDraft ? activeDraft.id : "";
+    const res = await apiCall("/api/social-agent/approve", {
+      method: "POST",
+      body: JSON.stringify({ draft_id: draftId }),
+    });
+    if (res && res.state) {
+      renderState(res.state);
+    }
+    if (approveModal && approveModal.open) {
+      approveModal.close();
+    }
+  }
+
+  async function triggerReject() {
+    const draftId = activeDraft ? activeDraft.id : "";
+    const res = await apiCall("/api/social-agent/reject", {
+      method: "POST",
+      body: JSON.stringify({ draft_id: draftId, reason: "Rejected by owner in /social-agent" }),
+    });
+    if (res && res.state) {
+      renderState(res.state);
+    }
+  }
+
+  async function triggerRegenerate() {
+    const draftId = activeDraft ? activeDraft.id : "";
+    const res = await apiCall("/api/social-agent/regenerate", {
+      method: "POST",
+      body: JSON.stringify({ draft_id: draftId, feedback: "High-converting authority hook" }),
+    });
+    if (res && res.state) {
+      renderState(res.state);
+    }
+  }
+
+  async function triggerUpload(platform = "instagram") {
+    const draftId = activeDraft ? activeDraft.id : "";
+    const btn = document.getElementById("quickUploadNowBtn");
+    const orig = btn ? btn.textContent : "";
+    if (btn) { btn.textContent = "⏳ Uploading..."; btn.disabled = true; }
+    try {
+      const res = await apiCall("/api/social/upload", {
+        method: "POST",
+        body: JSON.stringify({ platform, draft_id: draftId, open_folder: true, open_browser_url: true }),
+      });
+      if (res && res.ok) {
+        alert("✅ " + (res.message || "Caption copied to clipboard & uploader opened!"));
+      }
+    } catch (err) {
+      console.error("Upload error:", err);
+    } finally {
+      if (btn) { btn.textContent = orig; btn.disabled = false; }
+    }
+  }
+
+  document.getElementById("killSwitchBtn").addEventListener("click", async () => {
+    const res = await apiCall("/api/social-agent/kill-switch", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    if (res && res.state) {
+      renderState(res.state);
+    }
+  });
+
+  document.getElementById("saveTemplateBtn").addEventListener("click", async () => {
+    if (!editingTemplatePath) return;
+    const content = document.getElementById("templateEditorTextarea").value;
+    const endpoint = editingWorkspaceMode ? "/api/social-agent/workspace-file" : "/api/social-agent/template";
+    const res = await apiCall(endpoint, {
+      method: "POST",
+      body: JSON.stringify({ path: editingTemplatePath, content }),
+    });
+    if (res && res.state) {
+      renderState(res.state);
+    }
+    if (templateModal && templateModal.open) templateModal.close();
+  });
+
+  document.getElementById("quickApproveBtn").addEventListener("click", triggerApprove);
+  document.getElementById("quickRejectBtn").addEventListener("click", triggerReject);
+  document.getElementById("modalApproveBtn").addEventListener("click", triggerApprove);
+  document.getElementById("regenerateDraftBtn").addEventListener("click", triggerRegenerate);
+  document.getElementById("modalRegenerateBtn").addEventListener("click", triggerRegenerate);
+  const quickUploadBtn = document.getElementById("quickUploadNowBtn");
+  if (quickUploadBtn) quickUploadBtn.addEventListener("click", () => triggerUpload("instagram"));
+  const modalUploadBtn = document.getElementById("modalUploadNowBtn");
+  if (modalUploadBtn) modalUploadBtn.addEventListener("click", () => triggerUpload("instagram"));
+
+  document.getElementById("openApproveModalBtn").addEventListener("click", () => {
+    if (approveModal) approveModal.showModal();
+  });
+  document.getElementById("inspectFullDraftBtn").addEventListener("click", () => {
+    if (approveModal) approveModal.showModal();
+  });
+  document.getElementById("closeModalBtn").addEventListener("click", () => {
+    if (approveModal) approveModal.close();
+  });
+  document.getElementById("closeTemplateModalBtn").addEventListener("click", () => {
+    if (templateModal) templateModal.close();
+  });
+
+  loadInitialState();
+})();
+</script>
+</body>
+</html>

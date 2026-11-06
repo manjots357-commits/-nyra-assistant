@@ -237,12 +237,17 @@ def open_application(name: str) -> None:
 
 
 _SCHEME_RE = re.compile(r"^https?://", re.IGNORECASE)
+_DANGEROUS_SCHEMES = ("javascript:", "file:", "data:", "vbscript:", "about:", "blob:", "shell:")
 
 
 def open_url(url: str) -> None:
     url = (url or "").strip()
     if not url:
         raise LaunchError("No URL given.")
+    low = url.lower()
+    for scheme in _DANGEROUS_SCHEMES:
+        if low.startswith(scheme):
+            raise LaunchError(f"Refusing to open dangerous scheme: {url}")
     if not _SCHEME_RE.match(url):
         url = f"https://{url}"
     if not _SCHEME_RE.match(url):

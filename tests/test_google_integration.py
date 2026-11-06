@@ -140,14 +140,11 @@ class TestConsentUrl:
 class TestGmailListInbox:
     def test_not_configured_returns_error(self):
         from app.google.auth import GoogleAuthError
-        with patch(
-            "app.google.gmail.get_valid_token",
-            side_effect=GoogleAuthError("Not configured"),
-        ):
-            # Need to patch at gmail module level
-            with patch("app.google.auth.get_valid_token", side_effect=GoogleAuthError("Not configured")):
-                from app.google.gmail import list_inbox
-                result = list_inbox()
+        # gmail imports get_valid_token inside list_inbox(), so the patch
+        # belongs on app.google.auth (gmail has no module-level name).
+        with patch("app.google.auth.get_valid_token", side_effect=GoogleAuthError("Not configured")):
+            from app.google.gmail import list_inbox
+            result = list_inbox()
         assert "Not configured" in result or "GOOGLE_CLIENT" in result
 
     def test_empty_inbox(self):
@@ -546,3 +543,26 @@ class TestNoCollisions:
             if cmd.name.startswith("drive_") or cmd.name.startswith("email_") or cmd.name == "google_status":
                 continue
             assert cmd.match("drive files") is None, f"'drive files' also matched {cmd.name}"
+
+
+# --- 2026-09-25: email_send could never match ("@" was stripped) -------------
+
+def test_send_email_to_form_fills_the_handler_fields():
+    from app.ai.commands import _handle_email_send
+
+    cmd = _find_command("email_send")
+    m = cmd.match("send an email to test@example.com subject Hello body See you")
+    assert m is not None
+    with patch("app.google.gmail.send_email", return_value="sent") as send:
+        assert _handle_email_send(m, None) == "sent"
+    send.assert_called_once_with("test@example.com", "Hello", "See you")
+
+
+def test_email_send_asks_for_confirmation_before_sending():
+    from app.ai.orchestrator import execute_command, resolve_pending_confirmation
+
+    with patch("app.google.gmail.send_email", return_value="sent") as send:
+        r = execute_command("email bhej test@example.com subject Hello body hi")
+        assert r.ok and send.call_count == 0  # asked, not sent
+        resolve_pending_confirmation(confirmed=False)
+        assert send.call_count == 0

@@ -238,6 +238,7 @@ def execute_command(
     *,
     context: CommandContext | None = None,
     registry: list[Command] | None = None,
+    speak: bool = False,
 ) -> CommandResult:
     """
     Match `transcript` against the allowlisted command registry and run
@@ -250,11 +251,98 @@ def execute_command(
     context = context if context is not None else default_context()
     transcript = (transcript or "").strip()
 
+    from app.voice.echo_guard import is_self_echo, record_assistant_reply
+
+    def _dispatch_speak(res: CommandResult) -> CommandResult:
+        if res.ok and res.response:
+            record_assistant_reply(res.response)
+        if speak and res.ok and res.response and res.response.strip():
+            try:
+                from app.core.playback_controller import get_playback_controller
+                get_playback_controller().speak_async(res.response)
+            except Exception as exc:
+                logger.warning("execute_command TTS dispatch error: %s", exc)
+        return res
+
     if not transcript:
         return CommandResult(ok=False, error="I didn't catch any words in that recording.")
 
+    if is_self_echo(transcript):
+        logger.info("execute_command: suppressed self-echo transcript %r", transcript)
+        return CommandResult(ok=True, command_name="echo_suppressed", response="")
+
+    # Voice lock & Once-Per-Boot verify check (works seamlessly via text, Wispr Flow, or voice)
+    try:
+        from app.voice.speaker_verify import (
+            is_verify_phrase,
+            is_lock_phrase,
+            strip_wake_and_verify_prefix,
+            speaker_gate,
+            save_boot_unlock_session,
+            VERIFIED_REPLY,
+            LOCKED_NOW_REPLY,
+        )
+        has_verify, remaining_transcript = strip_wake_and_verify_prefix(transcript)
+        if has_verify:
+            with speaker_gate._lock:
+                speaker_gate._verified = True
+                speaker_gate._failures = 0
+            save_boot_unlock_session(verified=True)
+            logger.info("Voice lock: unlocked via verify prefix: %r (remaining: %r)", transcript, remaining_transcript)
+            if not remaining_transcript:
+                return _dispatch_speak(CommandResult(ok=True, command_name="voice_verify", response=VERIFIED_REPLY))
+            # Continue executing the remaining command/question
+            transcript = remaining_transcript
+
+        elif is_verify_phrase(transcript):
+            with speaker_gate._lock:
+                speaker_gate._verified = True
+                speaker_gate._failures = 0
+            save_boot_unlock_session(verified=True)
+            logger.info("Voice lock: unlocked via orchestrator/text command: %r", transcript)
+            return _dispatch_speak(CommandResult(ok=True, command_name="voice_verify", response=VERIFIED_REPLY))
+
+        if is_lock_phrase(transcript):
+            speaker_gate.lock()
+            logger.info("Voice lock: locked via orchestrator/text command: %r", transcript)
+            return _dispatch_speak(CommandResult(ok=True, command_name="voice_lock", response=LOCKED_NOW_REPLY))
+    except Exception as exc:
+        logger.debug("Orchestrator speaker gate sync error: %s", exc)
+
     command, match = find_command(transcript, registry)
     if command is None:
+        # Check fast-path local conversational fallback (< 0.01s) and rich local Gurmukhi Punjabi brain
+        try:
+            from app.ai.brain import (
+                build_local_punjabi_brain_reply,
+                is_provider_error_message,
+                match_local_punjabi_brain_topic,
+            )
+            from app.ai.conversation import (
+                ConversationIntent,
+                build_fast_local_reply,
+                classify_intent,
+                get_conversation_session,
+            )
+            intent = classify_intent(transcript, registry=registry)
+            if intent is ConversationIntent.CONVERSATION:
+                session = get_conversation_session()
+                conv_reply = build_fast_local_reply(transcript, session)
+                if conv_reply and conv_reply.strip() and not is_provider_error_message(conv_reply):
+                    logger.info("Fast conversational fallback matched for %r: %r", transcript, conv_reply[:60])
+                    return _dispatch_speak(CommandResult(ok=True, command_name="conversational_reply", response=conv_reply))
+
+                topic_reply = match_local_punjabi_brain_topic(transcript)
+                if topic_reply:
+                    logger.info("Local Punjabi brain topic matched for %r: %r", transcript, topic_reply[:60])
+                    return _dispatch_speak(CommandResult(ok=True, command_name="local_punjabi_brain", response=topic_reply))
+
+                if speak or is_provider_error_message(transcript):
+                    brain_reply = build_local_punjabi_brain_reply(transcript)
+                    return _dispatch_speak(CommandResult(ok=True, command_name="local_punjabi_brain", response=brain_reply))
+        except Exception as exc:
+            logger.debug("Orchestrator conversational fallback error: %s", exc)
+
         logger.info("No command matched transcript: %r", transcript)
         return CommandResult(
             ok=False,
@@ -262,9 +350,9 @@ def execute_command(
         )
 
     if command.permission.requires_confirmation:
-        return _request_confirmation(command, match, context, transcript)
+        return _dispatch_speak(_request_confirmation(command, match, context, transcript))
 
-    return _run_matched_command(command, match, context, transcript)
+    return _dispatch_speak(_run_matched_command(command, match, context, transcript))
 
 
 def _run_matched_command(

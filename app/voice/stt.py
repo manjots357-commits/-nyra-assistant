@@ -14,6 +14,7 @@ be added later (e.g. STT_PROVIDER=cloud) without touching call sites.
 """
 from __future__ import annotations
 
+import re
 import threading
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
@@ -156,6 +157,7 @@ class LocalWhisperSTT(STTProvider):
                 language=self.language,
                 task="transcribe",
                 vad_filter=True,
+                beam_size=1,
                 initial_prompt=whisper_prompt,
                 condition_on_previous_text=False,
                 no_speech_threshold=NO_SPEECH_PROB_MAX,
@@ -167,6 +169,7 @@ class LocalWhisperSTT(STTProvider):
                 getattr(info, "language", None), getattr(info, "language_probability", None), self.language,
             )
             kept: list[str] = []
+            fallback_kept: list[str] = []
             dropped = 0
             for seg in segments:
                 # Defensive getattr: real faster-whisper Segment objects
@@ -174,7 +177,17 @@ class LocalWhisperSTT(STTProvider):
                 # (and any future STT-adjacent fake) may not -- treat
                 # "no confidence data available" as "keep it" rather than
                 # raising, so this never becomes a new failure mode.
+                seg_text = (getattr(seg, "text", "") or "").strip()
                 no_speech_prob = getattr(seg, "no_speech_prob", None)
+                avg_logprob = getattr(seg, "avg_logprob", None)
+                compression_ratio = getattr(seg, "compression_ratio", None)
+                if (
+                    seg_text
+                    and (no_speech_prob is None or no_speech_prob <= 0.85)
+                    and (avg_logprob is None or avg_logprob >= -1.65)
+                    and (compression_ratio is None or compression_ratio <= COMPRESSION_RATIO_MAX)
+                ):
+                    fallback_kept.append(seg_text)
                 if no_speech_prob is not None and no_speech_prob > NO_SPEECH_PROB_MAX:
                     logger.debug(
                         "Dropping low-confidence segment (no_speech_prob=%.2f > %.2f): %r",
@@ -182,7 +195,6 @@ class LocalWhisperSTT(STTProvider):
                     )
                     dropped += 1
                     continue
-                avg_logprob = getattr(seg, "avg_logprob", None)
                 if avg_logprob is not None and avg_logprob < AVG_LOGPROB_MIN:
                     logger.debug(
                         "Dropping low-confidence segment (avg_logprob=%.2f < %.2f): %r",
@@ -190,7 +202,6 @@ class LocalWhisperSTT(STTProvider):
                     )
                     dropped += 1
                     continue
-                compression_ratio = getattr(seg, "compression_ratio", None)
                 if compression_ratio is not None and compression_ratio > COMPRESSION_RATIO_MAX:
                     logger.debug(
                         "Dropping repetitive/hallucinated segment (compression_ratio=%.2f > %.2f): %r",
@@ -198,8 +209,23 @@ class LocalWhisperSTT(STTProvider):
                     )
                     dropped += 1
                     continue
-                kept.append(seg.text.strip())
+                kept.append(seg_text)
+            if not kept and fallback_kept and rms >= 0.015:
+                try:
+                    from app.voice.speaker_verify import is_boot_unlocked
+                    if is_boot_unlocked():
+                        kept = fallback_kept
+                        logger.info(
+                            "Boot-unlocked STT recovered Punjabi/Hinglish segment (rms=%.4f): %r",
+                            rms, " ".join(kept),
+                        )
+                except Exception:
+                    pass
             text = " ".join(kept).strip()
+            # Suppress repetitive hallucination loops (e.g. "very, very, very, very...")
+            if re.search(r"\b(\w+)(?:[,\s]+)\1(?:[,\s]+)\1(?:[,\s]+)\1\b", text, re.IGNORECASE):
+                logger.info("Dropping hallucinated repetitive transcript: %r", text)
+                return ""
             logger.debug(
                 "STT result: kept_segments=%d dropped_segments=%d final_transcript=%r",
                 len(kept), dropped, text,
@@ -391,8 +417,9 @@ def get_wake_stt_provider() -> STTProvider:
         # wake model is pinned to "en" -- any other script would be
         # stripped to nothing and could never match.
         return LocalWhisperSTT(model_size=wake_size or settings.stt_model_size, language="en")
-    if wake_size and isinstance(provider, LocalWhisperSTT) and wake_size != provider.model_size:
-        return LocalWhisperSTT(model_size=wake_size, language=provider.language)
+    if isinstance(provider, LocalWhisperSTT):
+        size = wake_size or provider.model_size
+        return LocalWhisperSTT(model_size=size, language="en")
     return provider
 
 

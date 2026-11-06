@@ -326,7 +326,9 @@ def test_open_approved_file_success(tmp_path):
     sample_file.write_text("hello", encoding="utf-8")
     with patch("app.files.tools._approved_folders") as mock_folders:
         mock_folders.return_value = {"downloads": tmp_path}
-        with patch("os.startfile") as mock_startfile:
+        # Pin the Windows branch (the real target) -- elsewhere the code
+        # would run xdg-open/open for real.
+        with patch("sys.platform", "win32"), patch("os.startfile", create=True) as mock_startfile:
             opened = open_approved_file("downloads", "sample.txt")
             assert opened == sample_file
             mock_startfile.assert_called_once_with(str(sample_file))

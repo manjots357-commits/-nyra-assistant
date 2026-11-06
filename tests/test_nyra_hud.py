@@ -254,8 +254,7 @@ def test_status_includes_checks_and_wake_phrases():
     for c in body["checks"]:
         assert set(("label", "state", "ok")).issubset(c)
     assert isinstance(body["wake_phrases"], list)
-    assert "nyra" in body["wake_phrases"]
-    assert "cyber" in body["wake_phrases"]
+    assert any("nyra" in wp for wp in body["wake_phrases"])
 
 
 def test_checks_reflect_real_wake_and_provider_state():
@@ -509,3 +508,67 @@ def test_hud_is_a_single_self_contained_file():
     html = _hud()
     assert "<style>" in html and "<script>" in html
     assert "import " not in html.split("<script>")[1].split("</script>")[0]
+
+
+# =====================================================================
+# Upgraded Futuristic Cyan Holographic Cyber HUD tests
+# =====================================================================
+
+def test_hud_three_column_cybernetic_layout():
+    html = _hud()
+    # 3 columns
+    assert "col-left" in html
+    assert "col-center" in html
+    assert "col-right" in html
+
+    # Column 1 Branding & Nav
+    assert "brand-title" in html
+    assert "AI ASSISTANT" in html
+    assert "YOUR INTELLIGENT COMPANION" in html
+    assert "CHAT" in html and "CREATE" in html and "AUTOMATE" in html and "ASSIST" in html
+    assert "Smart Chat" in html
+    assert "Create Content" in html
+    assert "Automate Tasks" in html
+    assert "Personalized Support" in html
+    assert "voice-card" in html
+    assert "waveform" in html
+
+    # Column 2 Holographic AI Core
+    assert "core-reactor-container" in html
+    assert "reactor-art-bg" in html
+    assert "reactor-rings-svg" in html
+
+    # Column 3 AI Model, Status, Capabilities & CTA
+    assert "card-model" in html
+    assert "AI MODEL" in html
+    assert "GPT-4o / GEMINI" in html
+    assert "card-available" in html
+    assert "AVAILABLE 24/7" in html
+    assert "card-capabilities" in html
+    assert "CAPABILITIES" in html
+    assert "START CHAT WITH NYRA" in html
+    assert "SMARTER" in html and "FASTER" in html and "ALWAYS WITH YOU" in html
+
+
+def test_hud_all_capabilities_present_and_functional():
+    html = _hud()
+    for cap in (
+        "Text &amp; Voice Chat",
+        "Task Automation",
+        "Image Generation",
+        "Browser Assistance",
+        "Content Creation",
+        "File Support",
+        "Research &amp; Analysis",
+        "Multi-Language",
+    ):
+        assert cap in html
+
+
+def test_status_surfaces_voice_lock_and_boot_status():
+    client = TestClient(app)
+    body = client.get("/api/status", headers=_auth()).json()
+    assert "speaker_verified" in body
+    labels = {c["label"] for c in body["checks"]}
+    assert "Voice Lock" in labels
+

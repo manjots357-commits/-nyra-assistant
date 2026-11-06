@@ -307,7 +307,7 @@ def test_local_whisper_stt_uses_biased_prompt_by_default_and_none_when_empty():
 def test_wakeword_provider_calls_stt_transcribe_with_default_biased_prompt():
     """WhisperWakeWordProvider.listen_once calls stt.transcribe(window) without
     overriding initial_prompt, ensuring the wake-word bias is preserved."""
-    fake_stt = FakeSTTWithPromptRecording(transcript="nyra")
+    fake_stt = FakeSTTWithPromptRecording(transcript="nyra wake up")
 
     import numpy as np
     fake_chunk = np.zeros(48000, dtype=np.float32)

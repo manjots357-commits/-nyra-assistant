@@ -56,6 +56,17 @@ BROWSER_SITE_ALLOWLIST: dict[str, str] = {
     "chatgpt": "https://chatgpt.com",
     "duckduckgo": "https://duckduckgo.com",
     "bing": "https://www.bing.com",
+    "facebook": "https://www.facebook.com",
+    "instagram": "https://www.instagram.com/cyber_singh.official/",
+    "whatsapp": "https://web.whatsapp.com",
+    "tradingview": "https://www.tradingview.com",
+    "twitter": "https://x.com",
+    "x": "https://x.com",
+    "linkedin": "https://www.linkedin.com",
+    "behance": "https://www.behance.net",
+    "beacons": "https://beacons.ai",
+    "cybersingh": "https://cybersingh.in",
+    "spotify": "https://open.spotify.com",
 }
 
 # Allowlisted search engine templates -- CYBER AI only sends search

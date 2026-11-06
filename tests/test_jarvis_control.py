@@ -68,6 +68,26 @@ def _settings_with(**overrides):
     return dataclasses.replace(launcher.settings, **overrides)
 
 
+
+def _no_launch_ctx(monkeypatch):
+    """Real default_context() but with every launcher replaced by a
+    recorder -- these regression checks assert NYRA's reply text and must
+    never actually open Chrome / YouTube / Downloads / a website on the
+    machine running the tests (on the laptop they used to)."""
+    from app.ai.orchestrator import default_context
+
+    ctx = default_context()
+    launched: list = []
+    monkeypatch.setattr(ctx, "open_application", lambda name: launched.append(("app", name)))
+    monkeypatch.setattr(ctx, "open_url", lambda url: launched.append(("url", url)))
+    monkeypatch.setattr(ctx, "open_folder", lambda path: launched.append(("folder", path)))
+    monkeypatch.setattr(
+        ctx, "youtube_open_verified",
+        lambda *a, **k: (launched.append(("youtube", None)) or {"outcome": "launched_verified"}),
+    )
+    ctx.launched = launched
+    return ctx
+
 def _make_episode(number=9, name="Test Episode"):
     from app.core.episodes import get_episode, get_or_create_episode
 
@@ -99,9 +119,11 @@ def test_chrome_launch_command_matching(phrase):
     assert command.name == "open_chrome"
 
 
-def test_chrome_open_response_text_unchanged():
+def test_chrome_open_response_text_unchanged(monkeypatch):
     """Phases 2/4/5 assert this EXACT string -- must never change."""
-    result = execute_command("Chrome open karo")
+    ctx = _no_launch_ctx(monkeypatch)
+    result = execute_command("Chrome open karo", context=ctx)
+    assert ctx.launched == [("app", "chrome")]
     assert result.ok
     assert result.response == "Opening Chrome."
 
@@ -642,14 +664,16 @@ def test_launcher_never_reads_a_raw_credential():
 # Phase 1-26 compatibility spot-checks
 # =====================================================================
 
-def test_full_suite_regression_spot_check_open_youtube(episode_db):
-    result = execute_command("open YouTube")
+def test_full_suite_regression_spot_check_open_youtube(episode_db, monkeypatch):
+    result = execute_command("open YouTube", context=_no_launch_ctx(monkeypatch))
     assert result.ok
     assert result.response == "Opening YouTube."
 
 
-def test_full_suite_regression_spot_check_downloads(episode_db):
-    result = execute_command("open Downloads")
+def test_full_suite_regression_spot_check_downloads(episode_db, monkeypatch):
+    ctx = _no_launch_ctx(monkeypatch)
+    result = execute_command("open Downloads", context=ctx)
+    assert [kind for kind, _ in ctx.launched] == ["folder"]
     assert result.ok
     assert result.response == "Opening your Downloads folder."
 
@@ -668,7 +692,9 @@ def test_full_suite_regression_spot_check_publish_still_confirm_required(episode
     assert "confirm" in result.response.lower()
 
 
-def test_full_suite_regression_spot_check_meri_website_kholo(episode_db):
-    result = execute_command("meri website kholo")
+def test_full_suite_regression_spot_check_meri_website_kholo(episode_db, monkeypatch):
+    ctx = _no_launch_ctx(monkeypatch)
+    result = execute_command("meri website kholo", context=ctx)
+    assert any("cybersingh.in" in str(target) for _, target in ctx.launched)
     assert result.ok
-    assert "cybersingh.com" in result.response
+    assert "ਤੁਹਾਡੀ ਵੈੱਬਸਾਈਟ" in result.response or "cybersingh.in" in result.response

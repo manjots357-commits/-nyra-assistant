@@ -603,12 +603,19 @@ class LocalPyttsx3TTS(TTSProvider):
 
 EDGE_FEMALE_VOICES = {
     "en-in": "en-IN-NeerjaNeural",
+    "hi-in": "hi-IN-SwaraNeural",
+    "pa-in": "hi-IN-SwaraNeural",
     "en-us": "en-US-JennyNeural",
     "en-gb": "en-GB-SoniaNeural",
     "en-au": "en-AU-NatashaNeural",
 }
 DEFAULT_EDGE_FEMALE_VOICE = "en-US-JennyNeural"
 DEFAULT_EDGE_MALE_VOICE = "en-US-GuyNeural"
+
+# Known aliases / misconfigured names mapped to valid edge-tts counterparts
+EDGE_VOICE_ALIASES = {
+    "hi-in-ananyaneural": "hi-IN-SwaraNeural",
+}
 
 # Known-good en-US female neural voices, for TTS_VOICE in .env. Jenny is
 # the default (warm, conversational, the best all-round fit for an
@@ -633,7 +640,7 @@ def _guard_against_indian_voice(voice: str, language: str) -> str:
     selectable on purpose.
     """
     requested_language = (language or "").strip().lower().replace("_", "-")
-    if requested_language.startswith("en-in"):
+    if requested_language.startswith("en-in") or requested_language.startswith("hi") or requested_language.startswith("pa"):
         return voice
     if "en-in" in (voice or "").lower():
         logger.warning(
@@ -727,6 +734,124 @@ def _edge_supports_pitch(edge_tts_module) -> bool:
     return supported
 
 
+_GURMUKHI_RE = re.compile(r"[\u0A00-\u0A7F]")
+
+
+def _is_indian_voice(voice: str) -> bool:
+    v = (voice or "").lower()
+    return any(p in v for p in ("hi-in", "en-in", "pa-in", "swara", "neerja", "madhur", "prabhat"))
+
+
+def gurmukhi_to_deva(text: str) -> str:
+    """
+    Direct phonetic transliteration from Gurmukhi script (\u0A00-\u0A7F) to
+    Devanagari script (\u0900-\u097F). Enables Microsoft Edge neural voices
+    like hi-IN-SwaraNeural to synthesize Punjabi without 'No audio was received'
+    failures.
+    """
+    if not text or not _GURMUKHI_RE.search(text):
+        return text
+    res = []
+    i = 0
+    length = len(text)
+    while i < length:
+        c = text[i]
+        code = ord(c)
+        if 0x0A00 <= code <= 0x0A7F:
+            if c == "\u0a71":  # Gurmukhi Adhak: geminates next consonant
+                if i + 1 < length:
+                    nxt = text[i + 1]
+                    nxt_code = ord(nxt)
+                    deva_nxt = chr(nxt_code - 0x0100) if 0x0A00 <= nxt_code <= 0x0A7F else nxt
+                    res.append(deva_nxt + "\u094d")
+                i += 1
+                continue
+            elif c in ("\u0a70", "\u0a02"):  # Tippi / Bindi -> Anusvara
+                res.append("\u0902")
+            else:
+                res.append(chr(code - 0x0100))
+        else:
+            res.append(c)
+        i += 1
+    return "".join(res)
+
+
+PUNJABI_SPEECH_MAP = {
+    "Hey Manjot Singh, kive ho?": "ਹੇ ਮਨਜੋਤ ਸਿੰਘ, ਕਿਵੇਂ ਹੋ?",
+    "Changa laggya sun ke. Dass, ki karna?": "ਚੰਗਾ ਲੱਗਿਆ ਸੁਣ ਕੇ। ਦੱਸੋ, ਕੀ ਕਰਨਾ ਹੈ?",
+    "Maaf karin, samajh nai aayi. Fer to kehna?": "ਮਾਫ਼ ਕਰਨਾ, ਸਮਝ ਨਹੀਂ ਆਈ। ਫਿਰ ਤੋਂ ਕਹਿਣਾ?",
+    "Changa fer, main chaldi aan. Jadon marzi bula layin.": "ਚੰਗਾ ਫਿਰ, ਮੈਂ ਚੱਲਦੀ ਹਾਂ। ਜਦੋਂ ਮਰਜ਼ੀ ਬੁਲਾ ਲੈਣਾ।",
+    "Main bilkul ready haan. Dasso, tussi ki keh rahe si?": "ਮੈਂ ਬਿਲਕੁਲ ਤਿਆਰ ਹਾਂ। ਦੱਸੋ, ਤੁਸੀਂ ਕੀ ਕਹਿ ਰਹੇ ਸੀ?",
+    "Main bilkul ready haan.": "ਮੈਂ ਬਿਲਕੁਲ ਤਿਆਰ ਹਾਂ।",
+    "Hanji Sir.": "ਹਾਂਜੀ ਸਰ।",
+    "Awaaz pakki ho gayi, Manjot ji. Hun main tuhadi har gal mannangi. Dasso ki karna aa?": "ਮੈਂ ਤੁਹਾਨੂੰ ਪਹਿਚਾਣ ਲਿਆ ਮਨਜੋਤ ਸਿੰਘ। ਦੱਸੋ ਜੀ, ਹੁਣ ਕੀ ਹੁਕਮ ਹੈ?",
+    "ਮੈਂ ਤੁਹਾਨੂੰ ਪਹਿਚਾਣ ਲਿਆ ਮਨਜੋਤ ਸਿੰਘ। ਦੱਸੋ ਜੀ, ਹੁਣ ਕੀ ਹੁਕਮ ਹੈ?": "ਮੈਂ ਤੁਹਾਨੂੰ ਪਹਿਚਾਣ ਲਿਆ ਮਨਜੋਤ ਸਿੰਘ। ਦੱਸੋ ਜੀ, ਹੁਣ ਕੀ ਹੁਕਮ ਹੈ?",
+    "Maaf karna, eh awaaz Manjot ji di nahi lagdi. Main kam nahi kar sakdi.": "ਮਾਫ਼ ਕਰਨਾ, ਇਹ ਆਵਾਜ਼ ਮਨਜੋਤ ਜੀ ਦੀ ਨਹੀਂ ਲੱਗਦੀ। ਮੈਂ ਕੰਮ ਨਹੀਂ ਕਰ ਸਕਦੀ।",
+    "Main lock aa. Pehla bolo: NYRA, verify my voice.": "ਮੈਂ ਲੌਕ ਹਾਂ। ਪਹਿਲਾਂ ਬੋਲੋ: ਨਾਇਰਾ, ਵੈਰੀਫਾਈ ਮਾਈ ਵੌਇਸ।",
+    "Theek aa, main lock ho gayi aa. Dobara kam layi apni awaaz verify karo.": "ਠੀਕ ਹੈ, ਮੈਂ ਲੌਕ ਹੋ ਗਈ ਹਾਂ। ਦੁਬਾਰਾ ਕੰਮ ਲਈ ਆਪਣੀ ਆਵਾਜ਼ ਵੈਰੀਫਾਈ ਕਰੋ।",
+    "Awaaz saaf nahi aayi. Dobara bolo: NYRA, verify my voice.": "ਆਵਾਜ਼ ਸਾਫ਼ ਨਹੀਂ ਆਈ। ਦੁਬਾਰਾ ਬੋਲੋ: ਨਾਇਰਾ, ਵੈਰੀਫਾਈ ਮਾਈ ਵੌਇਸ।",
+    "Hale tuhadi awaaz save nahi aa. Pehla enroll my voice wali file chalao.": "ਹਾਲੇ ਤੁਹਾਡੀ ਆਵਾਜ਼ ਸੇਵ ਨਹੀਂ ਹੈ। ਪਹਿਲਾਂ ਇਨਰੋਲ ਮਾਈ ਵੌਇਸ ਵਾਲੀ ਫ਼ਾਈਲ ਚਲਾਓ।",
+    "Bahut vaari galat awaaz aayi. Das minute baad dobara koshish karna.": "ਬਹੁਤ ਵਾਰੀ ਗ਼ਲਤ ਆਵਾਜ਼ ਆਈ। ਦਸ ਮਿੰਟ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਨਾ।",
+    "Awaaz check karan wala system hale chal nahi reha, esliye main lock hi rahangi.": "ਆਵਾਜ਼ ਚੈੱਕ ਕਰਨ ਵਾਲਾ ਸਿਸਟਮ ਹਾਲੇ ਚੱਲ ਨਹੀਂ ਰਿਹਾ।",
+}
+
+ROMAN_TO_GURMUKHI_WORDS = {
+    "main": "ਮੈਂ", "haan": "ਹਾਂ", "haanji": "ਹਾਂਜੀ", "hanji": "ਹਾਂਜੀ", "tussi": "ਤੁਸੀਂ",
+    "tusi": "ਤੁਸੀਂ", "kive": "ਕਿਵੇਂ", "kiddan": "ਕਿੱਦਾਂ", "vadhiya": "ਵਧੀਆ", "vadiya": "ਵਧੀਆ",
+    "theek": "ਠੀਕ", "thik": "ਠੀਕ", "chal": "ਚੱਲ", "reha": "ਰਿਹਾ", "rehi": "ਰਹੀ", "rehe": "ਰਹੇ",
+    "dass": "ਦੱਸੋ", "dasso": "ਦੱਸੋ", "changa": "ਚੰਗਾ", "laggya": "ਲੱਗਿਆ", "karna": "ਕਰਨਾ",
+    "karo": "ਕਰੋ", "karange": "ਕਰਾਂਗੇ", "sakdi": "ਸਕਦੀ", "sakda": "ਸਕਦਾ", "maaf": "ਮਾਫ਼",
+    "karin": "ਕਰਨਾ", "samajh": "ਸਮਝ", "nai": "ਨਹੀਂ", "nahi": "ਨਹੀਂ", "aayi": "ਆਈ",
+    "aaya": "ਆਇਆ", "fer": "ਫਿਰ", "kehna": "ਕਹਿਣਾ", "kaho": "ਕਹੋ", "bilkul": "ਬਿਲਕੁਲ",
+    "ready": "ਤਿਆਰ", "awaaz": "ਆਵਾਜ਼", "awaz": "ਆਵਾਜ਼", "pakki": "ਪੱਕੀ", "pehchan": "ਪਹਿਚਾਣ",
+    "manjot": "ਮਨਜੋਤ", "ji": "ਜੀ", "hun": "ਹੁਣ", "tuhadi": "ਤੁਹਾਡੀ",
+    "tuhada": "ਤੁਹਾਡਾ", "har": "ਹਰ", "gal": "ਗੱਲ", "mannangi": "ਮੰਨਾਂਗੀ",
+    "pehle": "ਪਹਿਲਾਂ", "pehla": "ਪਹਿਲਾਂ", "bolo": "ਬੋਲੋ", "verify": "ਵੈਰੀਫਾਈ",
+    "voice": "ਵੌਇਸ", "saaf": "ਸਾਫ਼", "dobara": "ਦੁਬਾਰਾ", "hale": "ਹਾਲੇ",
+    "bahut": "ਬਹੁਤ", "vaari": "ਵਾਰੀ", "galat": "ਗ਼ਲਤ", "koshish": "ਕੋਸ਼ਿਸ਼",
+    "sat": "ਸਤਿ", "sri": "ਸ੍ਰੀ", "akal": "ਅਕਾਲ", "sab": "ਸਭ", "haal": "ਹਾਲ",
+    "chaal": "ਚਾਲ", "saare": "ਸਾਰੇ",
+}
+
+PUNJABI_MARKERS = frozenset({
+    "main", "haan", "haanji", "hanji", "tussi", "tusi", "kive", "kiddan", "vadhiya",
+    "vadiya", "theek", "thik", "dasso", "changa", "laggya", "karna", "karange",
+    "sakdi", "sakda", "maaf", "karin", "samajh", "aayi", "kehna", "awaaz",
+    "tuhadi", "tuhada", "mannangi", "akal", "chaal", "sat", "sri",
+})
+
+_DEVA_RE = re.compile(r"[\u0900-\u097F]")
+
+
+def normalize_for_speech_output(text: str) -> str:
+    """
+    Ensures Punjabi speech payloads are converted from Roman Punjabi into Gurmukhi
+    script before phonetic synthesis, preventing Microsoft Edge Neural voices from
+    sounding foreign or using English phonetic rules.
+    """
+    if not text or not text.strip():
+        return text
+    clean = text.strip()
+    if clean in PUNJABI_SPEECH_MAP:
+        return PUNJABI_SPEECH_MAP[clean]
+    res = text
+    for k, v in PUNJABI_SPEECH_MAP.items():
+        if k in res:
+            res = res.replace(k, v)
+    if _GURMUKHI_RE.search(res) or _DEVA_RE.search(res):
+        return res
+    words = re.findall(r"[a-zA-Z]+", res.lower())
+    if not words:
+        return res
+    matches = sum(1 for w in words if w in PUNJABI_MARKERS)
+    if matches >= 2 or (len(words) <= 3 and matches >= 1):
+        def repl(m):
+            w = m.group(0)
+            return ROMAN_TO_GURMUKHI_WORDS.get(w.lower(), w)
+        return re.sub(r"[a-zA-Z]+", repl, res)
+    return res
+
+
 class EdgeTTS(TTSProvider):
     def __init__(
         self,
@@ -747,12 +872,11 @@ class EdgeTTS(TTSProvider):
             # An explicit gender argument was passed (e.g. gender="male" or "female")
             self.voice = _default_edge_voice(self.language, self.gender)
         else:
-            # e.g. "en-US-JennyNeural" (default), "en-IN-NeerjaNeural", ...
-            # A TTS_VOICE from .env still goes through the en-IN guard, so
-            # a stale/mistyped value cannot quietly override VOICE_LANGUAGE.
+            raw_voice = (settings.tts_voice or "").strip()
+            clean_voice = EDGE_VOICE_ALIASES.get(raw_voice.lower(), raw_voice)
             self.voice = (
-                _guard_against_indian_voice(settings.tts_voice, self.language)
-                if settings.tts_voice
+                _guard_against_indian_voice(clean_voice, self.language)
+                if clean_voice
                 else _default_edge_voice(self.language, self.gender)
             )
         self.rate = rate if rate is not None else settings.tts_rate
@@ -777,6 +901,9 @@ class EdgeTTS(TTSProvider):
         rate_str = edge_rate_percent(self.rate)
         volume_str = edge_volume_percent(self.volume)
         spoken = humanize_for_speech(text)
+        spoken = normalize_for_speech_output(spoken)
+        if _is_indian_voice(self.voice) or _GURMUKHI_RE.search(spoken):
+            spoken = gurmukhi_to_deva(spoken)
 
         async def _synthesize(target_path: str) -> None:
             kwargs = {"rate": rate_str, "volume": volume_str}
@@ -790,17 +917,26 @@ class EdgeTTS(TTSProvider):
 
         start_time = time.perf_counter()
         try:
-            try:
-                loop = asyncio.get_running_loop()
-            except RuntimeError:
-                loop = None
+            def _run_coroutine(coro):
+                try:
+                    loop = asyncio.get_running_loop()
+                except RuntimeError:
+                    loop = None
 
-            if loop is not None and loop.is_running():
-                import concurrent.futures
-                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                    pool.submit(asyncio.run, _synthesize_with_timeout(out_path)).result()
-            else:
-                asyncio.run(_synthesize_with_timeout(out_path))
+                if loop is not None and loop.is_running():
+                    import concurrent.futures
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                        return pool.submit(asyncio.run, coro).result()
+                try:
+                    return asyncio.run(coro)
+                except RuntimeError as r_err:
+                    if "running event loop" in str(r_err).lower():
+                        import concurrent.futures
+                        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                            return pool.submit(asyncio.run, coro).result()
+                    raise
+
+            _run_coroutine(_synthesize_with_timeout(out_path))
         except asyncio.TimeoutError as exc:
             raise TextToSpeechError(
                 f"Edge TTS timed out after {self.timeout:.0f}s "
@@ -948,17 +1084,18 @@ class ElevenLabsProvider(TTSProvider):
     def _get_client(self):
         if self._client is not None:
             return self._client
+        # Key first: without a key the package would be useless anyway, and
+        # "set ELEVENLABS_API_KEY" is the actionable message.
+        if not self.api_key:
+            raise TextToSpeechError(
+                "ELEVENLABS_API_KEY is not configured. Set it in .env to use ElevenLabs TTS."
+            )
         try:
             from elevenlabs.client import ElevenLabs
         except ImportError as exc:
             raise TextToSpeechError(
                 "The 'elevenlabs' package is not installed. Run: pip install elevenlabs"
             ) from exc
-
-        if not self.api_key:
-            raise TextToSpeechError(
-                "ELEVENLABS_API_KEY is not configured. Set it in .env to use ElevenLabs TTS."
-            )
         self._client = ElevenLabs(api_key=self.api_key)
         return self._client
 
@@ -1009,6 +1146,413 @@ class ElevenLabsProvider(TTSProvider):
         os.close(handle)
         try:
             self.synthesize_to_file(text, tmp_path, voice_id=voice_id)
+            _play_audio_file(tmp_path)
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                logger.debug("Could not remove temporary TTS file %s", tmp_path)
+
+
+# ---------------------------------------------------------------------
+# Gemini TTS (natural Punjabi voice)
+# ---------------------------------------------------------------------
+
+# Edge TTS has no Punjabi voice, so NYRA's Punjabi replies were read by an
+# English voice. Gemini's TTS models speak Punjabi natively. Opt-in with
+# TTS_PROVIDER=gemini; any failure (quota 429, timeout, no internet) falls
+# back to the existing Edge -> local chain, so NYRA never goes silent.
+GEMINI_TTS_DEFAULT_MODEL = "gemini-3.8-flash-tts"
+GEMINI_TTS_DEFAULT_VOICE = "Kore"
+GEMINI_TTS_TIMEOUT_SECONDS = 12.0
+# Free-tier quota errors (429) last minutes, not seconds -- skip Gemini
+# for a while instead of paying a failed request on every sentence.
+GEMINI_TTS_RETRY_SECONDS = 300.0
+GEMINI_TTS_STYLE = ""  # no longer prepended; kept so old imports don't break
+
+# The sample the user picked (Aoede) was made from GURMUKHI text -- full
+# Punjabi pronunciation. NYRA's brain replies in Roman Punjabi, so with
+# GEMINI_TTS_SCRIPT=gurmukhi (default) the reply is rewritten in Gurmukhi
+# by a quick Gemini text call right before speaking. This changes ONLY what
+# is spoken; the dashboard/logs keep the original reply. Any failure or odd
+# output -> the original text is spoken instead (never silent).
+GEMINI_TTS_SCRIPTS = ("gurmukhi", "roman")
+GEMINI_TTS_TRANSLIT_TIMEOUT_SECONDS = 6.0
+GEMINI_TTS_TRANSLIT_CACHE_MAX = 128
+GEMINI_TTS_TRANSLIT_PROMPT = (
+    "Rewrite the text below for a Punjabi text-to-speech voice. "
+    "Output ONLY the rewritten text in Gurmukhi script, nothing else.\n"
+    "- Punjabi written in Roman letters: write the SAME words in Gurmukhi. "
+    "Do not add, remove or change words.\n"
+    "- Names, app and website names (YouTube, Chrome, NYRA): write how they "
+    "sound, in Gurmukhi.\n"
+    "- If a sentence is fully English, say it in simple, natural Majha "
+    "Punjabi in Gurmukhi, keeping names and numbers exactly.\n"
+    "- Write numbers as Punjabi words in Gurmukhi (25 -> ਪੱਚੀ). Keep punctuation.\n\n"
+    "Text:\n"
+)
+_GURMUKHI_RE = re.compile(r"[\u0A00-\u0A7F]")
+_LATIN_RE = re.compile(r"[A-Za-z]")
+_translit_cache: dict[str, str] = {}
+_translit_cache_lock = threading.Lock()
+
+
+def clear_gurmukhi_cache() -> None:
+    with _translit_cache_lock:
+        _translit_cache.clear()
+
+
+def needs_gurmukhi(text: str) -> bool:
+    """True if `text` has Latin letters and is not already Gurmukhi."""
+    return bool(_LATIN_RE.search(text or "")) and not _GURMUKHI_RE.search(text or "")
+
+
+def _clean_gurmukhi_output(original: str, out: str) -> str | None:
+    """Accept the model output only if it really is a Gurmukhi rewrite."""
+    out = (out or "").strip().strip("`").strip()
+    if out.lower().startswith("text:"):
+        out = out[5:].strip()
+    if not out or not _GURMUKHI_RE.search(out):
+        return None
+    if len(out) > 3 * len(original) + 40:  # the model rambled / answered instead
+        return None
+    return out
+
+
+def _http_client_ctx(client: Any | None, timeout: float):
+    import contextlib
+
+    import httpx
+
+    if client is not None:
+        return contextlib.nullcontext(client)
+    return httpx.Client(timeout=timeout)
+
+
+def rewrite_in_gurmukhi(
+    text: str,
+    *,
+    api_key: str | None = None,
+    model: str | None = None,
+    client: Any | None = None,
+) -> str:
+    """Roman Punjabi -> Gurmukhi (quick Gemini text call, cached). Returns
+    `text` unchanged on ANY failure, so speech never depends on this step.
+    Shared by GeminiTTS and the offline MmsPunjabiTTS; a reply rewritten
+    for Gemini is reused from the cache if Gemini TTS then fails."""
+    if not needs_gurmukhi(text):
+        return text
+    with _translit_cache_lock:
+        hit = _translit_cache.get(text)
+    if hit is not None:
+        return hit
+    api_key = (api_key if api_key is not None else getattr(settings, "gemini_api_key", "")).strip()
+    model = (model or getattr(settings, "gemini_model", "") or "gemini-2.5-flash").strip()
+    if not api_key:
+        return text
+
+    from app.ai.providers import gemini_post, gemini_thinking_config
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
+    gen_cfg: dict = {"temperature": 0.0}
+    thinking = gemini_thinking_config(model)
+    if thinking:
+        gen_cfg["thinkingConfig"] = thinking
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": GEMINI_TTS_TRANSLIT_PROMPT + text}]}],
+        "generationConfig": gen_cfg,
+    }
+    start = time.perf_counter()
+    try:
+        with _http_client_ctx(client, GEMINI_TTS_TRANSLIT_TIMEOUT_SECONDS) as http:
+            resp = gemini_post(http, url, headers, payload)
+        if resp.status_code != 200:
+            raise TextToSpeechError(f"HTTP {resp.status_code}")
+        parts = resp.json()["candidates"][0]["content"]["parts"]
+        raw = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    except Exception as exc:
+        reason = exc if isinstance(exc, TextToSpeechError) else type(exc).__name__
+        logger.warning("Gurmukhi rewrite failed (%s); speaking the original text.", reason)
+        return text
+    out = _clean_gurmukhi_output(text, raw)
+    if out is None:
+        logger.warning("Gurmukhi rewrite gave unusable output; speaking the original text.")
+        return text
+    logger.info("Reply rewritten in Gurmukhi in %.2fs.", time.perf_counter() - start)
+    with _translit_cache_lock:
+        if len(_translit_cache) >= GEMINI_TTS_TRANSLIT_CACHE_MAX:
+            _translit_cache.pop(next(iter(_translit_cache)))
+        _translit_cache[text] = out
+    return out
+
+
+def pcm16_to_wav_bytes(pcm: bytes, rate: int = 24000) -> bytes:
+    """Wrap raw 16-bit mono PCM (what Gemini TTS returns) in a WAV header."""
+    import io
+    import wave
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(rate)
+        wf.writeframes(pcm)
+    return buf.getvalue()
+
+
+class GeminiTTS(TTSProvider):
+    """
+    Gemini text-to-speech (generateContent with responseModalities=AUDIO).
+
+    Writes WAV audio to `out_path`. PlaybackController names its temp files
+    *.mp3, which is harmless: soundfile detects the format from the file
+    header, not the extension. The reply text is only ever sent as TTS
+    input -- nothing spoken is executed.
+    """
+
+    def __init__(
+        self,
+        voice: str | None = None,
+        model: str | None = None,
+        api_key: str | None = None,
+        timeout: float | None = None,
+        client: Any | None = None,
+        script: str | None = None,
+    ):
+        self.api_key = (
+            api_key if api_key is not None else getattr(settings, "gemini_api_key", "")
+        ).strip()
+        self.voice = (
+            voice or getattr(settings, "gemini_tts_voice", "") or GEMINI_TTS_DEFAULT_VOICE
+        ).strip()
+        self.model = (
+            model or getattr(settings, "gemini_tts_model", "") or GEMINI_TTS_DEFAULT_MODEL
+        ).strip()
+        self.timeout = timeout if timeout is not None else GEMINI_TTS_TIMEOUT_SECONDS
+        chosen = (script or getattr(settings, "gemini_tts_script", "") or "gurmukhi").strip().lower()
+        self.script = chosen if chosen in GEMINI_TTS_SCRIPTS else "gurmukhi"
+        self.translit_model = (
+            getattr(settings, "gemini_model", "") or "gemini-2.5-flash"
+        ).strip()
+        self._client = client
+
+    def _client_ctx(self, timeout: float):
+        return _http_client_ctx(self._client, timeout)
+
+    def to_gurmukhi(self, text: str) -> str:
+        """Roman Punjabi -> Gurmukhi for speaking (see rewrite_in_gurmukhi)."""
+        return rewrite_in_gurmukhi(
+            text, api_key=self.api_key, model=self.translit_model, client=self._client
+        )
+
+    def _payload(self, text: str) -> dict:
+        return {
+            "contents": [{"parts": [{"text": text}]}],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {
+                    "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": self.voice}}
+                },
+            },
+        }
+
+    def synthesize_to_file(self, text: str, out_path: str) -> float:
+        if not self.api_key:
+            raise TextToSpeechError("GEMINI_API_KEY is not configured for Gemini TTS.")
+        spoken = humanize_for_speech(text) or text
+        if not spoken.strip():
+            raise TextToSpeechError("Gemini TTS was given empty text.")
+
+        if self.script == "gurmukhi":
+            spoken = self.to_gurmukhi(spoken)
+
+        import base64
+
+        from app.ai.providers import gemini_post
+
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{self.model}:generateContent"
+        )
+        headers = {"x-goog-api-key": self.api_key, "Content-Type": "application/json"}
+        start_time = time.perf_counter()
+        try:
+            with self._client_ctx(self.timeout) as client:
+                resp = gemini_post(client, url, headers, self._payload(spoken))
+        except Exception as exc:
+            raise TextToSpeechError(f"Gemini TTS request failed: {type(exc).__name__}") from exc
+
+        if resp.status_code != 200:
+            # Status only: the body can echo request details, never the key,
+            # but there is no need to log it.
+            raise TextToSpeechError(f"Gemini TTS returned HTTP {resp.status_code}.")
+        try:
+            part = resp.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
+            raw = base64.b64decode(part.get("data", ""))
+        except Exception as exc:
+            raise TextToSpeechError("Gemini TTS response had no audio.") from exc
+        if not raw:
+            raise TextToSpeechError("Gemini TTS response had no audio.")
+
+        mime = (part.get("mimeType") or "").lower()
+        if raw[:4] == b"RIFF":
+            audio = raw
+        else:
+            match = re.search(r"rate=(\d+)", mime)
+            audio = pcm16_to_wav_bytes(raw, int(match.group(1)) if match else 24000)
+        with open(out_path, "wb") as f:
+            f.write(audio)
+
+        latency = time.perf_counter() - start_time
+        logger.info("Gemini TTS (%s, %s) audio ready in %.2fs.", self.model, self.voice, latency)
+        return latency
+
+    def speak(self, text: str) -> None:
+        handle, tmp_path = tempfile.mkstemp(prefix="nyra_gemini_tts_", suffix=".wav")
+        os.close(handle)
+        try:
+            self.synthesize_to_file(text, tmp_path)
+            _play_audio_file(tmp_path)
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                logger.debug("Could not remove temporary TTS file %s", tmp_path)
+
+
+# ---------------------------------------------------------------------
+# Offline Punjabi voice (Meta MMS-TTS, facebook/mms-tts-pan)
+# ---------------------------------------------------------------------
+
+# Free forever, no internet, no quota: the backup when Gemini TTS hits its
+# free-tier limit, so NYRA keeps speaking PUNJABI instead of dropping to
+# the English Edge voice. Optional dependency (torch + transformers, see
+# install_punjabi_voice.bat); if it is missing, the chain simply moves on
+# to Edge. License: CC-BY-NC 4.0 -- personal, non-commercial use.
+# The model only knows Gurmukhi letters (no digits, no Latin, no danda),
+# so text is rewritten in Gurmukhi first and numbers become words.
+MMS_PUNJABI_MODEL = "facebook/mms-tts-pan"
+MMS_SENTENCE_PAUSE_SECONDS = 0.25
+MMS_RETRY_SECONDS = 600.0
+_MMS_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?\u0964\u0965\n])\s*")
+_mms_bundle: tuple | None = None
+_mms_load_lock = threading.Lock()
+_mms_infer_lock = threading.Lock()
+
+
+def _load_mms_bundle() -> tuple:
+    """(torch, model, tokenizer), loaded once per process. Cached files are
+    used first, so after the first download it works fully offline."""
+    global _mms_bundle
+    with _mms_load_lock:
+        if _mms_bundle is not None:
+            return _mms_bundle
+        try:
+            import torch
+            from transformers import AutoTokenizer, VitsModel
+        except Exception as exc:
+            raise TextToSpeechError(
+                "Offline Punjabi voice is not installed (run install_punjabi_voice.bat)."
+            ) from exc
+        start = time.perf_counter()
+        try:
+            try:
+                tok = AutoTokenizer.from_pretrained(MMS_PUNJABI_MODEL, local_files_only=True)
+                model = VitsModel.from_pretrained(MMS_PUNJABI_MODEL, local_files_only=True)
+            except Exception:
+                tok = AutoTokenizer.from_pretrained(MMS_PUNJABI_MODEL)
+                model = VitsModel.from_pretrained(MMS_PUNJABI_MODEL)
+            model.eval()
+        except Exception as exc:
+            raise TextToSpeechError(
+                f"Could not load the offline Punjabi voice ({type(exc).__name__})."
+            ) from exc
+        logger.info("Offline Punjabi voice loaded in %.1fs.", time.perf_counter() - start)
+        _mms_bundle = (torch, model, tok)
+        return _mms_bundle
+
+
+def reset_mms_bundle() -> None:
+    global _mms_bundle
+    with _mms_load_lock:
+        _mms_bundle = None
+
+
+def mms_sentences(text: str) -> list[str]:
+    """NFD-normalise (ਸ਼ -> ਸ + ਼, as in the model's vocab) and split into
+    sentences, so each gets its own natural ending and a short pause."""
+    import unicodedata
+
+    text = unicodedata.normalize("NFD", text or "")
+    return [
+        part.strip() for part in _MMS_SENTENCE_SPLIT_RE.split(text)
+        if _GURMUKHI_RE.search(part or "")
+    ]
+
+
+class MmsPunjabiTTS(TTSProvider):
+    """Offline Gurmukhi Punjabi speech. Writes 16-bit mono WAV."""
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        client: Any | None = None,
+        loader: Any | None = None,
+    ):
+        self.api_key = api_key
+        self._client = client
+        self._loader = loader or _load_mms_bundle
+
+    def synthesize_to_file(self, text: str, out_path: str) -> float:
+        start_time = time.perf_counter()
+        spoken = humanize_for_speech(text) or text or ""
+        if needs_gurmukhi(spoken):
+            spoken = rewrite_in_gurmukhi(spoken, api_key=self.api_key, client=self._client)
+        sentences = mms_sentences(spoken)
+        if not sentences:
+            raise TextToSpeechError(
+                "Offline Punjabi voice needs Gurmukhi text (the Gurmukhi rewrite was unavailable)."
+            )
+        torch, model, tok = self._loader()
+
+        import numpy as np
+
+        rate = int(getattr(getattr(model, "config", None), "sampling_rate", 16000) or 16000)
+        pause = np.zeros(int(rate * MMS_SENTENCE_PAUSE_SECONDS), dtype=np.float32)
+        pieces: list = []
+        try:
+            with _mms_infer_lock:
+                torch.manual_seed(0)  # same voice colour every time
+                for sentence in sentences:
+                    inputs = tok(sentence, return_tensors="pt")
+                    if inputs["input_ids"].shape[-1] == 0:
+                        continue
+                    with torch.no_grad():
+                        wav = model(**inputs).waveform
+                    if pieces:
+                        pieces.append(pause)
+                    pieces.append(np.asarray(wav[0].cpu().numpy(), dtype=np.float32))
+        except TextToSpeechError:
+            raise
+        except Exception as exc:
+            raise TextToSpeechError(f"Offline Punjabi voice failed ({type(exc).__name__}).") from exc
+        if not pieces:
+            raise TextToSpeechError("Offline Punjabi voice produced no audio.")
+
+        audio = np.clip(np.concatenate(pieces), -1.0, 1.0)
+        pcm = (audio * 32767.0).astype("<i2").tobytes()
+        with open(out_path, "wb") as f:
+            f.write(pcm16_to_wav_bytes(pcm, rate))
+        latency = time.perf_counter() - start_time
+        logger.info("Offline Punjabi voice ready in %.2fs (%d sentence(s)).", latency, len(sentences))
+        return latency
+
+    def speak(self, text: str) -> None:
+        handle, tmp_path = tempfile.mkstemp(prefix="nyra_mms_tts_", suffix=".wav")
+        os.close(handle)
+        try:
+            self.synthesize_to_file(text, tmp_path)
             _play_audio_file(tmp_path)
         finally:
             try:
@@ -1088,6 +1632,35 @@ def is_elevenlabs_fallback_active() -> bool:
 def get_elevenlabs_cooldown_remaining() -> float:
     """Returns remaining seconds on the process-wide ElevenLabs fallback cooldown."""
     return _elevenlabs_cooldown.remaining()
+
+
+_gemini_tts_cooldown = FailureCooldown()
+
+
+def reset_gemini_tts_cooldown() -> None:
+    """Forget any active Gemini TTS cooldown."""
+    _gemini_tts_cooldown.clear()
+
+
+def is_gemini_tts_fallback_active() -> bool:
+    """True while Gemini TTS is being skipped after a recent failure."""
+    return _gemini_tts_cooldown.active()
+
+
+_mms_cooldown = FailureCooldown()
+
+
+def reset_mms_cooldown() -> None:
+    """Forget any active offline-Punjabi-voice cooldown."""
+    _mms_cooldown.clear()
+
+
+def _punjabi_backup_chain() -> TTSProvider:
+    """Offline Punjabi voice -> Edge -> local pyttsx3."""
+    edge_fallback = FallbackTTS(EdgeTTS(), LocalPyttsx3TTS(), cooldown=_edge_cooldown)
+    return FallbackTTS(
+        MmsPunjabiTTS(), edge_fallback, cooldown=_mms_cooldown, cooldown_seconds=MMS_RETRY_SECONDS
+    )
 
 
 class FallbackTTS(TTSProvider):
@@ -1242,6 +1815,15 @@ def get_tts_provider() -> TTSProvider:
         return LocalPyttsx3TTS()
     if provider == "edge":
         return FallbackTTS(EdgeTTS(), LocalPyttsx3TTS(), cooldown=_edge_cooldown)
+    if provider == "mms":
+        return _punjabi_backup_chain()
+    if provider == "gemini":
+        return FallbackTTS(
+            GeminiTTS(),
+            _punjabi_backup_chain(),
+            cooldown=_gemini_tts_cooldown,
+            cooldown_seconds=GEMINI_TTS_RETRY_SECONDS,
+        )
     if provider == "elevenlabs":
         edge_fallback = FallbackTTS(EdgeTTS(), LocalPyttsx3TTS(), cooldown=_edge_cooldown)
         return FallbackTTS(
@@ -1251,7 +1833,7 @@ def get_tts_provider() -> TTSProvider:
             cooldown_seconds=getattr(settings, "tts_elevenlabs_retry_seconds", 60.0),
         )
     raise TextToSpeechError(
-        f"Unknown TTS_PROVIDER '{provider}'. Supported: 'elevenlabs', 'edge', 'local'."
+        f"Unknown TTS_PROVIDER '{provider}'. Supported: 'elevenlabs', 'gemini', 'mms', 'edge', 'local'."
     )
 
 
@@ -1289,6 +1871,9 @@ def resolve_selected_voice_summary() -> dict:
         getattr(settings, "voice_gender", ""),
         getattr(settings, "elevenlabs_voice", ""),
         getattr(settings, "elevenlabs_voice_id", ""),
+        getattr(settings, "gemini_tts_voice", ""),
+        getattr(settings, "gemini_tts_model", ""),
+        getattr(settings, "gemini_tts_script", ""),
     )
     with _voice_summary_lock:
         cached = _voice_summary_cache
@@ -1300,7 +1885,9 @@ def resolve_selected_voice_summary() -> dict:
             _voice_summary_cache = (cache_key, summary, time.monotonic() + _VOICE_SUMMARY_TTL_SECONDS)
         res = dict(summary)
 
-    res["fallback_active"] = is_fallback_active() or is_elevenlabs_fallback_active()
+    res["fallback_active"] = (
+        is_fallback_active() or is_elevenlabs_fallback_active() or is_gemini_tts_fallback_active()
+    )
     res["fallback_cooldown_remaining"] = round(
         max(get_fallback_cooldown_remaining(), get_elevenlabs_cooldown_remaining()), 1
     )
@@ -1322,6 +1909,28 @@ def _resolve_selected_voice_summary_uncached() -> dict:
             "fallback_cooldown_remaining": round(
                 max(get_fallback_cooldown_remaining(), get_elevenlabs_cooldown_remaining()), 1
             ),
+        }
+    if provider == "mms":
+        return {
+            "provider": "mms",
+            "voice": MMS_PUNJABI_MODEL,
+            "language": "pa (Punjabi, offline)",
+            "gender": "model default",
+            "fallback_provider": "edge (EdgeTTS)",
+            "fallback_active": _mms_cooldown.active(),
+            "fallback_cooldown_remaining": round(_mms_cooldown.remaining(), 1),
+        }
+    if provider == "gemini":
+        return {
+            "provider": "gemini",
+            "voice": getattr(settings, "gemini_tts_voice", "") or GEMINI_TTS_DEFAULT_VOICE,
+            "model": getattr(settings, "gemini_tts_model", "") or GEMINI_TTS_DEFAULT_MODEL,
+            "script": getattr(settings, "gemini_tts_script", "") or "gurmukhi",
+            "language": "pa (Punjabi)",
+            "gender": settings.voice_gender or "female",
+            "fallback_provider": "offline Punjabi (MMS) -> edge (EdgeTTS)",
+            "fallback_active": is_gemini_tts_fallback_active(),
+            "fallback_cooldown_remaining": round(_gemini_tts_cooldown.remaining(), 1),
         }
     if provider == "edge":
         voice = (

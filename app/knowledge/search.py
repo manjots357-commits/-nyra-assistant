@@ -235,15 +235,28 @@ class UniversalSearch:
 
         # Character / Armor / Visual Reference
         if any(w in q_clean for w in ("armor", "armour", "turban", "pagri", "reference", "khanda", "look", "visual")):
-            topic = "armor" if ("armor" in q_clean or "armour" in q_clean) else "character"
-            ref = self._kb.get_character_reference(topic)
+            # If the user specifically asks for generation / image prompt
+            if any(w in q_clean for w in ("prompt", "character prompt", "image prompt", "generation prompt", "full prompt")):
+                topic = "armor" if ("armor" in q_clean or "armour" in q_clean) else "character"
+                ref = self._kb.get_character_reference(topic)
+                return SearchResult(
+                    query=raw_query,
+                    found=True,
+                    category="library",
+                    resource_type="character_reference",
+                    metadata=ref,
+                    message=ref["detail"],
+                )
+            # Otherwise return concise, natural character info without dumping 1000 characters of raw prompt
             return SearchResult(
                 query=raw_query,
                 found=True,
                 category="library",
                 resource_type="character_reference",
-                metadata=ref,
-                message=ref["detail"],
+                message=(
+                    "ਸਾਈਬਰ ਸਿੰਘ ਮਨਜੋਤ ਸਿੰਘ ਦਾ ਓਰੀਜਨਲ AI ਸੁਪਰਹੀਰੋ ਹੈ। ਰੌਇਲ ਬਲੂ ਦੁਮੱਲਾ ਦਸਤਾਰ, ਇਲੈਕਟ੍ਰਿਕ-ਬਲੂ ਟੈਕਟੀਕਲ ਵਾਈਜ਼ਰ, "
+                    "ਚਾਂਦੀ ਦਾ ਖੰਡਾ ਅਤੇ ਟਾਈਟੇਨੀਅਮ-ਕ੍ਰੋਮ ਐਕਸੋਸੂਟ ਇਸਦੀ ਪਛਾਣ ਹਨ। ਵਧੇਰੇ ਵੇਰਵੇ ਅਤੇ ਐਪੀਸੋਡ cybersingh.in 'ਤੇ ਉਪਲਬਧ ਹਨ।"
+                ),
             )
 
         # Scene asset in library

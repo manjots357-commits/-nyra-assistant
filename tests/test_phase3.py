@@ -448,17 +448,10 @@ def test_settings_default_wake_word_engine_is_whisper(monkeypatch):
     assert Settings().wake_word_engine == "whisper"
 
 
-def test_settings_default_wake_phrase_is_cyber_wake_up(monkeypatch):
-    """Pre-Phase-15 audit finding: this test originally asserted a
-    multi-phrase default ("hey cyber"/"hello cyber") that config.py's
-    actual hardcoded fallback, .env.example, .env, and CURRENT_STATE.md
-    all disagree with -- every one of those independently documents the
-    single phrase "cyber wake up" as the real, intentional default.
-    Corrected to match that consistent, documented behavior rather than
-    a stale expectation (see CURRENT_STATE.md's WAKE_PHRASE entry)."""
+def test_settings_default_wake_phrase_is_nyra_wake_up(monkeypatch):
     monkeypatch.delenv("WAKE_PHRASE", raising=False)
     phrase = Settings().wake_phrase
-    assert phrase == "cyber wake up"
+    assert phrase == "nyra wake up"
 
 
 def test_settings_wake_word_chunk_seconds_has_a_floor(monkeypatch):

@@ -45,3 +45,10 @@ pywin32==312
 # commands (app/vision/capture.py). Everything else imports and runs
 # fine without it; NYRA just says the install line out loud instead.
 # opencv-python==4.10.0.84
+
+# --- Offline Punjabi voice (TTS_PROVIDER=gemini backup / TTS_PROVIDER=mms) ---
+# Optional. Meta MMS-TTS facebook/mms-tts-pan (CC-BY-NC, personal use).
+# Without it NYRA falls back to the Edge voice. Easiest install: run
+# install_punjabi_voice.bat, or:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install "transformers>=4.40"

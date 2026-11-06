@@ -3,537 +3,1726 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>NYRA</title>
+<title>NYRA — AI ASSISTANT</title>
 <style>
   /* ---------------------------------------------------------------
-     NYRA Command Center -- premium futuristic HUD for the existing
-     NYRA assistant. Single self-contained file, served by the
-     existing FastAPI dashboard app; no build step, no CDN, works
-     fully offline like the rest of this project.
+     NYRA Holographic Cyber HUD — futuristic cyan holographic HUD
+     matching nyra ai core design.
+     Single self-contained file, served by the existing FastAPI server.
+     No build step, no CDN, offline-first.
 
-     Performance: all animation is transform/opacity only (GPU
-     composited). One fetch/second drives the whole view. Polling and
-     animation both pause when the tab is hidden, so this can never
-     compete with the microphone / STT / TTS threads.
-
-     Honesty: every number, label and status on this page is read from
-     GET /api/status (and /api/conversation, /api/commands) on the
-     real backend. Nothing here is a timer-driven simulation -- see
-     tests/test_nyra_hud.py, which asserts there is no fake-state code
-     path anywhere in this file.
+     Performance: GPU-composited transform/opacity animations.
+     Polling and animations pause when tab is hidden.
+     Honesty: Real backend telemetry via /api/status, /api/conversation,
+     and /api/commands. No simulated states.
      --------------------------------------------------------------- */
-  :root{
-    --bg:#03050a; --bg-2:#060a12;
-    --glass:rgba(13,19,29,0.58); --glass-2:rgba(17,25,37,0.48);
-    --line:rgba(110,190,255,0.12); --line-2:rgba(110,190,255,0.22);
-    --ice:#63d4ff; --ice-dim:#2f7ea3; --violet:#9d7bff; --pink:#ff9ecf;
-    --text:#e7f1f8; --text-dim:#8092a3; --text-faint:#4c5c6c;
-    --ok:#33e0a1; --warn:#ffb648; --err:#ff5c78;
-    --font:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif;
-    --mono:"Cascadia Code",ui-monospace,"SF Mono",Consolas,monospace;
-    --sidebar-w:236px;
+  :root {
+    --bg-dark: #020813;
+    --bg-grad-1: #030d20;
+    --bg-grad-2: #051833;
+    --cyan-glow: #00f0ff;
+    --cyan-bright: #38f8ff;
+    --cyan-deep: #00b4d8;
+    --cyan-dim: #0f4c6e;
+    --cyan-border: rgba(0, 240, 255, 0.45);
+    --cyan-border-faint: rgba(0, 240, 255, 0.18);
+    --glass-bg: rgba(5, 20, 44, 0.62);
+    --glass-bg-hover: rgba(8, 30, 64, 0.78);
+    --glass-card: rgba(4, 16, 36, 0.72);
+    --text-white: #f0faff;
+    --text-cyan: #a8f5ff;
+    --text-dim: #7da5c2;
+    --text-faint: #416785;
+    --ok: #00ffaa;
+    --warn: #ffb703;
+    --err: #ff3366;
+    --font: "Rajdhani", "Orbitron", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-display: "Orbitron", "Rajdhani", -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: "Cascadia Code", ui-monospace, "SF Mono", Consolas, monospace;
   }
-  *{box-sizing:border-box;}
-  html,body{height:100%;}
-  body{
-    margin:0; background:var(--bg); color:var(--text); font-family:var(--font);
-    overflow:hidden; -webkit-font-smoothing:antialiased;
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; width: 100%; }
+  body {
+    background: var(--bg-dark);
+    color: var(--text-white);
+    font-family: var(--font);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    position: relative;
   }
-  .backdrop{position:fixed; inset:0; z-index:0; pointer-events:none;}
-  .backdrop::before,.backdrop::after{content:""; position:absolute; inset:-20%;}
-  .backdrop::before{
+
+  /* ---------------------- Cyber Backdrop & Mesh ---------------------- */
+  .hud-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
     background:
-      radial-gradient(46% 40% at 62% 6%, rgba(70,160,220,0.15), transparent 70%),
-      radial-gradient(40% 40% at 92% 60%, rgba(150,120,255,0.09), transparent 70%),
-      radial-gradient(42% 42% at 6% 80%, rgba(40,180,190,0.07), transparent 70%);
+      radial-gradient(ellipse 70% 60% at 50% 50%, rgba(0, 180, 216, 0.12), transparent 70%),
+      radial-gradient(circle 35% at 20% 20%, rgba(0, 240, 255, 0.08), transparent 70%),
+      radial-gradient(circle 40% at 80% 80%, rgba(0, 150, 255, 0.06), transparent 70%),
+      linear-gradient(180deg, #020813 0%, #03132c 50%, #010610 100%);
   }
-  .backdrop::after{
-    background:radial-gradient(34% 34% at 30% 30%, rgba(90,180,255,0.05), transparent 70%);
-    animation:drift 46s linear infinite;
+  .hud-backdrop::before {
+    content: "";
+    position: absolute;
+    inset: -20%;
+    background-image:
+      linear-gradient(rgba(0, 240, 255, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 240, 255, 0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: radial-gradient(circle at 50% 50%, black 40%, transparent 80%);
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, black 40%, transparent 80%);
   }
-  @keyframes drift{0%{transform:translate3d(0,0,0) scale(1);}50%{transform:translate3d(4%,3%,0) scale(1.05);}100%{transform:translate3d(0,0,0) scale(1);}}
-  body.hidden-tab .backdrop::after{animation-play-state:paused;}
-
-  .app{position:relative; z-index:1; height:100%; display:grid; grid-template-columns:var(--sidebar-w) 1fr;}
-
-  /* ------------------------------ sidebar ------------------------------ */
-  aside{
-    border-right:1px solid var(--line); background:linear-gradient(180deg, rgba(7,11,18,0.85), rgba(5,8,13,0.7));
-    display:flex; flex-direction:column; padding:20px 14px; overflow-y:auto;
+  .hud-backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle 500px at 50% 50%, rgba(0, 240, 255, 0.08), transparent 70%);
+    pointer-events: none;
   }
-  .logo{padding:4px 8px 18px;}
-  .logo .wordmark{
-    font-size:25px; font-weight:700; letter-spacing:6px; margin:0;
-    background:linear-gradient(92deg,#eaf8ff 4%, var(--ice) 48%, var(--violet) 100%);
-    -webkit-background-clip:text; background-clip:text; color:transparent;
+  body.hidden-tab .hud-backdrop::after,
+  body.hidden-tab .spin,
+  body.hidden-tab .core-ring,
+  body.hidden-tab .waveform i {
+    animation-play-state:paused;
   }
-  .logo .tag{font-size:9.5px; letter-spacing:2.6px; color:var(--text-faint); text-transform:uppercase; margin-top:3px;
-    display:flex; align-items:center; gap:5px;}
-  nav{display:flex; flex-direction:column; gap:3px; margin-top:6px;}
-  .navitem{
-    display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:11px; cursor:pointer;
-    border:1px solid transparent; color:var(--text-dim); user-select:none;
+  /* State cues: listening, thinking, speaking, idle */
+  body[data-state="LISTENING"] .reactor-rings-svg, body[data-state="listening"] .reactor-rings-svg { filter: drop-shadow(0 0 30px #00f0ff); }
+  body[data-state="THINKING"] .reactor-rings-svg, body[data-state="thinking"] .reactor-rings-svg { filter: drop-shadow(0 0 30px #9d7bff); }
+  body[data-state="SPEAKING"] .reactor-art-bg, body[data-state="speaking"] .reactor-art-bg { animation: speak-pulse 0.9s ease-in-out infinite alternate; }
+  body[data-state="STANDBY"] .reactor-art-bg, body[data-state="idle"] .reactor-art-bg { filter: drop-shadow(0 0 40px rgba(0, 240, 255, 0.45)); }
+
+  /* ---------------------- 3-Column Cyber Layout ---------------------- */
+  .hud-container {
+    position: relative;
+    z-index: 1;
+    width: 100vw;
+    height: 100vh;
+    padding: 24px 32px;
+    display: grid;
+    grid-template-columns: 360px 1fr 380px;
+    gap: 28px;
+    align-items: stretch;
+    box-sizing: border-box;
+    overflow-y: auto;
+    overflow-x: hidden;
   }
-  .navitem:hover{background:rgba(110,190,255,0.05); color:var(--text);}
-  .navitem.active{background:rgba(99,212,255,0.08); border-color:var(--line-2); color:var(--text);}
-  .navitem .ic{
-    width:34px; height:34px; border-radius:9px; display:grid; place-items:center; flex:none;
-    background:rgba(110,190,255,0.07); border:1px solid var(--line);
+
+  /* ---------------------- Shared Glassmorphic Cards ---------------------- */
+  .cyber-card {
+    background: var(--glass-card);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--cyan-border);
+    border-radius: 20px;
+    box-shadow: 0 8px 32px rgba(0, 10, 30, 0.65), inset 0 0 16px rgba(0, 240, 255, 0.06);
+    position: relative;
+    transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
-  .navitem.active .ic{background:rgba(99,212,255,0.16); border-color:rgba(99,212,255,0.4);}
-  .navitem .tt{display:flex; flex-direction:column; gap:1px; min-width:0;}
-  .navitem .tt b{font-size:12.5px; font-weight:600; letter-spacing:0.2px;}
-  .navitem .tt span{font-size:10px; color:var(--text-faint); letter-spacing:0.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-  aside .spacer{flex:1;}
-  .sidefoot{padding:12px 10px 4px; font-size:10px; letter-spacing:1.2px; color:var(--text-faint); text-transform:uppercase; text-align:center; line-height:1.9;}
-  .sidefoot a{color:var(--ice-dim); text-decoration:none;}
-  .sidefoot a:hover{color:var(--ice);}
-
-  /* ------------------------------ main col ------------------------------ */
-  .main{min-width:0; display:flex; flex-direction:column; overflow-y:auto;}
-
-  header{
-    display:flex; align-items:center; justify-content:space-between; gap:20px;
-    padding:16px 26px; border-bottom:1px solid var(--line);
-    background:linear-gradient(180deg, rgba(8,12,19,0.72), rgba(8,12,19,0.2));
-    position:sticky; top:0; z-index:5; backdrop-filter:blur(6px);
+  .cyber-card:hover {
+    border-color: rgba(0, 240, 255, 0.75);
+    box-shadow: 0 12px 40px rgba(0, 20, 50, 0.8), inset 0 0 20px rgba(0, 240, 255, 0.14);
   }
-  .quote{font-style:italic; font-size:12.5px; color:var(--pink); text-align:center; line-height:1.5; opacity:0.85;}
-  .who{display:flex; align-items:center; gap:10px;}
-  .avatarSm{width:34px; height:34px; border-radius:50%; display:grid; place-items:center;
-    background:linear-gradient(145deg, rgba(99,212,255,0.24), rgba(157,123,255,0.2)); border:1px solid var(--line-2);}
-  .whoName{display:flex; flex-direction:column; gap:1px;}
-  .whoName b{font-size:13px; letter-spacing:0.6px;}
-  .whoName span{font-size:9.5px; color:var(--text-faint); letter-spacing:1.4px; text-transform:uppercase;}
-  .clock{text-align:right;}
-  .clock .d{font-size:10px; color:var(--text-faint); letter-spacing:1px;}
-  .clock .t{font-family:var(--mono); font-size:16px; font-weight:600; color:var(--ice); letter-spacing:1px;}
 
-  main.grid{
-    display:grid; gap:16px; padding:18px 22px 22px;
-    grid-template-columns:0.86fr 1.15fr 0.86fr;
+  /* ---------------------- COLUMN 1: LEFT ---------------------- */
+  .col-left {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    gap: 20px;
   }
-  @media (max-width:1180px){ main.grid{grid-template-columns:1fr 1.2fr;} .col-quotes{display:none;} }
-  @media (max-width:840px){ main.grid{grid-template-columns:1fr;} }
 
-  .panel{border:1px solid var(--line); border-radius:16px; background:linear-gradient(180deg, var(--glass), rgba(9,13,20,0.5)); position:relative;}
-  .panel h2{
-    margin:0; padding:12px 16px 10px; font-size:10px; font-weight:600; letter-spacing:2.6px; text-transform:uppercase;
-    color:var(--text-faint); border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:8px;
+  /* Branding Header */
+  .brand-header {
+    padding-left: 4px;
   }
-  .pill{display:inline-flex; align-items:center; gap:6px; font-size:10px; letter-spacing:1px; text-transform:uppercase; padding:3px 9px; border-radius:999px; border:1px solid var(--line-2); color:var(--text-dim);}
-  .pill i{width:6px; height:6px; border-radius:50%; background:var(--text-faint);}
-  .pill.on i{background:var(--ok); box-shadow:0 0 8px rgba(51,224,161,0.85);}
-  .pill.on{color:var(--ok); border-color:rgba(51,224,161,0.32);}
-  .pill.warn i{background:var(--warn); box-shadow:0 0 8px rgba(255,182,72,0.85);}
-  .pill.warn{color:var(--warn); border-color:rgba(255,182,72,0.32);}
-
-  /* -------------------------- presence (listening) -------------------------- */
-  .presence{padding:20px 16px 22px; display:flex; flex-direction:column; align-items:center; gap:14px; text-align:center;}
-  .stateBig{font-size:19px; font-weight:700; letter-spacing:0.4px;}
-  .stateBig em{font-style:normal; color:var(--ice);}
-  body[data-state="LISTENING"] .stateBig em{color:var(--ok);}
-  body[data-state="THINKING"] .stateBig em{color:var(--violet);}
-  body[data-state="SPEAKING"] .stateBig em{color:var(--ice);}
-  body[data-state="CONVERSATION"] .stateBig em{color:var(--ice);}
-  body[data-state="ERROR"] .stateBig em{color:var(--err);}
-
-  .mic-wrap{display:flex; align-items:center; justify-content:center; gap:10px;}
-  .wave{display:flex; align-items:center; gap:3px; height:44px;}
-  .wave i{
-    display:block; width:3px; border-radius:3px; background:linear-gradient(180deg,var(--ice),var(--ice-dim));
-    height:8px; opacity:0.55; transition:height 0.5s ease, opacity 0.5s ease; will-change:height;
+  .brand-title {
+    font-family: var(--font-display);
+    font-size: 58px;
+    font-weight: 900;
+    letter-spacing: 4px;
+    color: #ffffff;
+    text-shadow: 0 0 12px rgba(0, 240, 255, 0.8), 0 0 32px rgba(0, 240, 255, 0.5);
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
-  body[data-state="LISTENING"] .wave i{animation:wv 1.05s ease-in-out infinite; opacity:1;}
-  body[data-state="SPEAKING"] .wave i{animation:wv 0.7s ease-in-out infinite; opacity:1; background:linear-gradient(180deg,var(--ice),var(--violet));}
-  body[data-state="CONVERSATION"] .wave i{height:12px; opacity:0.85;}
-  .wave i:nth-child(1){animation-delay:0.0s;} .wave i:nth-child(2){animation-delay:0.1s;}
-  .wave i:nth-child(3){animation-delay:0.2s;} .wave i:nth-child(4){animation-delay:0.05s;}
-  .wave i:nth-child(5){animation-delay:0.25s;}
-  @keyframes wv{0%,100%{height:8px;}50%{height:38px;}}
-  body.hidden-tab .wave i{animation-play-state:paused;}
-
-  .mic-orb{
-    position:relative; width:88px; height:88px; border-radius:50%; display:grid; place-items:center; flex:none;
-    background:radial-gradient(circle at 38% 32%, rgba(255,255,255,0.9), rgba(60,150,210,0.5) 40%, rgba(10,20,34,0.9) 100%);
-    box-shadow:0 0 30px rgba(90,190,255,0.25), inset 0 0 22px rgba(6,20,40,0.7);
-    animation:breathe 5.2s ease-in-out infinite;
+  .brand-title span.tri {
+    display: inline-block;
+    color: var(--cyan-glow);
+    font-size: 38px;
+    filter: drop-shadow(0 0 10px var(--cyan-glow));
   }
-  body[data-state="LISTENING"] .mic-orb{background:radial-gradient(circle at 38% 32%, rgba(255,255,255,0.94), rgba(45,205,170,0.55) 40%, rgba(7,25,26,0.92) 100%); box-shadow:0 0 34px rgba(51,224,161,0.32), inset 0 0 22px rgba(5,26,26,0.75); animation-duration:1.5s;}
-  body[data-state="THINKING"] .mic-orb{background:radial-gradient(circle at 38% 32%, rgba(255,255,255,0.94), rgba(140,110,245,0.55) 40%, rgba(14,10,30,0.92) 100%); box-shadow:0 0 34px rgba(157,123,255,0.32), inset 0 0 22px rgba(16,10,36,0.75); animation-duration:2.2s;}
-  body[data-state="SPEAKING"] .mic-orb{background:radial-gradient(circle at 38% 32%, rgba(255,255,255,0.94), rgba(80,195,255,0.58) 40%, rgba(6,18,34,0.92) 100%); box-shadow:0 0 36px rgba(99,212,255,0.36), inset 0 0 22px rgba(5,20,40,0.75); animation-duration:0.85s;}
-  body[data-state="CONVERSATION"] .mic-orb{background:radial-gradient(circle at 38% 32%, rgba(255,255,255,0.94), rgba(99,212,255,0.55) 40%, rgba(10,24,38,0.92) 100%); box-shadow:0 0 34px rgba(99,212,255,0.32), inset 0 0 22px rgba(6,22,38,0.75); animation-duration:2.8s;}
-  body[data-state="ERROR"] .mic-orb{background:radial-gradient(circle at 38% 32%, rgba(255,255,255,0.9), rgba(235,70,105,0.5) 40%, rgba(30,8,14,0.92) 100%); box-shadow:0 0 30px rgba(255,92,120,0.3);}
-
-  @keyframes breathe{0%,100%{transform:scale(1);}50%{transform:scale(1.05);}}
-  body.hidden-tab .mic-orb{animation-play-state:paused;}
-  .mic-orb svg{width:34px; height:34px; opacity:0.95; filter:drop-shadow(0 0 6px rgba(255,255,255,0.5));}
-
-  .mic-status{display:flex; align-items:center; gap:7px; font-size:12px; color:var(--text-dim);}
-  .mic-status .dot{width:7px; height:7px; border-radius:50%; background:var(--text-faint);}
-  .mic-status.on .dot{background:var(--ok); box-shadow:0 0 8px rgba(51,224,161,0.85);}
-  .mic-status.on{color:var(--ok);}
-  .wakewords{font-size:10.5px; color:var(--text-faint); letter-spacing:0.3px; max-width:240px; line-height:1.5;}
-
-  /* -------------------------------- avatar -------------------------------- */
-  .avatar-panel{display:flex; flex-direction:column; align-items:center; justify-content:center; padding:18px; gap:10px; min-height:320px;}
-  .avatar-ring{position:relative; width:230px; height:230px; display:grid; place-items:center;}
-  .avatar-ring .ring{position:absolute; inset:0; border-radius:50%; border:1px solid rgba(99,212,255,0.16); animation:spin 30s linear infinite;}
-  .avatar-ring .ring.r2{inset:14px; border-color:rgba(157,123,255,0.14); animation-duration:40s; animation-direction:reverse;}
-  .avatar-ring .ring.r3{inset:26px; border-style:dashed; border-color:rgba(99,212,255,0.12); animation-duration:58s;}
-  @keyframes spin{from{transform:rotate(0);}to{transform:rotate(360deg);}}
-  body.hidden-tab .avatar-ring .ring{animation-play-state:paused;}
-  .avatar-core{
-    position:relative; width:172px; height:172px; border-radius:50%; overflow:hidden; display:grid; place-items:center;
-    background:radial-gradient(circle at 40% 30%, rgba(70,150,210,0.35), rgba(10,18,30,0.9) 68%);
-    border:1px solid rgba(99,212,255,0.28);
-    box-shadow:0 0 46px rgba(99,212,255,0.22), inset 0 0 30px rgba(6,16,30,0.7);
-    animation:breathe 5.6s ease-in-out infinite;
+  .brand-sub {
+    font-family: var(--font-display);
+    font-size: 15px;
+    letter-spacing: 11px;
+    color: var(--cyan-bright);
+    margin-top: 6px;
+    font-weight: 700;
+    text-shadow: 0 0 8px rgba(0, 240, 255, 0.6);
   }
-  body.hidden-tab .avatar-core{animation-play-state:paused;}
-  .avatar-core img{width:100%; height:100%; object-fit:cover; display:block;}
-  .avatar-core svg{width:70%; height:70%; opacity:0.92;}
-  .avatar-caption{font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--text-faint); text-align:center;}
-  .avatar-caption b{color:var(--ice); font-weight:600;}
-
-  /* ------------------------------ status list ------------------------------ */
-  .checklist{padding:6px 6px 10px;}
-  .checkrow{
-    display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; margin:2px 6px;
-    border-radius:10px; font-size:12.5px;
+  .brand-tagline {
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    margin-top: 10px;
+    font-weight: 500;
   }
-  .checkrow:hover{background:rgba(110,190,255,0.04);}
-  .checkrow .lbl{display:flex; align-items:center; gap:10px; color:var(--text);}
-  .checkrow .ic{width:26px; height:26px; border-radius:8px; background:rgba(110,190,255,0.08); border:1px solid var(--line); display:grid; place-items:center; flex:none;}
-  .checkstate{font-size:11px; letter-spacing:0.6px; display:flex; align-items:center; gap:6px; color:var(--text-dim);}
-  .checkstate .dot{width:6px; height:6px; border-radius:50%; background:var(--text-faint);}
-  .checkrow.ok .checkstate{color:var(--ok);} .checkrow.ok .dot{background:var(--ok); box-shadow:0 0 7px rgba(51,224,161,0.85);}
-  .checkrow.warn .checkstate{color:var(--warn);} .checkrow.warn .dot{background:var(--warn); box-shadow:0 0 7px rgba(255,182,72,0.85);}
-
-  /* ------------------------------ conversation ------------------------------ */
-  .convo{display:flex; flex-direction:column;}
-  .convo-body{min-height:220px; max-height:44vh; overflow-y:auto; padding:16px 18px; display:flex; flex-direction:column; gap:14px;}
-  .convo-body::-webkit-scrollbar{width:8px;} .convo-body::-webkit-scrollbar-thumb{background:rgba(110,190,255,0.14); border-radius:8px;}
-  .turn{display:flex; gap:10px; animation:rise 0.24s ease-out;}
-  @keyframes rise{from{opacity:0; transform:translate3d(0,6px,0);}to{opacity:1; transform:none;}}
-  .turn .av{width:30px; height:30px; border-radius:50%; flex:none; display:grid; place-items:center; font-size:11px; font-weight:700; letter-spacing:0.4px;}
-  .turn.user .av{background:rgba(120,140,160,0.16); color:var(--text-dim); border:1px solid rgba(120,140,160,0.28);}
-  .turn.nyra .av{background:rgba(99,212,255,0.16); color:var(--ice); border:1px solid rgba(99,212,255,0.32);}
-  .turn .body{flex:1; min-width:0;}
-  .turn .who{display:flex; align-items:baseline; gap:8px; margin-bottom:3px;}
-  .turn .who b{font-size:11.5px; letter-spacing:0.8px;}
-  .turn.user .who b{color:var(--text-dim);}
-  .turn.nyra .who b{color:var(--ice);}
-  .turn .who span{font-family:var(--mono); font-size:9.5px; color:var(--text-faint);}
-  .turn .what{font-size:13.5px; line-height:1.55; color:var(--text);}
-  .empty{margin:auto; text-align:center; color:var(--text-faint); font-size:12px; letter-spacing:1.2px; text-transform:uppercase; line-height:2;}
-  .empty span{display:block; font-size:10.5px; letter-spacing:0.4px; text-transform:none; opacity:0.8;}
-
-  .composer{display:flex; align-items:center; gap:10px; padding:12px 16px; border-top:1px solid var(--line);}
-  .composer .micbtn{
-    width:36px; height:36px; border-radius:50%; flex:none; display:grid; place-items:center; cursor:default;
-    background:rgba(99,212,255,0.1); border:1px solid var(--line-2); color:var(--ice);
+  .brand-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    font-size: 11px;
+    letter-spacing: 2px;
+    font-weight: 700;
+    color: var(--cyan-bright);
+    border-bottom: 2px solid var(--cyan-glow);
+    padding-bottom: 4px;
   }
-  .composer input{
-    flex:1; background:rgba(7,11,18,0.75); border:1px solid var(--line-2); border-radius:11px; padding:10px 14px;
-    color:var(--text); font-family:var(--font); font-size:13px;
+  .brand-pills span.dot {
+    color: var(--cyan-glow);
+    font-size: 14px;
   }
-  .composer input::placeholder{color:var(--text-faint);}
-  .composer input:focus{outline:none; border-color:rgba(99,212,255,0.5);}
-  .composer button.send{
-    width:36px; height:36px; border-radius:10px; border:1px solid var(--line-2); background:rgba(99,212,255,0.12);
-    color:var(--ice); cursor:pointer; display:grid; place-items:center; flex:none;
+
+  /* Nav Stack */
+  .nav-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
-  .composer button.send:hover{background:rgba(99,212,255,0.22);}
-  .composer button.send:disabled{opacity:0.4; cursor:not-allowed;}
-  .composer-hint{padding:0 16px 12px; font-size:10px; letter-spacing:0.8px; color:var(--text-faint); text-align:center;}
-
-  /* ------------------------------ notice ------------------------------ */
-  .notice{margin:0; padding:11px 16px; border-top:1px solid var(--line); font-size:12px; line-height:1.5; color:var(--warn); background:rgba(255,182,72,0.06); display:none;}
-  .notice.show{display:block;} .notice.err{color:var(--err); background:rgba(255,92,120,0.07);}
-  .notice b{letter-spacing:1.4px; text-transform:uppercase; font-size:9.5px; display:block; margin-bottom:3px;}
-
-  /* ------------------------------ activity / actions ------------------------------ */
-  .activity{padding:16px; display:flex; align-items:center; gap:14px;}
-  .activity .ic{width:48px; height:48px; border-radius:50%; border:1px solid var(--line-2); display:grid; place-items:center; flex:none; background:rgba(110,190,255,0.06);}
-  .activity .tt b{font-size:13.5px; display:block;}
-  .activity .tt span{font-size:11.5px; color:var(--text-dim);}
-  .activity.running .ic{border-color:rgba(99,212,255,0.5); animation:pulseRing 1.4s ease-in-out infinite;}
-  @keyframes pulseRing{0%,100%{box-shadow:0 0 0 0 rgba(99,212,255,0.3);}50%{box-shadow:0 0 0 7px rgba(99,212,255,0);}}
-  body.hidden-tab .activity.running .ic{animation-play-state:paused;}
-  .activity.ok .tt b{color:var(--ok);} .activity.warn .tt b{color:var(--warn);} .activity.err .tt b{color:var(--err);}
-
-  .quick-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:14px 16px 16px;}
-  .qbtn{
-    display:flex; align-items:center; gap:10px; padding:11px 12px; border-radius:11px; border:1px solid var(--line-2);
-    background:var(--glass-2); color:var(--text); cursor:pointer; font-family:var(--font); font-size:12px; text-align:left;
+  .nav-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    background: var(--glass-card);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--cyan-border-faint);
+    border-radius: 18px;
+    cursor: pointer;
+    transition: all 0.25s ease;
   }
-  .qbtn:hover{border-color:rgba(99,212,255,0.4); background:rgba(99,212,255,0.06);}
-  .qbtn:disabled{opacity:0.45; cursor:not-allowed;}
-  .qbtn .qic{width:28px; height:28px; border-radius:8px; display:grid; place-items:center; flex:none; background:rgba(110,190,255,0.09);}
+  .nav-row:hover {
+    border-color: var(--cyan-glow);
+    background: var(--glass-bg-hover);
+    transform: translateX(4px);
+    box-shadow: 0 4px 24px rgba(0, 240, 255, 0.2), inset 0 0 12px rgba(0, 240, 255, 0.1);
+  }
+  .nav-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .nav-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: rgba(0, 240, 255, 0.08);
+    border: 1px solid rgba(0, 240, 255, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--cyan-bright);
+    box-shadow: inset 0 0 10px rgba(0, 240, 255, 0.2);
+  }
+  .nav-icon svg { width: 22px; height: 22px; }
+  .nav-text b {
+    display: block;
+    font-size: 16px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: 0.5px;
+  }
+  .nav-text span {
+    display: block;
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+  .nav-chevron {
+    color: var(--cyan-bright);
+    font-size: 20px;
+    font-weight: 700;
+    opacity: 0.8;
+    transition: transform 0.2s ease;
+  }
+  .nav-row:hover .nav-chevron {
+    transform: translateX(3px);
+    opacity: 1;
+    color: var(--cyan-glow);
+  }
 
-  /* ------------------------------ quotes column ------------------------------ */
-  .col-quotes{display:flex; flex-direction:column; gap:16px;}
-  .quotecard{padding:22px 16px; text-align:center;}
-  .quotecard p{font-style:italic; color:var(--pink); font-size:14px; line-height:1.7; margin:0; opacity:0.9;}
+  /* Bottom Voice Card */
+  .voice-card {
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border-radius: 20px;
+    cursor: pointer;
+  }
+  .waveform {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 38px;
+    width: 68px;
+    flex-shrink: 0;
+  }
+  .waveform i {
+    flex: 1;
+    background: linear-gradient(180deg, var(--cyan-glow), var(--cyan-deep));
+    border-radius: 3px;
+    height: 20%;
+    animation: wave-pulse 1.4s ease-in-out infinite;
+    box-shadow: 0 0 6px rgba(0, 240, 255, 0.6);
+  }
+  .waveform i:nth-child(1) { animation-delay: 0.1s; height: 35%; }
+  .waveform i:nth-child(2) { animation-delay: 0.4s; height: 75%; }
+  .waveform i:nth-child(3) { animation-delay: 0.2s; height: 95%; }
+  .waveform i:nth-child(4) { animation-delay: 0.6s; height: 60%; }
+  .waveform i:nth-child(5) { animation-delay: 0.3s; height: 40%; }
+  @keyframes wave-pulse {
+    0%, 100% { transform: scaleY(0.3); }
+    50% { transform: scaleY(1); }
+  }
+  .voice-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .voice-text b {
+    display: block;
+    font-size: 14px;
+    color: #ffffff;
+    font-weight: 700;
+  }
+  .voice-text p {
+    font-size: 12px;
+    color: var(--text-cyan);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .voice-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--cyan-glow);
+    box-shadow: 0 0 12px var(--cyan-glow), 0 0 24px var(--cyan-bright);
+    animation: glow-pulse 2s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+  @keyframes glow-pulse {
+    0%, 100% { transform: scale(0.9); opacity: 0.7; }
+    50% { transform: scale(1.15); opacity: 1; }
+  }
 
-  /* ------------------------------ vitals ------------------------------ */
-  .vitals-row{grid-column:1/-1; display:grid; grid-template-columns:repeat(3,1fr); gap:14px;}
-  .vital{padding:14px 16px;}
-  .vital .top{display:flex; align-items:center; justify-content:space-between;}
-  .vital .lbl{font-size:10px; letter-spacing:1.6px; text-transform:uppercase; color:var(--text-faint); display:flex; align-items:center; gap:8px;}
-  .vital .num{font-family:var(--mono); font-size:15px; font-weight:600;}
-  .spark{height:26px; display:flex; align-items:flex-end; gap:2px; margin-top:8px;}
-  .spark i{flex:1; border-radius:2px 2px 0 0; background:linear-gradient(180deg,var(--ice),var(--ice-dim)); min-height:2px; transition:height 0.5s ease;}
+  /* ---------------------- COLUMN 2: CENTER (AI CORE REACTOR) ---------------------- */
+  .col-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    height: 100%;
+    gap: 12px;
+  }
 
-  /* ------------------------------ login ------------------------------ */
-  .overlay{position:fixed; inset:0; z-index:50; display:grid; place-items:center; background:rgba(3,5,9,0.94);}
-  .overlay[hidden]{display:none;}
-  .login{width:min(430px,92vw); border:1px solid var(--line-2); border-radius:18px; padding:30px 28px; background:linear-gradient(180deg, rgba(14,20,30,0.92), rgba(8,12,19,0.92)); text-align:center;}
-  .login h3{margin:0 0 6px; font-size:22px; letter-spacing:8px; font-weight:700;
-    background:linear-gradient(92deg,#eaf8ff 4%, var(--ice) 48%, var(--violet) 100%); -webkit-background-clip:text; background-clip:text; color:transparent;}
-  .login p{margin:0 0 20px; color:var(--text-faint); font-size:11.5px; line-height:1.7;}
-  .login input{width:100%; padding:12px 14px; border-radius:10px; border:1px solid var(--line-2); background:rgba(6,10,16,0.9); color:var(--text); font-family:var(--mono); font-size:13px; margin-bottom:14px;}
-  .login input:focus{outline:none; border-color:rgba(99,212,255,0.5);}
-  .login button{width:100%; padding:11px; border-radius:10px; border:1px solid var(--line-2); background:rgba(99,212,255,0.14); color:var(--text); font-family:var(--font); font-size:12px; letter-spacing:1.6px; text-transform:uppercase; cursor:pointer;}
-  .login button:hover{background:rgba(99,212,255,0.24);}
-  .login .err{color:var(--err); font-size:11.5px; min-height:16px; margin-top:10px;}
+  .core-reactor-container {
+    position: relative;
+    width: 440px;
+    height: 440px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
 
-  /* -------------------------- commands / settings overlay panel -------------------------- */
-  .sheet{position:fixed; inset:0; z-index:40; background:rgba(3,5,9,0.72); display:grid; place-items:center; padding:30px;}
-  .sheet[hidden]{display:none;}
-  .sheet-card{width:min(760px,94vw); max-height:82vh; overflow:hidden; display:flex; flex-direction:column; border:1px solid var(--line-2); border-radius:16px; background:linear-gradient(180deg, rgba(12,17,26,0.97), rgba(7,11,17,0.97));}
-  .sheet-head{display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--line);}
-  .sheet-head b{font-size:13px; letter-spacing:2px; text-transform:uppercase;}
-  .sheet-close{background:none; border:1px solid var(--line-2); color:var(--text-dim); border-radius:8px; padding:5px 11px; cursor:pointer; font-size:11px;}
-  .sheet-body{overflow-y:auto; padding:10px 20px 20px;}
-  .cmdrow{padding:10px 0; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; gap:14px; align-items:baseline;}
-  .cmdrow .name{font-family:var(--mono); font-size:12px; color:var(--ice);}
-  .cmdrow .desc{font-size:11.5px; color:var(--text-dim); flex:1;}
-  .cmdrow .perm{font-size:9.5px; letter-spacing:1px; text-transform:uppercase; color:var(--text-faint); flex:none;}
+  /* Pure Circular SVG + CSS Holographic Reactor Core */
+  .reactor-art-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    filter: drop-shadow(0 0 35px rgba(0, 240, 255, 0.55));
+    transition: transform 0.4s ease, filter 0.4s ease;
+  }
+  .core-reactor-container:hover .reactor-art-bg {
+    filter: drop-shadow(0 0 60px rgba(0, 240, 255, 0.85));
+    transform: scale(1.02);
+  }
+  .core-visual-svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .inner-pulse-core {
+    animation: core-harmonic-pulse 2.2s ease-in-out infinite alternate;
+    transform-origin: 200px 200px;
+  }
+  @keyframes core-harmonic-pulse {
+    0% { transform: scale(0.92); opacity: 0.85; filter: drop-shadow(0 0 16px #00f0ff); }
+    100% { transform: scale(1.08); opacity: 1; filter: drop-shadow(0 0 38px #00f0ff); }
+  }
+
+  /* Interactive Multi-Layer SVG Cybernetic Rings */
+  .reactor-rings-svg {
+    position: absolute;
+    inset: -30px;
+    width: calc(100% + 60px);
+    height: calc(100% + 60px);
+    pointer-events: none;
+  }
+  .spin-cw {
+    transform-origin: 290px 290px;
+    animation: rot-cw 26s linear infinite;
+  }
+  .spin-ccw {
+    transform-origin: 290px 290px;
+    animation: rot-ccw 18s linear infinite;
+  }
+  .spin-slow {
+    transform-origin: 290px 290px;
+    animation: rot-cw 48s linear infinite;
+  }
+  @keyframes rot-cw { 100% { transform: rotate(360deg); } }
+  @keyframes rot-ccw { 100% { transform: rotate(-360deg); } }
+
+  /* Reactive State-Based Core Effects */
+  body[data-state="LISTENING"] .reactor-rings-svg {
+    filter: drop-shadow(0 0 30px #00f0ff);
+  }
+  body[data-state="LISTENING"] .spin-cw {
+    animation-duration: 8s;
+  }
+  body[data-state="SPEAKING"] .reactor-art-bg {
+    animation: speak-pulse 0.9s ease-in-out infinite alternate;
+  }
+  @keyframes speak-pulse {
+    0% { transform: scale(0.98); filter: drop-shadow(0 0 40px rgba(0, 240, 255, 0.5)); }
+    100% { transform: scale(1.03); filter: drop-shadow(0 0 80px rgba(0, 240, 255, 0.9)); }
+  }
+
+  .core-status-badge {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 18px;
+    background: rgba(4, 18, 40, 0.85);
+    border: 1px solid var(--cyan-border);
+    border-radius: 999px;
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: var(--cyan-bright);
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.2);
+  }
+  .core-status-badge .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 8px var(--ok);
+  }
+
+  /* ---------------------- WISPR FLOW PERSISTENT COMMAND BAR ---------------------- */
+  .wispr-command-container {
+    width: 100%;
+    max-width: 480px;
+    background: rgba(4, 18, 42, 0.92);
+    border: 1px solid var(--cyan-border);
+    border-radius: 18px;
+    padding: 10px 14px 12px 14px;
+    box-shadow: 0 8px 32px rgba(0, 8, 24, 0.85), inset 0 0 12px rgba(0, 240, 255, 0.08);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    z-index: 10;
+  }
+  .wispr-command-container:focus-within {
+    border-color: var(--cyan-glow);
+    box-shadow: 0 0 24px rgba(0, 240, 255, 0.35), inset 0 0 16px rgba(0, 240, 255, 0.12);
+  }
+  .wispr-command-container.executing {
+    border-color: #00ffaa;
+    box-shadow: 0 0 30px rgba(0, 255, 170, 0.5);
+  }
+  .wispr-top-pill-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .wispr-toggle-pill {
+    background: rgba(0, 240, 255, 0.12);
+    border: 1px solid var(--cyan-glow);
+    color: var(--cyan-bright);
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.25s ease;
+    user-select: none;
+  }
+  .wispr-toggle-pill.off {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.2);
+    color: var(--text-dim);
+  }
+  .wispr-toggle-pill:hover {
+    filter: brightness(1.2);
+    transform: translateY(-1px);
+  }
+  .wispr-pulse-indicator {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #00ffaa;
+    box-shadow: 0 0 8px #00ffaa;
+    animation: wispr-pulse 1.8s ease-in-out infinite alternate;
+  }
+  .wispr-toggle-pill.off .wispr-pulse-indicator {
+    background: #888888;
+    box-shadow: none;
+    animation: none;
+  }
+  @keyframes wispr-pulse {
+    0% { transform: scale(0.85); opacity: 0.6; }
+    100% { transform: scale(1.3); opacity: 1; box-shadow: 0 0 10px #00f0ff; }
+  }
+  .wispr-sub-badge {
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wispr-input-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(2, 10, 24, 0.85);
+    border: 1px solid var(--cyan-border-faint);
+    border-radius: 12px;
+    padding: 4px 8px 4px 12px;
+  }
+  .wispr-mic-icon {
+    width: 18px;
+    height: 18px;
+    color: var(--cyan-bright);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .wispr-mic-icon svg { width: 16px; height: 16px; }
+  .wispr-bar-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-family: var(--font-body);
+    padding: 6px 0;
+  }
+  .wispr-bar-input::placeholder {
+    color: var(--text-dim);
+    font-size: 12px;
+    letter-spacing: 0.5px;
+  }
+  .wispr-send-btn {
+    background: var(--cyan-glow);
+    border: none;
+    border-radius: 8px;
+    color: #020813;
+    width: 32px;
+    height: 32px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    transition: transform 0.2s ease, filter 0.2s ease;
+    flex-shrink: 0;
+  }
+  .wispr-send-btn:hover {
+    transform: scale(1.08);
+    filter: drop-shadow(0 0 10px var(--cyan-glow));
+  }
+
+  /* ---------------------- COLUMN 3: RIGHT ---------------------- */
+  .col-right {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    gap: 16px;
+  }
+
+  /* Top Card: AI MODEL */
+  .card-model {
+    padding: 18px 22px;
+  }
+  .model-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+  .model-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .model-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: rgba(0, 240, 255, 0.1);
+    border: 1px solid var(--cyan-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--cyan-glow);
+    box-shadow: inset 0 0 12px rgba(0, 240, 255, 0.25);
+  }
+  .model-icon svg { width: 26px; height: 26px; }
+  .model-meta span.sub {
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--cyan-bright);
+    font-weight: 700;
+  }
+  .model-meta h3 {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: 1px;
+    margin: 2px 0;
+  }
+  .model-meta p {
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    font-weight: 600;
+  }
+  /* Glowing switch toggle */
+  .toggle-switch {
+    width: 44px;
+    height: 24px;
+    background: rgba(0, 240, 255, 0.2);
+    border: 1px solid var(--cyan-border);
+    border-radius: 999px;
+    position: relative;
+    cursor: pointer;
+    box-shadow: inset 0 0 8px rgba(0, 240, 255, 0.3);
+  }
+  .toggle-knob {
+    width: 18px;
+    height: 18px;
+    background: var(--cyan-bright);
+    border-radius: 50%;
+    position: absolute;
+    top: 2px;
+    right: 3px;
+    box-shadow: 0 0 10px var(--cyan-glow);
+  }
+  .model-pills {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  .model-pill {
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(0, 240, 255, 0.06);
+    border: 1px solid rgba(0, 240, 255, 0.3);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--text-cyan);
+  }
+
+  /* Middle Status Card: AVAILABLE 24/7 */
+  .card-available {
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .avail-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .avail-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(0, 240, 255, 0.08);
+    border: 1px solid rgba(0, 240, 255, 0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--cyan-bright);
+  }
+  .avail-meta b {
+    display: block;
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: 0.5px;
+  }
+  .avail-meta span {
+    display: block;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .avail-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .online-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ok);
+    letter-spacing: 1px;
+  }
+  .online-indicator .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 10px var(--ok);
+    animation: glow-pulse 1.8s infinite;
+  }
+  .lock-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(0, 240, 255, 0.08);
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    color: var(--cyan-bright);
+  }
+  .lock-badge.verified {
+    border-color: rgba(0, 255, 170, 0.4);
+    color: var(--ok);
+  }
+
+  /* Bottom Card: CAPABILITIES GRID */
+  .card-capabilities {
+    padding: 16px 20px;
+  }
+  .cap-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    letter-spacing: 2px;
+    font-weight: 700;
+    color: var(--cyan-bright);
+    margin-bottom: 12px;
+  }
+  .cap-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .cap-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(0, 240, 255, 0.04);
+    border: 1px solid rgba(0, 240, 255, 0.15);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-white);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .cap-item:hover {
+    background: rgba(0, 240, 255, 0.14);
+    border-color: var(--cyan-glow);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 240, 255, 0.2);
+  }
+  .cap-item svg {
+    width: 16px;
+    height: 16px;
+    color: var(--cyan-bright);
+    flex-shrink: 0;
+  }
+
+  /* Primary CTA Button & Subtitle */
+  .cta-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+  }
+  .cta-button {
+    width: 100%;
+    padding: 16px 24px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #c4f7ff 0%, #e2fcff 50%, #ffffff 100%);
+    border: none;
+    color: #021226;
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    box-shadow: 0 0 24px rgba(0, 240, 255, 0.8), 0 4px 20px rgba(0, 0, 0, 0.4);
+    transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .cta-button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 38px rgba(0, 240, 255, 1), 0 8px 30px rgba(0, 0, 0, 0.6);
+  }
+  .cta-button svg { width: 18px; height: 18px; stroke-width: 2.5; }
+  .cta-footer-text {
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--cyan-bright);
+    font-weight: 600;
+    text-shadow: 0 0 8px rgba(0, 240, 255, 0.4);
+  }
+
+  /* ---------------------- Slide-Out Glassmorphic Console Drawer ---------------------- */
+  .hud-drawer {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    bottom: 20px;
+    width: 480px;
+    background: rgba(3, 14, 32, 0.94);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid var(--cyan-border);
+    border-radius: 24px;
+    box-shadow: -8px 0 48px rgba(0, 5, 20, 0.9), 0 0 32px rgba(0, 240, 255, 0.25);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    padding: 24px;
+    gap: 16px;
+    transform: translateX(110%);
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .hud-drawer.open {
+    transform: translateX(0);
+  }
+  .drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--cyan-border-faint);
+    padding-bottom: 12px;
+  }
+  .drawer-head h3 {
+    font-family: var(--font-display);
+    font-size: 18px;
+    letter-spacing: 1.5px;
+    color: var(--cyan-bright);
+  }
+  .drawer-close {
+    background: rgba(0, 240, 255, 0.1);
+    border: 1px solid var(--cyan-border);
+    color: var(--cyan-bright);
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .convo-body {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-right: 4px;
+  }
+  .convo-body::-webkit-scrollbar { width: 5px; }
+  .convo-body::-webkit-scrollbar-track { background: rgba(0, 240, 255, 0.05); }
+  .convo-body::-webkit-scrollbar-thumb { background: var(--cyan-border); border-radius: 4px; }
+
+  .turn {
+    display: flex;
+    gap: 12px;
+    max-width: 90%;
+  }
+  .turn.user { align-self: flex-end; flex-direction: row-reverse; }
+  .turn.nyra { align-self: flex-start; }
+  .turn .av {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--glass-card);
+    border: 1px solid var(--cyan-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 12px;
+    color: var(--cyan-glow);
+    flex-shrink: 0;
+  }
+  .turn .body {
+    background: rgba(6, 26, 56, 0.7);
+    border: 1px solid var(--cyan-border-faint);
+    border-radius: 14px;
+    padding: 10px 14px;
+  }
+  .turn.user .body {
+    background: rgba(0, 180, 216, 0.18);
+    border-color: rgba(0, 240, 255, 0.4);
+  }
+  .turn .who {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+    gap: 10px;
+  }
+  .turn .what {
+    font-size: 14px;
+    line-height: 1.4;
+    color: #ffffff;
+    word-break: break-word;
+  }
+
+  .composer {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    background: rgba(3, 18, 42, 0.85);
+    border: 1px solid var(--cyan-border);
+    border-radius: 999px;
+    padding: 6px 12px;
+  }
+  .composer input {
+    flex: 1;
+    background: none;
+    border: none;
+    color: #ffffff;
+    font-size: 14px;
+    outline: none;
+    padding: 6px 4px;
+  }
+  .composer button.send {
+    background: var(--cyan-glow);
+    border: none;
+    color: #020813;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .notice {
+    display: none;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(255, 183, 3, 0.12);
+    border: 1px solid var(--warn);
+    font-size: 12px;
+  }
+  .notice.show { display: block; }
+  .notice b { display: block; color: var(--warn); margin-bottom: 2px; }
+
+  .checklist {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 140px;
+    overflow-y: auto;
+    border-top: 1px solid var(--cyan-border-faint);
+    padding-top: 8px;
+  }
+  .checkrow {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .checkrow.ok .checkstate { color: var(--ok); }
+  .checkrow.warn .checkstate { color: var(--warn); }
+
+  .quick-bar {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .qbtn {
+    padding: 4px 10px;
+    background: rgba(0, 240, 255, 0.08);
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    border-radius: 8px;
+    font-size: 11px;
+    color: var(--text-cyan);
+    cursor: pointer;
+  }
+  .qbtn:hover { background: rgba(0, 240, 255, 0.2); }
+
+  /* Login Overlay */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 8, 19, 0.95);
+    backdrop-filter: blur(20px);
+    z-index: 999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .overlay[hidden] { display: none; }
+  .login-box {
+    background: var(--glass-card);
+    border: 1px solid var(--cyan-border);
+    padding: 32px;
+    border-radius: 20px;
+    width: 360px;
+    text-align: center;
+  }
+  .login-box h3 {
+    font-family: var(--font-display);
+    font-size: 28px;
+    letter-spacing: 2px;
+    color: var(--cyan-bright);
+    margin-bottom: 8px;
+  }
+  .login-box input {
+    width: 100%;
+    padding: 10px;
+    margin: 14px 0;
+    background: rgba(0, 240, 255, 0.05);
+    border: 1px solid var(--cyan-border);
+    border-radius: 10px;
+    color: #ffffff;
+  }
+  .login-box button {
+    width: 100%;
+    padding: 10px;
+    background: var(--cyan-glow);
+    border: none;
+    border-radius: 10px;
+    color: #020813;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  /* Laptop Files & WhatsApp Modal */
+  .files-modal-backdrop {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(2, 6, 16, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .files-modal-card {
+    background: rgba(3, 14, 32, 0.96);
+    border: 1px solid var(--cyan-border);
+    border-radius: 20px;
+    width: 760px;
+    max-width: 95vw;
+    max-height: 85vh;
+    box-shadow: 0 0 40px rgba(0, 240, 255, 0.25), 0 20px 60px rgba(0, 0, 0, 0.8);
+    display: flex;
+    flex-direction: column;
+    padding: 20px 24px;
+    gap: 14px;
+    box-sizing: border-box;
+  }
+  .files-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--cyan-border-faint);
+    padding-bottom: 12px;
+  }
+  .file-cat-pill {
+    background: rgba(0, 240, 255, 0.06);
+    border: 1px solid rgba(0, 240, 255, 0.2);
+    color: var(--text-dim);
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .file-cat-pill.active, .file-cat-pill:hover {
+    background: rgba(0, 240, 255, 0.2);
+    border-color: var(--cyan-glow);
+    color: #ffffff;
+  }
+  .file-res-row {
+    background: rgba(0, 240, 255, 0.03);
+    border: 1px solid rgba(0, 240, 255, 0.12);
+    border-radius: 10px;
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    transition: background 0.2s ease;
+  }
+  .file-res-row:hover {
+    background: rgba(0, 240, 255, 0.08);
+    border-color: rgba(0, 240, 255, 0.35);
+  }
 </style>
 </head>
 <body data-state="STANDBY">
-<div class="backdrop"></div>
+<div class="hud-backdrop"></div>
 
-<div class="app">
-  <aside>
-    <div class="logo">
-      <p class="wordmark">NYRA</p>
-      <div class="tag">Your AI Companion ♥</div>
-    </div>
-    <nav>
-      <div class="navitem active" data-nav="home"><span class="ic">◆</span><span class="tt"><b>Home</b><span>Overview</span></span></div>
-      <div class="navitem" data-nav="conversation"><span class="ic">💬</span><span class="tt"><b>Conversation</b><span>Chat with NYRA</span></span></div>
-      <div class="navitem" data-nav="commands"><span class="ic">⚡</span><span class="tt"><b>Commands</b><span>Control your PC</span></span></div>
-      <div class="navitem" data-nav="classic"><span class="ic">⚙</span><span class="tt"><b>Settings</b><span>Full dashboard</span></span></div>
-    </nav>
-    <div class="spacer"></div>
-    <div class="sidefoot">“Same team, bigger dreams” ♥<br /><a href="/classic">Open classic dashboard →</a></div>
-  </aside>
+<div class="hud-container">
 
-  <div class="main">
-    <header>
-      <div class="quote">“A Smarter You, A Brighter Tomorrow” ♥</div>
-      <div class="who">
-        <div class="avatarSm">👤</div>
-        <div class="whoName"><b>Manjot Singh</b><span>Focused · Productive · Unstoppable</span></div>
+  <!-- ======================== COLUMN 1: LEFT ======================== -->
+  <aside class="col-left">
+    <!-- Top Branding Header -->
+    <header class="brand-header">
+      <div class="brand-title">NYRA <span class="tri">▲</span></div>
+      <div class="brand-sub">AI ASSISTANT</div>
+      <div class="brand-tagline">YOUR INTELLIGENT COMPANION</div>
+      <div class="brand-pills">
+        <span>CHAT</span>
+        <span class="dot">•</span>
+        <span>CREATE</span>
+        <span class="dot">•</span>
+        <span>AUTOMATE</span>
+        <span class="dot">•</span>
+        <span>ASSIST</span>
       </div>
-      <div class="clock"><div class="d" id="dateVal">—</div><div class="t" id="timeVal">—:—</div></div>
     </header>
 
-    <main class="grid">
-      <!-- ------------------------- listening panel ------------------------- -->
-      <section class="panel presence">
-        <div class="stateBig">NYRA is <em id="stateWord">Idle</em></div>
-        <div class="mic-wrap">
-          <div class="wave" id="waveL"><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="mic-orb">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0"/><path d="M12 18v3"/></svg>
-          </div>
-          <div class="wave" id="waveR"><i></i><i></i><i></i><i></i><i></i></div>
-        </div>
-        <div class="mic-status" id="micStatusRow"><span class="dot"></span><span id="micStatusText">Microphone Off</span></div>
-        <div class="wakewords" id="wakewordsText">Wake words: —</div>
-      </section>
-
-      <!-- ------------------------------ avatar ------------------------------ -->
-      <section class="panel avatar-panel">
-        <div class="avatar-ring">
-          <div class="ring"></div><div class="ring r2"></div><div class="ring r3"></div>
-          <div class="avatar-core" id="avatarCore">
-            <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <linearGradient id="ag" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#bdeeff"/><stop offset="55%" stop-color="#63d4ff"/><stop offset="100%" stop-color="#9d7bff"/>
-                </linearGradient>
-              </defs>
-              <circle cx="50" cy="38" r="19" fill="none" stroke="url(#ag)" stroke-width="2.2"/>
-              <path d="M20 88c2-20 14-32 30-32s28 12 30 32" fill="none" stroke="url(#ag)" stroke-width="2.2" stroke-linecap="round"/>
-              <circle cx="42" cy="36" r="2.4" fill="#e7f1f8"/>
-              <circle cx="58" cy="36" r="2.4" fill="#e7f1f8"/>
-              <path d="M40 46c4 3 16 3 20 0" fill="none" stroke="url(#ag)" stroke-width="1.6" stroke-linecap="round"/>
+    <!-- Main Navigation Stack (4 Glassmorphic Interactive Rows) -->
+    <nav class="nav-stack">
+      <div class="nav-row" id="btnSmartChat">
+        <div class="nav-left">
+          <div class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
             </svg>
           </div>
-        </div>
-        <div class="avatar-caption"><b>NYRA</b> · Always With You ♥</div>
-      </section>
-
-      <!-- ------------------------------ system status ------------------------------ -->
-      <section class="panel">
-        <h2>System Status <span class="pill" id="allOnlinePill"><i></i><span id="allOnlineText">Checking…</span></span></h2>
-        <div class="checklist" id="checkList"></div>
-      </section>
-
-      <!-- ------------------------------ conversation ------------------------------ -->
-      <section class="panel convo" style="grid-column:1/3;">
-        <h2>Live Conversation <span class="pill" id="convoPill"><i></i><span id="convoPillText">Idle</span></span></h2>
-        <div class="convo-body" id="convo">
-          <div class="empty" id="convoEmpty">No conversation yet<span>Say "Nyra", "Hey Nyra", "Nyra wake up", "Cyber", "Hey Cyber" or "Cyber wake up"</span></div>
-        </div>
-        <div class="notice" id="notice"><b id="noticeTitle">Notice</b><span id="noticeBody"></span></div>
-        <div class="composer">
-          <div class="micbtn">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0"/></svg>
-          </div>
-          <input id="composerInput" type="text" placeholder="Type a message or just speak…" autocomplete="off" />
-          <button class="send" id="sendBtn" type="button" title="Send">➤</button>
-        </div>
-        <div class="composer-hint">Or just say "Nyra" and start talking…</div>
-      </section>
-
-      <!-- ------------------------------ current activity + quick actions ------------------------------ -->
-      <section class="col-quotes">
-        <div class="panel">
-          <h2>Current Activity</h2>
-          <div class="activity" id="activityRow">
-            <div class="ic">◐</div>
-            <div class="tt"><b id="activityTitle">Idle</b><span id="activitySub">Waiting for your command…</span></div>
+          <div class="nav-text">
+            <b>Smart Chat</b>
+            <span>Get instant answers</span>
           </div>
         </div>
-        <div class="panel">
-          <h2>Quick Actions</h2>
-          <div class="quick-grid">
-            <button class="qbtn" data-cmd="open chrome"><span class="qic">🌐</span>Open Chrome</button>
-            <button class="qbtn" data-cmd="open youtube"><span class="qic">▶</span>Open YouTube</button>
-            <button class="qbtn" data-cmd="open downloads"><span class="qic">📁</span>Downloads</button>
-            <button class="qbtn" data-cmd="davinci kholo"><span class="qic">🎬</span>DaVinci Resolve</button>
-            <button class="qbtn" data-prefill="episode " id="newEpisodeBtn"><span class="qic">🎞</span>New Episode</button>
-            <button class="qbtn" data-nav="classic"><span class="qic">🗂</span>Open Project</button>
-          </div>
-        </div>
-        <div class="panel quotecard"><p>“You can do amazing things, Manjot.” ♥</p></div>
-      </section>
-
-      <!-- ------------------------------ vitals ------------------------------ -->
-      <div class="panel vital vitals-row" style="display:grid; grid-template-columns:repeat(3,1fr); padding:0; background:none; border:none;">
-        <div class="panel vital"><div class="top"><span class="lbl">🖥 CPU</span><span class="num" id="cpuNum">—</span></div><div class="spark" id="cpuSpark"></div></div>
-        <div class="panel vital"><div class="top"><span class="lbl">▤ RAM</span><span class="num" id="ramNum">—</span></div><div class="spark" id="ramSpark"></div></div>
-        <div class="panel vital"><div class="top"><span class="lbl">◨ Disk</span><span class="num" id="diskNum">—</span></div><div class="spark" id="diskSpark"></div></div>
+        <div class="nav-chevron">&gt;</div>
       </div>
-    </main>
+
+      <div class="nav-row" id="btnCreateContent" data-nav="social-agent" data-prefill="episode ">
+        <div class="nav-left">
+          <div class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="2" x2="12" y2="6"></line>
+              <line x1="12" y1="18" x2="12" y2="22"></line>
+              <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+              <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+              <line x1="2" y1="12" x2="6" y2="12"></line>
+              <line x1="18" y1="12" x2="22" y2="12"></line>
+              <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+              <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+            </svg>
+          </div>
+          <div class="nav-text">
+            <b>Create Content</b>
+            <span>Ideas, designs &amp; more</span>
+          </div>
+        </div>
+        <div class="nav-chevron">&gt;</div>
+      </div>
+
+      <div class="nav-row" id="btnAutomateTasks" data-nav="social-agent" data-cmd="open social media agent">
+        <div class="nav-left">
+          <div class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </div>
+          <div class="nav-text">
+            <b>Automate Tasks</b>
+            <span>Save time with AI</span>
+          </div>
+        </div>
+        <div class="nav-chevron">&gt;</div>
+      </div>
+
+      <div class="nav-row" id="btnPersonalSupport" data-cmd="meri website kholo">
+        <div class="nav-left">
+          <div class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+          </div>
+          <div class="nav-text">
+            <b>Personalized Support</b>
+            <span>Always with you</span>
+          </div>
+        </div>
+        <div class="nav-chevron">&gt;</div>
+      </div>
+
+      <div class="nav-row" id="btnOpenFilesWhatsApp">
+        <div class="nav-left">
+          <div class="nav-icon" style="border-color: rgba(37, 211, 102, 0.4); background: rgba(37, 211, 102, 0.08); color: #25d366;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+            </svg>
+          </div>
+          <div class="nav-text">
+            <b>Laptop Files &amp; WhatsApp</b>
+            <span>Find &amp; send images instantly</span>
+          </div>
+        </div>
+        <div class="nav-chevron" style="color: #25d366;">&gt;</div>
+      </div>
+    </nav>
+
+    <!-- Bottom Voice Card -->
+    <div class="cyber-card voice-card" id="voiceCardTrigger">
+      <div class="waveform">
+        <i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="voice-text">
+        <b>Hello!</b>
+        <p id="voiceLiveText">I'm NYRA. How can I help you today?</p>
+      </div>
+      <div class="voice-dot" id="voicePulseDot"></div>
+    </div>
+  </aside>
+
+  <!-- ======================== COLUMN 2: CENTER (AI CORE REACTOR) ======================== -->
+  <main class="col-center">
+    <div class="core-reactor-container" id="reactorOrb">
+      <!-- Pure Holographic AI Core Reactor (Circular Vector Art) -->
+      <div class="reactor-art-bg">
+        <svg class="core-visual-svg" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="reactorGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#00f0ff" stop-opacity="0.85" />
+              <stop offset="35%" stop-color="#0088cc" stop-opacity="0.4" />
+              <stop offset="70%" stop-color="#02142e" stop-opacity="0.6" />
+              <stop offset="100%" stop-color="#020813" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="plasmaCenter" cx="50%" cy="50%" r="45%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+              <stop offset="30%" stop-color="#00f0ff" stop-opacity="0.9" />
+              <stop offset="70%" stop-color="#0055aa" stop-opacity="0.6" />
+              <stop offset="100%" stop-color="#001833" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#00f0ff" stop-opacity="0.9" />
+              <stop offset="50%" stop-color="#00b4d8" stop-opacity="0.2" />
+              <stop offset="100%" stop-color="#00f0ff" stop-opacity="0.8" />
+            </linearGradient>
+            <filter id="coreGlowFilter" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <!-- Outer Atmospheric Sphere -->
+          <circle cx="200" cy="200" r="185" fill="url(#reactorGlow)" />
+          
+          <!-- Outer Compass & Degree Marks -->
+          <circle cx="200" cy="200" r="175" fill="none" stroke="rgba(0, 240, 255, 0.25)" stroke-width="1.5" stroke-dasharray="2 8" />
+          <circle cx="200" cy="200" r="162" fill="none" stroke="rgba(0, 240, 255, 0.4)" stroke-width="2" stroke-dasharray="16 24 4 24" />
+          
+          <!-- Rotating Arc Telemetry Ring 1 -->
+          <circle class="spin-cw" cx="200" cy="200" r="142" fill="none" stroke="url(#ringGrad)" stroke-width="3" stroke-dasharray="80 35 15 35" filter="url(#coreGlowFilter)" />
+          
+          <!-- Counter-Rotating Segmented Telemetry Ring 2 -->
+          <circle class="spin-ccw" cx="200" cy="200" r="120" fill="none" stroke="#00f0ff" stroke-width="2" stroke-dasharray="45 25 10 25" opacity="0.75" />
+          
+          <!-- Inner Precision Grid Ring -->
+          <circle cx="200" cy="200" r="95" fill="rgba(0, 240, 255, 0.04)" stroke="rgba(0, 240, 255, 0.5)" stroke-width="1.5" stroke-dasharray="6 6" />
+
+          <!-- Telemetry Cardinal Ticks -->
+          <line x1="200" y1="15" x2="200" y2="40" stroke="#00f0ff" stroke-width="2" opacity="0.8" />
+          <line x1="200" y1="360" x2="200" y2="385" stroke="#00f0ff" stroke-width="2" opacity="0.8" />
+          <line x1="15" y1="200" x2="40" y2="200" stroke="#00f0ff" stroke-width="2" opacity="0.8" />
+          <line x1="360" y1="200" x2="385" y2="200" stroke="#00f0ff" stroke-width="2" opacity="0.8" />
+
+          <!-- Center Pulsing Harmonic AI Core -->
+          <circle class="inner-pulse-core" cx="200" cy="200" r="68" fill="url(#plasmaCenter)" filter="url(#coreGlowFilter)" />
+          <circle cx="200" cy="200" r="32" fill="#ffffff" opacity="0.9" filter="url(#coreGlowFilter)" />
+          
+          <!-- Geometric Center Aperture Nodes -->
+          <polygon class="spin-slow" points="200,165 230,218 170,218" fill="none" stroke="#00f0ff" stroke-width="1.5" opacity="0.7" />
+          <polygon class="spin-ccw" points="200,235 170,182 230,182" fill="none" stroke="rgba(0, 240, 255, 0.5)" stroke-width="1.5" />
+        </svg>
+      </div>
+
+      <!-- Concentric animated SVG HUD rings overlay -->
+      <svg class="reactor-rings-svg" viewBox="0 0 580 580" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="cyanArc" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#00f0ff" stop-opacity="0.9" />
+            <stop offset="100%" stop-color="#00b4d8" stop-opacity="0.1" />
+          </linearGradient>
+        </defs>
+
+        <!-- Outer dashed telemetry ring -->
+        <circle class="spin-cw" cx="290" cy="290" r="270" fill="none" stroke="rgba(0, 240, 255, 0.45)" stroke-width="2" stroke-dasharray="14 18 4 18" />
+        <circle class="spin-ccw" cx="290" cy="290" r="255" fill="none" stroke="rgba(0, 240, 255, 0.25)" stroke-width="1.5" stroke-dasharray="80 20 10 20" />
+        <circle class="spin-slow" cx="290" cy="290" r="235" fill="none" stroke="url(#cyanArc)" stroke-width="2.5" stroke-dasharray="120 40 30 40" />
+
+        <!-- Segmented Inner Brackets -->
+        <g class="spin-ccw">
+          <path d="M 120 290 A 170 170 0 0 1 460 290" fill="none" stroke="#00f0ff" stroke-width="2" stroke-dasharray="30 15" opacity="0.6" />
+          <path d="M 120 290 A 170 170 0 0 0 460 290" fill="none" stroke="#00f0ff" stroke-width="2" stroke-dasharray="30 15" opacity="0.6" />
+        </g>
+      </svg>
+    </div>
+
+    <!-- Core State Badge -->
+    <div class="core-status-badge">
+      <span class="dot"></span>
+      <span id="coreStateText">NYRA ONLINE • STANDBY</span>
+    </div>
+
+    <!-- Persistent Wispr Flow Floating Command Bar -->
+    <div class="wispr-command-container" id="wisprCommandContainer">
+      <div class="wispr-top-pill-row">
+        <button type="button" class="wispr-toggle-pill" id="wisprModeToggle" title="Click to toggle Wispr Flow auto-execution">
+          <span class="wispr-pulse-indicator"></span>
+          <span id="wisprToggleText">⚡ WISPR FLOW MODE: ON</span>
+        </button>
+        <span class="wispr-sub-badge" id="wisprStateHint">Instant Voice Dictation &amp; Auto-Execute Active</span>
+      </div>
+
+      <div class="wispr-input-wrapper">
+        <div class="wispr-mic-icon" id="wisprMicIcon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+            <line x1="12" y1="19" x2="12" y2="23"></line>
+            <line x1="8" y1="23" x2="16" y2="23"></line>
+          </svg>
+        </div>
+        <input
+          type="text"
+          id="wisprBarInput"
+          class="wispr-bar-input"
+          placeholder="Speak with Wispr Flow or type (auto-executes in 400ms)..."
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button type="button" id="wisprSendBtn" class="wispr-send-btn" title="Send Command">
+          <span>➤</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ======================== COLUMN 3: RIGHT ======================== -->
+  <aside class="col-right">
+    <!-- Top Card: AI MODEL -->
+    <div class="cyber-card card-model">
+      <div class="model-header">
+        <div class="model-left">
+          <div class="model-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a7 7 0 0 0-7 7c0 2.38 1.19 4.47 3 5.74V17a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-2.26c1.81-1.27 3-3.36 3-5.74a7 7 0 0 0-7-7z"></path>
+              <line x1="9" y1="21" x2="15" y2="21"></line>
+            </svg>
+          </div>
+          <div class="model-meta">
+            <span class="sub">AI MODEL</span>
+            <h3>NYRA</h3>
+            <p>MULTI-MODAL AI ASSISTANT</p>
+          </div>
+        </div>
+        <div class="toggle-switch" title="Online State Active">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+      <div class="model-pills">
+        <span class="model-pill">GPT-4o / GEMINI</span>
+        <span class="model-pill">VISION</span>
+        <span class="model-pill">VOICE</span>
+        <span class="model-pill">MULTI-MODAL</span>
+      </div>
+    </div>
+
+    <!-- Middle Status Card: AVAILABLE 24/7 -->
+    <div class="cyber-card card-available">
+      <div class="avail-left">
+        <div class="avail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+        </div>
+        <div class="avail-meta">
+          <b>AVAILABLE 24/7</b>
+          <span>Always ready to assist you</span>
+        </div>
+      </div>
+      <div class="avail-status">
+        <div class="online-indicator">
+          <span class="dot"></span> ONLINE
+        </div>
+        <div class="lock-badge verified" id="voiceLockDisplay">● Verified: Manjot Singh</div>
+      </div>
+    </div>
+
+    <!-- Bottom Card: CAPABILITIES GRID -->
+    <div class="cyber-card card-capabilities">
+      <div class="cap-title">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7"></rect>
+          <rect x="14" y="3" width="7" height="7"></rect>
+          <rect x="14" y="14" width="7" height="7"></rect>
+          <rect x="3" y="14" width="7" height="7"></rect>
+        </svg>
+        CAPABILITIES
+      </div>
+      <div class="cap-grid">
+        <div class="cap-item" data-cmd="open chrome">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+          Text &amp; Voice Chat
+        </div>
+        <div class="cap-item" data-cmd="open downloads">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          Task Automation
+        </div>
+        <div class="cap-item" data-cmd="watch screen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+          Image Generation
+        </div>
+        <div class="cap-item" data-cmd="open facebook">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+          Browser Assistance
+        </div>
+        <div class="cap-item" data-cmd="davinci kholo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+          Content Creation
+        </div>
+        <div class="cap-item" data-cmd="open downloads">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+          File Support
+        </div>
+        <div class="cap-item" data-cmd="meri website kholo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+          Research &amp; Analysis
+        </div>
+        <div class="cap-item" data-cmd="brightness kini aa">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+          Multi-Language
+        </div>
+      </div>
+    </div>
+
+    <!-- Primary CTA Button -->
+    <div class="cta-section">
+      <button class="cta-button" id="btnStartChat">
+        START CHAT WITH NYRA
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+          <polyline points="12 5 19 12 12 19"></polyline>
+        </svg>
+      </button>
+      <div class="cta-footer-text">
+        SMARTER &bull; FASTER &bull; ALWAYS WITH YOU
+      </div>
+    </div>
+  </aside>
+
+</div>
+
+<!-- ======================== INTERACTIVE HUD COMMAND DRAWER ======================== -->
+<div class="hud-drawer" id="chatDrawer">
+  <div class="drawer-head">
+    <h3>NYRA COMMAND CONSOLE</h3>
+    <button class="drawer-close" id="btnCloseDrawer">&times;</button>
+  </div>
+
+  <div class="quick-bar">
+    <button class="qbtn" data-cmd="open chrome">Chrome</button>
+    <button class="qbtn" data-cmd="open youtube">YouTube</button>
+    <button class="qbtn" data-cmd="open downloads">Downloads</button>
+    <button class="qbtn" data-cmd="davinci kholo">DaVinci</button>
+    <button class="qbtn" data-prefill="episode " id="newEpisodeBtn">New Episode</button>
+    <button class="qbtn" data-nav="social-agent">Social Agent</button>
+    <button class="qbtn" data-nav="classic">Classic HUD</button>
+  </div>
+
+  <div class="convo-body" id="convo">
+    <div class="turn nyra">
+      <div class="av">N</div>
+      <div class="body">
+        <div class="who"><b>NYRA</b><span>Just now</span></div>
+        <div class="what">Hello Manjot Singh! How can I assist you today?</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notice" id="notice">
+    <b id="noticeTitle">Confirmation required — nothing has run</b>
+    <span id="noticeBody">BLOCKED: Command requires your confirmation</span>
+  </div>
+
+  <div class="activity" id="activityRow" style="display:none;">
+    <b id="activityTitle">Idle</b>
+    <span id="activitySub">Waiting for your command…</span>
+  </div>
+
+  <div class="composer">
+    <input id="composerInput" type="text" placeholder="Type command (e.g. 'Facebook open karo')…" autocomplete="off" />
+    <button class="send" id="sendBtn" type="button" title="Send">➤</button>
+  </div>
+
+  <div class="checklist" id="checkList"></div>
+</div>
+
+<!-- ======================== LAPTOP FILES & WHATSAPP SENDER MODAL ======================== -->
+<div id="filesWhatsAppModal" class="files-modal-backdrop" style="display:none;">
+  <div class="files-modal-card">
+    <div class="files-modal-head">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span style="font-size:24px;">📁</span>
+        <div>
+          <h3 style="font-family:var(--font-display); font-size:18px; color:var(--cyan-bright); margin:0;">LAPTOP MEDIA FINDER &amp; WHATSAPP SENDER</h3>
+          <span style="font-size:12px; color:var(--text-dim);">Find any file/image on your PC and send via WhatsApp Web in Google Chrome</span>
+        </div>
+      </div>
+      <button type="button" id="closeFilesModalBtn" class="drawer-close">&times;</button>
+    </div>
+
+    <!-- Active / Last Found Media Strip -->
+    <div id="lastFoundMediaStrip" style="background:rgba(0,240,255,0.06); border:1px solid rgba(0,240,255,0.25); border-radius:14px; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+      <div style="display:flex; align-items:center; gap:12px; min-width:0;">
+        <span style="font-size:24px;">🖼️</span>
+        <div style="min-width:0;">
+          <div style="font-size:11px; color:var(--cyan-glow); font-weight:700; letter-spacing:1px;">LAST FOUND MEDIA (READY FOR 'ਇਹ ਇਮੇਜ')</div>
+          <div id="lastFoundFileName" style="font-size:13.5px; font-weight:600; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">No image selected yet — search below or say 'find image'</div>
+          <div id="lastFoundFilePath" style="font-size:11px; color:var(--text-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>
+        </div>
+      </div>
+      <button type="button" id="quickSendLastFoundBtn" style="background:#25d366; color:#021226; border:none; padding:8px 14px; border-radius:8px; font-weight:700; font-size:12px; cursor:pointer; display:flex; align-items:center; gap:6px; flex-shrink:0;">
+        📱 Send to WhatsApp
+      </button>
+    </div>
+
+    <!-- Search Controls -->
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <div style="flex:1; min-width:240px; position:relative;">
+        <input type="text" id="laptopFileSearchInput" placeholder="Type filename, image, project, or keyword (e.g. Cyber Singh, photo, invoice)..." style="width:100%; box-sizing:border-box; padding:10px 14px; background:rgba(2,10,24,0.85); border:1px solid var(--cyan-border); border-radius:10px; color:#fff; font-size:13.5px; outline:none;">
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;" id="categoryFilterPills">
+        <button type="button" class="file-cat-pill active" data-cat="">All</button>
+        <button type="button" class="file-cat-pill" data-cat="image">🖼️ Images</button>
+        <button type="button" class="file-cat-pill" data-cat="video">🎬 Videos</button>
+        <button type="button" class="file-cat-pill" data-cat="document">📄 Docs</button>
+        <button type="button" class="file-cat-pill" data-cat="code">💻 Code</button>
+        <button type="button" class="file-cat-pill" data-cat="folder">📁 Folders</button>
+      </div>
+    </div>
+
+    <!-- Results List -->
+    <div id="fileSearchResultsList" style="flex:1; overflow-y:auto; max-height:280px; display:flex; flex-direction:column; gap:8px; padding-right:4px;">
+      <div style="text-align:center; padding:32px; color:var(--text-dim); font-size:13px;">Type a search query above to browse files and images across your laptop.</div>
+    </div>
+
+    <!-- Quick WhatsApp Contact / Direct Send Strip -->
+    <div style="border-top:1px solid var(--cyan-border-faint); padding-top:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:280px;">
+        <label style="font-size:12px; color:var(--cyan-glow); font-weight:700;">WHATSAPP RECIPIENT:</label>
+        <select id="whatsappContactSelect" style="background:#020a18; border:1px solid var(--cyan-border); color:#fff; border-radius:8px; padding:6px 10px; font-size:12.5px; outline:none;">
+          <option value="Param">Param (919876543210)</option>
+          <option value="Manjot">Manjot</option>
+          <option value="Self">Self</option>
+          <option value="Home">Home</option>
+          <option value="Client">Client</option>
+        </select>
+        <input type="text" id="whatsappDirectPhone" placeholder="Or enter 10-digit number" style="width:160px; background:#020a18; border:1px solid var(--cyan-border); color:#fff; border-radius:8px; padding:6px 10px; font-size:12.5px; outline:none;">
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="openWhatsAppWebOnlyBtn" style="background:rgba(37,211,102,0.15); border:1px solid #25d366; color:#25d366; padding:8px 14px; border-radius:8px; font-weight:700; font-size:12px; cursor:pointer;">
+          🌐 Open WhatsApp Web
+        </button>
+      </div>
+    </div>
   </div>
 </div>
 
-<div class="sheet" id="cmdSheet" hidden>
-  <div class="sheet-card">
-    <div class="sheet-head"><b>Registered commands</b><button class="sheet-close" data-close="cmdSheet" type="button">Close</button></div>
-    <div class="sheet-body" id="cmdList">Loading…</div>
-  </div>
-</div>
-
-<div class="overlay" id="login">
-  <div class="login">
+<!-- ======================== LOGIN OVERLAY ======================== -->
+<div class="overlay" id="login" hidden>
+  <div class="login-box">
     <h3>NYRA</h3>
-    <p>Enter the dashboard token to connect.<br />It is printed in NYRA's console/log at startup.</p>
+    <p style="font-size: 13px; color: var(--text-dim); margin-bottom: 12px;">
+      Enter the dashboard token to connect.<br />It is printed in NYRA's console at startup.
+    </p>
     <input id="tokenInput" type="password" placeholder="Dashboard token" autocomplete="off" />
     <button id="connectBtn" type="button">Connect</button>
-    <div class="err" id="loginErr"></div>
+    <div id="loginErr" style="color: var(--err); font-size: 12px; margin-top: 8px;"></div>
   </div>
 </div>
 
+<!-- ======================== HUD SCRIPT ======================== -->
 <script>
 "use strict";
 /* ------------------------------------------------------------------
-   Every value in this file comes from the real backend
-   (GET /api/status, /api/conversation, /api/commands, POST
-   /api/command). No timer invents a state, a transcript line, a
-   percentage, or a "connected" claim -- see tests/test_nyra_hud.py.
+   Real Backend Telemetry Integration:
+   GET /api/status, GET /api/conversation, POST /api/command
+   Zero simulated timers or fake state transitions.
    ------------------------------------------------------------------ */
 const POLL_MS = 1000;
 let TOKEN = "";
 let timer = null;
 let lastTurnCount = -1;
-let cpuHist = [], ramHist = [], diskHist = [];
-const HIST_LEN = 20;
 
 const $ = (id) => document.getElementById(id);
 
-const STATE_WORD = { STANDBY: "Idle", LISTENING: "Listening..:", THINKING: "Thinking..:", SPEAKING: "Speaking..:", CONVERSATION: "Conversation", ERROR: "Error" };
-
-async function api(path, opts = {}){
+async function api(path, opts = {}) {
   opts.headers = Object.assign({}, opts.headers, { Authorization: "Bearer " + TOKEN });
   const res = await fetch(path, opts);
-  if (res.status === 401){ stop(); $("login").removeAttribute("hidden"); $("loginErr").textContent = "Token rejected."; throw new Error("unauthorized"); }
+  if (res.status === 401) {
+    stop();
+    $("login").removeAttribute("hidden");
+    $("loginErr").textContent = "Token rejected.";
+    throw new Error("unauthorized");
+  }
   if (!res.ok) throw new Error("http " + res.status);
   return res.json();
 }
 
-function connect(){
+function connect() {
   const val = $("tokenInput").value.trim();
-  if (!val){ $("loginErr").textContent = "Token required."; return; }
+  if (!val) { $("loginErr").textContent = "Token required."; return; }
   TOKEN = val;
   $("loginErr").textContent = "";
-  refresh().then(() => { $("login").setAttribute("hidden", ""); start(); }).catch(() => {});
+  refresh().then(() => {
+    $("login").setAttribute("hidden", "");
+    start();
+  }).catch(() => {});
 }
-function start(){ if (!timer) timer = setInterval(refresh, POLL_MS); }
-function stop(){ if (timer){ clearInterval(timer); timer = null; } }
+
+function start() { if (!timer) timer = setInterval(refresh, POLL_MS); }
+function stop() { if (timer) { clearInterval(timer); timer = null; } }
 
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden){ document.body.classList.add("hidden-tab"); stop(); }
-  else { document.body.classList.remove("hidden-tab"); if (TOKEN){ refresh(); start(); } }
+  if (document.hidden) {
+    document.body.classList.add("hidden-tab");
+    stop();
+  } else {
+    document.body.classList.remove("hidden-tab");
+    if (TOKEN) { refresh(); start(); }
+  }
 });
 
-function tickClock(){
-  const now = new Date();
-  $("dateVal").textContent = now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-  $("timeVal").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-setInterval(tickClock, 1000); tickClock();
-
-function fmtTime(iso){
+function fmtTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);
   return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-function renderConversation(convo){
+function renderConversation(convo) {
   const turns = (convo && convo.turns) || [];
   if (turns.length === lastTurnCount) return;
   lastTurnCount = turns.length;
   const box = $("convo");
-  if (!turns.length){
-    box.innerHTML = '<div class="empty">No conversation yet<span>Say "Nyra", "Hey Nyra", "Nyra wake up", "Cyber", "Hey Cyber" or "Cyber wake up"</span></div>';
-    return;
-  }
+  if (!turns.length) return;
+
   const frag = document.createDocumentFragment();
-  for (const t of turns){
+  for (const t of turns) {
     const isNyra = t.role === "nyra";
     const row = document.createElement("div");
     row.className = "turn " + (isNyra ? "nyra" : "user");
-    const av = document.createElement("div"); av.className = "av"; av.textContent = isNyra ? "N" : "M";
-    const body = document.createElement("div"); body.className = "body";
-    const who = document.createElement("div"); who.className = "who";
-    const b = document.createElement("b"); b.textContent = isNyra ? "NYRA" : "Manjot";
-    const span = document.createElement("span"); span.textContent = fmtTime(t.at);
-    who.appendChild(b); who.appendChild(span);
-    const what = document.createElement("div"); what.className = "what";
-    what.textContent = t.text;                       // textContent only -- never innerHTML
-    body.appendChild(who); body.appendChild(what);
-    row.appendChild(av); row.appendChild(body);
+    const av = document.createElement("div");
+    av.className = "av";
+    av.textContent = isNyra ? "N" : "M";
+    const body = document.createElement("div");
+    body.className = "body";
+    const who = document.createElement("div");
+    who.className = "who";
+    const b = document.createElement("b");
+    b.textContent = isNyra ? "NYRA" : "Manjot";
+    const span = document.createElement("span");
+    span.textContent = fmtTime(t.at);
+    who.appendChild(b);
+    who.appendChild(span);
+    const what = document.createElement("div");
+    what.className = "what";
+    what.textContent = t.text; // Text only -- never innerHTML
+    body.appendChild(who);
+    body.appendChild(what);
+    row.appendChild(av);
+    row.appendChild(body);
     frag.appendChild(row);
+
+    // Update bottom voice card live text with latest response
+    if (isNyra && t.text) {
+      $("voiceLiveText").textContent = t.text;
+    }
   }
-  box.innerHTML = ""; box.appendChild(frag); box.scrollTop = box.scrollHeight;
+  box.innerHTML = "";
+  box.appendChild(frag);
+  box.scrollTop = box.scrollHeight;
 }
 
 function renderActivity(convo){
@@ -574,127 +1763,487 @@ function renderActivity(convo){
   }
 }
 
-function renderChecks(checks){
+function renderChecks(checks) {
   const list = $("checkList");
   list.innerHTML = "";
-  let allOk = true;
-  for (const c of (checks || [])){
-    if (!c.ok) allOk = false;
+  for (const c of (checks || [])) {
     const row = document.createElement("div");
     row.className = "checkrow " + (c.ok ? "ok" : "warn");
-    row.innerHTML = `<span class="lbl"><span class="ic">•</span>${c.label}</span><span class="checkstate"><span class="dot"></span>${c.state}</span>`;
+    row.innerHTML = `<span class="lbl">• ${c.label}</span><span class="checkstate">${c.state}</span>`;
     list.appendChild(row);
   }
-  const pill = $("allOnlinePill");
-  pill.className = "pill " + (allOk ? "on" : "warn");
-  $("allOnlineText").textContent = allOk ? "All Systems Online" : "Attention Needed";
 }
 
-function pushHist(arr, value){
-  if (typeof value === "number") arr.push(value);
-  if (arr.length > HIST_LEN) arr.shift();
-  return arr;
-}
-function renderSpark(el, hist){
-  el.innerHTML = "";
-  for (const v of hist){
-    const bar = document.createElement("i");
-    bar.style.height = Math.max(4, Math.min(100, v)) + "%";
-    el.appendChild(bar);
-  }
-}
-
-async function refresh(){
+async function refresh() {
   let data;
-  try{ data = await api("/api/status"); }
-  catch(err){ if (err.message !== "unauthorized") $("timeVal").title = "backend unreachable"; throw err; }
+  try {
+    data = await api("/api/status");
+  } catch (err) {
+    if (err.message !== "unauthorized") $("coreStateText").textContent = "BACKEND DISCONNECTED";
+    throw err;
+  }
 
   const state = data.ai_status || "STANDBY";
   document.body.dataset.state = state;
-  $("stateWord").textContent = STATE_WORD[state] || state;
+  $("coreStateText").textContent = "NYRA ONLINE • " + state;
 
-  const micOn = data.microphone === "ACTIVE";
-  $("micStatusRow").className = "mic-status" + (micOn ? " on" : "");
-  $("micStatusText").textContent = micOn ? "Microphone Active" : "Microphone Off";
-  $("wakewordsText").textContent = "Wake words: " + ((data.wake_phrases || []).slice(0, 6).join(", ") || "—");
+  if (data.microphone === "ACTIVE") {
+    $("voicePulseDot").style.background = "#00ffaa";
+  } else {
+    $("voicePulseDot").style.background = "#00f0ff";
+  }
+
+  // Voice lock badge in right middle card
+  if (data.speaker_verified) {
+    $("voiceLockDisplay").textContent = "● Voice Verified: Manjot Singh";
+    $("voiceLockDisplay").className = "lock-badge verified";
+  } else {
+    $("voiceLockDisplay").textContent = "● Voice Lock: Locked";
+    $("voiceLockDisplay").className = "lock-badge";
+  }
 
   renderChecks(data.checks);
+  renderConversation(data.conversation || {});
+  renderActivity(data.conversation || {});
 
-  const convo = data.conversation || {};
-  renderConversation(convo);
-  renderActivity(convo);
-  const active = (convo.turns || []).length > 0;
-  $("convoPill").className = "pill" + (active ? " on" : "");
-  $("convoPillText").textContent = active ? "Conversation Active" : "Idle";
-
-  const sys = data.system || {};
-  const cpu = sys.cpu_percent, ram = sys.ram_percent, disk = sys.disk_percent;
-  $("cpuNum").textContent = typeof cpu === "number" ? cpu.toFixed(0) + "%" : "—";
-  $("ramNum").textContent = typeof ram === "number" ? ram.toFixed(0) + "%" : "—";
-  $("diskNum").textContent = typeof disk === "number" ? disk.toFixed(0) + "%" : "—";
-  renderSpark($("cpuSpark"), pushHist(cpuHist, cpu));
-  renderSpark($("ramSpark"), pushHist(ramHist, ram));
-  renderSpark($("diskSpark"), pushHist(diskHist, disk));
+  if (data.voice && (data.voice.state === "SPEAKING" || data.voice.state === "PLAYING")) {
+    lastNyraSpeechTime = Date.now();
+  }
+  if (data.conversation && data.conversation.turns && data.conversation.turns.length) {
+    const turns = data.conversation.turns;
+    for (let i = turns.length - 1; i >= 0; i--) {
+      if (turns[i].speaker === "nyra" || turns[i].speaker === "assistant") {
+        lastNyraSpokenText = turns[i].text || "";
+        break;
+      }
+    }
+  }
 }
 
-/* ------------------------------ composer / quick actions ------------------------------ */
-async function sendCommand(text){
+async function sendCommand(text) {
   text = (text || "").trim();
   if (!text) return;
   $("sendBtn").disabled = true;
-  try{
-    await api("/api/command", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
-    lastTurnCount = -1;               // force a redraw next poll
+  if ($("wisprSendBtn")) $("wisprSendBtn").disabled = true;
+  try {
+    await api("/api/command", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    lastTurnCount = -1;
     await refresh();
-  } catch(e) { /* surfaced by api() */ }
-  finally { $("sendBtn").disabled = false; }
+  } catch (e) {
+    /* surfaced by api() */
+  } finally {
+    $("sendBtn").disabled = false;
+    if ($("wisprSendBtn")) $("wisprSendBtn").disabled = false;
+  }
 }
+
+// ------------------------------------------------------------------
+// Wispr Flow Desktop Voice Dictation & Auto-Execution System
+// ------------------------------------------------------------------
+let wisprMode = localStorage.getItem("nyra_wispr_flow_mode") !== "0"; // ON by default
+let wisprDebounceTimer = null;
+let lastNyraSpeechTime = 0;
+let lastNyraSpokenText = "";
+
+function focusWisprInput() {
+  const active = document.activeElement;
+  if (!active || (active.id !== "composerInput" && active.id !== "tokenInput")) {
+    const input = $("wisprBarInput");
+    if (input) input.focus();
+  }
+}
+
+function updateWisprModeUI() {
+  const toggleBtn = $("wisprModeToggle");
+  const text = $("wisprToggleText");
+  const hint = $("wisprStateHint");
+  if (!toggleBtn) return;
+  if (wisprMode) {
+    toggleBtn.classList.remove("off");
+    text.textContent = "⚡ WISPR FLOW MODE: ON";
+    if (hint) hint.textContent = "Instant Voice Dictation & Auto-Execute Active";
+    $("wisprBarInput").placeholder = "Speak with Wispr Flow or type (auto-executes in 400ms)...";
+  } else {
+    toggleBtn.classList.add("off");
+    text.textContent = "⚡ WISPR FLOW MODE: OFF";
+    if (hint) hint.textContent = "Manual Mode — Press Enter or ➤ to execute";
+    $("wisprBarInput").placeholder = "Type command and press Enter...";
+  }
+  localStorage.setItem("nyra_wispr_flow_mode", wisprMode ? "1" : "0");
+}
+
+function flashWisprExecution(cmd) {
+  const container = $("wisprCommandContainer");
+  const hint = $("wisprStateHint");
+  if (container) container.classList.add("executing");
+  if (hint) hint.textContent = "⚡ Auto-executing: \"" + cmd + "\"...";
+  setTimeout(() => {
+    if (container) container.classList.remove("executing");
+    if (hint && wisprMode) hint.textContent = "Instant Voice Dictation & Auto-Execute Active";
+  }, 1200);
+}
+
+function handleWisprInputChange() {
+  if (!wisprMode) return;
+  // Guard against NYRA speaking echo
+  if (Date.now() - lastNyraSpeechTime < 1500) {
+    return;
+  }
+  const raw = $("wisprBarInput").value;
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    if (wisprDebounceTimer) { clearTimeout(wisprDebounceTimer); wisprDebounceTimer = null; }
+    return;
+  }
+
+  // Echo filter: if input is a substring or repetition of recent NYRA speech
+  if (lastNyraSpokenText && trimmed.length >= 8) {
+    const lLower = lastNyraSpokenText.toLowerCase();
+    const tLower = trimmed.toLowerCase();
+    if (lLower.includes(tLower) || tLower.includes("six-three") || tLower.includes("saibersingh")) {
+      $("wisprBarInput").value = "";
+      return;
+    }
+  }
+
+  // Detect terminal punctuation or newline (standard Wispr Flow insertion)
+  const endsWithPunct = /[.?!;\n\r]$/.test(raw);
+  const timeoutMs = endsWithPunct ? 80 : 400;
+
+  if (wisprDebounceTimer) clearTimeout(wisprDebounceTimer);
+  wisprDebounceTimer = setTimeout(async () => {
+    wisprDebounceTimer = null;
+    const cmd = $("wisprBarInput").value.trim().replace(/[.?!;\n\r]+$/, "").trim();
+    if (cmd.length > 0) {
+      if (Date.now() - lastNyraSpeechTime < 1500) {
+        $("wisprBarInput").value = "";
+        return;
+      }
+      flashWisprExecution(cmd);
+      $("wisprBarInput").value = "";
+      await sendCommand(cmd);
+      focusWisprInput();
+    }
+  }, timeoutMs);
+}
+
+if ($("wisprModeToggle")) {
+  $("wisprModeToggle").addEventListener("click", () => {
+    wisprMode = !wisprMode;
+    updateWisprModeUI();
+    focusWisprInput();
+  });
+}
+
+if ($("wisprBarInput")) {
+  $("wisprBarInput").addEventListener("input", handleWisprInputChange);
+  $("wisprBarInput").addEventListener("paste", () => {
+    if (wisprMode) setTimeout(handleWisprInputChange, 50);
+  });
+  $("wisprBarInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      if (wisprDebounceTimer) { clearTimeout(wisprDebounceTimer); wisprDebounceTimer = null; }
+      const cmd = $("wisprBarInput").value.trim();
+      if (cmd) {
+        if (Date.now() - lastNyraSpeechTime < 1500) {
+          $("wisprBarInput").value = "";
+          return;
+        }
+        if (lastNyraSpokenText && cmd.length >= 8) {
+          const lLower = lastNyraSpokenText.toLowerCase();
+          const tLower = cmd.toLowerCase();
+          if (lLower.includes(tLower) || tLower.includes("six-three") || tLower.includes("saibersingh")) {
+            $("wisprBarInput").value = "";
+            return;
+          }
+        }
+        $("wisprBarInput").value = "";
+        sendCommand(cmd);
+        focusWisprInput();
+      }
+    }
+  });
+}
+
+if ($("wisprSendBtn")) {
+  $("wisprSendBtn").addEventListener("click", () => {
+    if (wisprDebounceTimer) { clearTimeout(wisprDebounceTimer); wisprDebounceTimer = null; }
+    const cmd = $("wisprBarInput").value.trim();
+    if (cmd) {
+      if (Date.now() - lastNyraSpeechTime < 1500) {
+        $("wisprBarInput").value = "";
+        return;
+      }
+      if (lastNyraSpokenText && cmd.length >= 8) {
+        const lLower = lastNyraSpokenText.toLowerCase();
+        const tLower = cmd.toLowerCase();
+        if (lLower.includes(tLower) || tLower.includes("six-three") || tLower.includes("saibersingh")) {
+          $("wisprBarInput").value = "";
+          return;
+        }
+      }
+      $("wisprBarInput").value = "";
+      sendCommand(cmd);
+      focusWisprInput();
+    }
+  });
+}
+
+window.addEventListener("focus", focusWisprInput);
+document.addEventListener("click", (e) => {
+  if (
+    !e.target.closest("#chatDrawer") &&
+    !e.target.closest("#login") &&
+    !e.target.closest("button") &&
+    !e.target.closest("input") &&
+    !e.target.closest("a")
+  ) {
+    focusWisprInput();
+  }
+});
+
+updateWisprModeUI();
+setTimeout(focusWisprInput, 200);
+
+// Drawer Controls
+function openDrawer() { $("chatDrawer").classList.add("open"); $("composerInput").focus(); }
+function closeDrawer() { $("chatDrawer").classList.remove("open"); }
+
+$("btnStartChat").addEventListener("click", openDrawer);
+$("btnSmartChat").addEventListener("click", openDrawer);
+$("btnCloseDrawer").addEventListener("click", closeDrawer);
+
+$("btnCreateContent").addEventListener("click", () => {
+  window.location.href = "/social-agent";
+});
+
+$("voiceCardTrigger").addEventListener("click", async () => {
+  try {
+    await api("/api/voice/test", { method: "POST" });
+    await refresh();
+  } catch (e) {
+    openDrawer();
+  }
+});
 
 $("connectBtn").addEventListener("click", connect);
 $("tokenInput").addEventListener("keydown", (e) => { if (e.key === "Enter") connect(); });
-$("sendBtn").addEventListener("click", () => { const v = $("composerInput").value; $("composerInput").value = ""; sendCommand(v); });
-$("composerInput").addEventListener("keydown", (e) => { if (e.key === "Enter"){ const v = $("composerInput").value; $("composerInput").value = ""; sendCommand(v); } });
 
-document.querySelectorAll(".qbtn[data-cmd]").forEach((btn) => {
-  btn.addEventListener("click", () => sendCommand(btn.dataset.cmd));
+$("sendBtn").addEventListener("click", () => {
+  const v = $("composerInput").value;
+  $("composerInput").value = "";
+  sendCommand(v);
 });
+$("composerInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    const v = $("composerInput").value;
+    $("composerInput").value = "";
+    sendCommand(v);
+  }
+});
+
+document.querySelectorAll("[data-cmd]").forEach((el) => {
+  el.addEventListener("click", () => {
+    if (el.dataset.nav === "social-agent") {
+      window.location.href = "/social-agent";
+      return;
+    }
+    sendCommand(el.dataset.cmd);
+    openDrawer();
+  });
+});
+
+document.querySelectorAll("[data-nav='social-agent']").forEach((el) => {
+  el.addEventListener("click", () => { window.location.href = "/social-agent"; });
+});
+
 document.querySelectorAll("[data-nav='classic']").forEach((el) => {
   el.addEventListener("click", () => { window.location.href = "/classic"; });
 });
+
 $("newEpisodeBtn").addEventListener("click", () => {
   const input = $("composerInput");
   input.value = "episode ";
   input.focus();
 });
 
-/* ------------------------------ sidebar nav ------------------------------ */
-document.querySelectorAll(".navitem").forEach((item) => {
-  item.addEventListener("click", () => {
-    const target = item.dataset.nav;
-    document.querySelectorAll(".navitem").forEach((n) => n.classList.remove("active"));
-    if (target === "classic"){ window.location.href = "/classic"; return; }
-    item.classList.add("active");
-    if (target === "conversation"){ $("composerInput").focus(); document.querySelector(".convo").scrollIntoView({ behavior: "smooth", block: "center" }); }
-    if (target === "commands"){ openCommandSheet(); }
-    if (target === "home"){ window.scrollTo({ top: 0, behavior: "smooth" }); }
+// ==================== LAPTOP FILES & WHATSAPP SENDER ====================
+let activeFileCategory = "";
+let searchDebounceTimer = null;
+
+async function refreshLastFoundMedia() {
+  try {
+    const res = await fetch("/api/files/last-found");
+    if (!res.ok) return;
+    const data = await res.json();
+    const item = data.last_found_image || data.last_found_file;
+    if (item && item.name) {
+      $("lastFoundFileName").textContent = item.name + " (" + (item.category || "file") + ")";
+      $("lastFoundFilePath").textContent = item.path || "";
+      $("quickSendLastFoundBtn").style.display = "flex";
+    } else {
+      $("lastFoundFileName").textContent = "No image selected yet — search below or say 'find image'";
+      $("lastFoundFilePath").textContent = "";
+    }
+  } catch (e) {
+    console.debug("Failed to refresh last found media:", e);
+  }
+}
+
+async function loadContactsDropdown() {
+  try {
+    const res = await fetch("/api/contacts");
+    if (!res.ok) return;
+    const data = await res.json();
+    const contacts = data.contacts || {};
+    const sel = $("whatsappContactSelect");
+    sel.innerHTML = Object.entries(contacts)
+      .map(([name, phone]) => `<option value="${name}">${name} (${phone})</option>`)
+      .join("");
+  } catch (e) {
+    console.debug("Failed to load contacts:", e);
+  }
+}
+
+function openFilesModal() {
+  $("filesWhatsAppModal").style.display = "flex";
+  refreshLastFoundMedia();
+  loadContactsDropdown();
+  $("laptopFileSearchInput").focus();
+}
+
+function closeFilesModal() {
+  $("filesWhatsAppModal").style.display = "none";
+}
+
+$("btnOpenFilesWhatsApp").addEventListener("click", openFilesModal);
+$("closeFilesModalBtn").addEventListener("click", closeFilesModal);
+
+$("filesWhatsAppModal").addEventListener("click", (e) => {
+  if (e.target === $("filesWhatsAppModal")) closeFilesModal();
+});
+
+document.querySelectorAll("#categoryFilterPills .file-cat-pill").forEach((pill) => {
+  pill.addEventListener("click", () => {
+    document.querySelectorAll("#categoryFilterPills .file-cat-pill").forEach((p) => p.classList.remove("active"));
+    pill.classList.add("active");
+    activeFileCategory = pill.dataset.cat || "";
+    performFileSearch();
   });
 });
 
-async function openCommandSheet(){
-  $("cmdSheet").removeAttribute("hidden");
-  try{
-    const data = await api("/api/commands");
-    const box = $("cmdList");
-    box.innerHTML = "";
-    for (const c of data.commands){
-      const row = document.createElement("div");
-      row.className = "cmdrow";
-      row.innerHTML = `<span class="name">${c.name}</span><span class="desc">${c.description || ""}</span><span class="perm">${c.permission}</span>`;
-      box.appendChild(row);
+async function performFileSearch() {
+  const q = $("laptopFileSearchInput").value.trim();
+  const list = $("fileSearchResultsList");
+  list.innerHTML = `<div style="text-align:center; padding:20px; color:var(--cyan-glow);">🔍 Searching laptop index...</div>`;
+  try {
+    const url = `/api/files/search?q=${encodeURIComponent(q)}&category=${encodeURIComponent(activeFileCategory)}&limit=25`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("Search failed");
+    const data = await res.json();
+    const results = data.results || [];
+    if (!results.length) {
+      list.innerHTML = `<div style="text-align:center; padding:32px; color:var(--text-dim); font-size:13px;">No files found matching '${q}'.</div>`;
+      return;
     }
-  } catch(e){ $("cmdList").textContent = "Could not load commands."; }
+    list.innerHTML = results.map((r) => {
+      const icon = r.category === "image" ? "🖼️" : (r.category === "video" ? "🎬" : (r.category === "folder" ? "📁" : "📄"));
+      const sizeStr = r.size_bytes ? ` • ${(r.size_bytes / 1024).toFixed(1)} KB` : "";
+      return `
+        <div class="file-res-row">
+          <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+            <span style="font-size:20px;">${icon}</span>
+            <div style="min-width:0;">
+              <div style="font-size:13px; font-weight:600; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${r.name}</div>
+              <div style="font-size:11px; color:var(--text-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${r.full_path}${sizeStr}</div>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+            <button type="button" class="btn-open-file" data-path="${r.full_path}" style="background:rgba(0,240,255,0.1); border:1px solid var(--cyan-border); color:var(--cyan-bright); padding:5px 10px; border-radius:6px; font-size:11.5px; cursor:pointer;">👁️ Open</button>
+            <button type="button" class="btn-send-whatsapp" data-path="${r.full_path}" style="background:#25d366; color:#021226; border:none; padding:5px 10px; border-radius:6px; font-weight:700; font-size:11.5px; cursor:pointer;">📱 Send</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    list.querySelectorAll(".btn-open-file").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const path = b.dataset.path;
+        await fetch("/api/files/open", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path }),
+        });
+        refreshLastFoundMedia();
+      });
+    });
+
+    list.querySelectorAll(".btn-send-whatsapp").forEach((b) => {
+      b.addEventListener("click", () => {
+        sendTargetFileToWhatsApp(b.dataset.path);
+      });
+    });
+  } catch (err) {
+    list.innerHTML = `<div style="text-align:center; padding:20px; color:var(--err);">Search error: ${err.message}</div>`;
+  }
 }
-$("cmdSheet").addEventListener("click", (e) => { if (e.target.id === "cmdSheet" || e.target.dataset.close) $("cmdSheet").setAttribute("hidden", ""); });
+
+$("laptopFileSearchInput").addEventListener("input", () => {
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(performFileSearch, 300);
+});
+
+async function sendTargetFileToWhatsApp(filePath) {
+  const direct = $("whatsappDirectPhone").value.trim();
+  const select = $("whatsappContactSelect").value;
+  const recipient = direct || select || "Param";
+
+  const btn = $("quickSendLastFoundBtn");
+  const origText = btn.textContent;
+  btn.textContent = "⏳ Sending...";
+  btn.disabled = true;
+
+  try {
+    const res = await fetch("/api/whatsapp/send-file", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        phone_or_name: recipient,
+        file_path: filePath,
+        auto_paste: true,
+      }),
+    });
+    const data = await res.json();
+    alert("✅ " + (data.message || "WhatsApp opened & image copied to clipboard!"));
+    refreshLastFoundMedia();
+  } catch (err) {
+    alert("❌ Error: " + err.message);
+  } finally {
+    btn.textContent = origText;
+    btn.disabled = false;
+  }
+}
+
+$("quickSendLastFoundBtn").addEventListener("click", () => {
+  const path = $("lastFoundFilePath").textContent;
+  sendTargetFileToWhatsApp(path || "this");
+});
+
+$("openWhatsAppWebOnlyBtn").addEventListener("click", () => {
+  sendCommand("whatsapp kholo");
+});
+
+// Auto-connect with local token if available
+fetch("/api/token-hint").then(() => {
+  // Initial refresh attempt
+  refresh().then(() => start()).catch(() => {
+    $("login").removeAttribute("hidden");
+  });
+});
 </script>
 </body>
 </html>

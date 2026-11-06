@@ -99,8 +99,8 @@ class TestWatchScreenHandler:
         """Screenshot captured → Gemini replies → handler returns the reply."""
         ctx = _make_ctx()
         with (
-            patch("app.ai.commands.capture_screen_jpeg", return_value=FAKE_JPEG),
-            patch("app.ai.commands.describe_image", return_value=FAKE_VISION_REPLY),
+            patch("app.vision.capture.capture_screen_jpeg", return_value=FAKE_JPEG),
+            patch("app.vision.gemini_vision.describe_image", return_value=FAKE_VISION_REPLY),
         ):
             m = self.cmd.match("screen vekh")
             result = self.cmd.handle(m, ctx)
@@ -112,7 +112,7 @@ class TestWatchScreenHandler:
 
         ctx = _make_ctx()
         with patch(
-            "app.ai.commands.capture_screen_jpeg",
+            "app.vision.capture.capture_screen_jpeg",
             side_effect=CaptureError("Screenshot library install nai hoyi Sir."),
         ):
             m = self.cmd.match("screen check karo")
@@ -130,8 +130,8 @@ class TestWatchScreenHandler:
             return "Test answer."
 
         with (
-            patch("app.ai.commands.capture_screen_jpeg", return_value=FAKE_JPEG),
-            patch("app.ai.commands.describe_image", side_effect=fake_describe),
+            patch("app.vision.capture.capture_screen_jpeg", return_value=FAKE_JPEG),
+            patch("app.vision.gemini_vision.describe_image", side_effect=fake_describe),
         ):
             m = self.cmd.match("screen vekh")
             self.cmd.handle(m, ctx)
@@ -149,8 +149,8 @@ class TestWatchScreenHandler:
             return "Test answer."
 
         with (
-            patch("app.ai.commands.capture_screen_jpeg", return_value=FAKE_JPEG),
-            patch("app.ai.commands.describe_image", side_effect=fake_describe),
+            patch("app.vision.capture.capture_screen_jpeg", return_value=FAKE_JPEG),
+            patch("app.vision.gemini_vision.describe_image", side_effect=fake_describe),
         ):
             m = self.cmd.match("screen vekh ki chal reha")
             self.cmd.handle(m, ctx)
@@ -164,33 +164,32 @@ class TestWatchScreenHandler:
 
 class TestCaptureScreenJpeg:
     def test_mss_happy_path(self):
-        """When mss + Pillow are available, returns JPEG bytes."""
+        """When mss + Pillow are available, returns JPEG bytes of the
+        primary monitor (monitors[1]; [0] is the all-in-one screen)."""
+        pytest.importorskip("PIL")
         fake_shot = MagicMock()
-        fake_shot.size = (1920, 1080)
-        fake_shot.bgra = b"\x00" * (1920 * 1080 * 4)
+        fake_shot.size = (4, 4)
+        fake_shot.bgra = b"\x00" * (4 * 4 * 4)  # real-sized BGRX pixels
 
         fake_sct = MagicMock()
         fake_sct.monitors = [
-            {"top": 0, "left": 0, "width": 3840, "height": 1080},
-            {"top": 0, "left": 0, "width": 1920, "height": 1080},
+            {"top": 0, "left": 0, "width": 8, "height": 4},
+            {"top": 0, "left": 0, "width": 4, "height": 4},
         ]
         fake_sct.grab.return_value = fake_shot
         fake_sct.__enter__ = MagicMock(return_value=fake_sct)
         fake_sct.__exit__ = MagicMock(return_value=False)
-
         fake_mss_mod = MagicMock()
         fake_mss_mod.mss.return_value = fake_sct
 
-        # We need a real PIL.Image to produce bytes, so mock at the mss level
         import sys
+        from app.vision import capture
+        # capture imports mss lazily -- no module reload needed (a reload
+        # created a new CaptureError class and broke later tests).
         with patch.dict(sys.modules, {"mss": fake_mss_mod}):
-            # Force reimport
-            import importlib
-            from app.vision import capture
-            importlib.reload(capture)
-            # This will fail because fake_shot.bgra isn't real pixel data,
-            # so mss path will raise, then fall through to ImageGrab fallback.
-            # That's fine -- the fallback test below covers the real path.
+            result = capture.capture_screen_jpeg()
+        assert result[:2] == b"\xff\xd8"
+        fake_sct.grab.assert_called_once_with(fake_sct.monitors[1])
 
     def test_no_libraries_raises_capture_error(self):
         """When neither mss nor Pillow is installed, CaptureError is raised."""
@@ -198,17 +197,17 @@ class TestCaptureScreenJpeg:
 
         import sys
         # Hide both mss and PIL
+        # capture_screen_jpeg() imports mss/PIL inside the function, so hiding
+        # them in sys.modules is enough. (Reloading the module made a NEW
+        # CaptureError class that no longer matched the one imported above.)
+        from app.vision import capture
         with patch.dict(sys.modules, {"mss": None, "PIL": None, "PIL.ImageGrab": None, "PIL.Image": None}):
-            import importlib
-            from app.vision import capture
-            importlib.reload(capture)
             with pytest.raises(CaptureError, match="install nai hoyi"):
                 capture.capture_screen_jpeg()
-            # Restore
-            importlib.reload(capture)
 
     def test_imagegrab_fallback(self):
         """When mss is missing but Pillow ImageGrab works, returns JPEG bytes."""
+        pytest.importorskip("PIL")  # optional dependency (pip install Pillow)
         import io
         from PIL import Image
 

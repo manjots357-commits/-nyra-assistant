@@ -27,6 +27,7 @@ from app.core.logging_setup import get_logger
 from app.voice.conversation_state import conversation_state
 from app.voice.errors import VoiceError
 from app.voice.microphone import record_audio
+from app.voice.speaker_verify import speaker_gate
 from app.voice.state import VoiceState, voice_state
 from app.voice.stt import get_stt_provider
 from app.voice.tts import get_tts_provider
@@ -136,7 +137,13 @@ def run_voice_test(
         conversation_state.add_user_turn(transcript)
         log_activity("voice", "Transcription complete", transcript or "(empty)")
 
-        response = _build_response(transcript, command_context=command_context)
+        # Voice lock: "verify my voice"/"lock" phrases, and nothing at all
+        # runs while NYRA is locked (app/voice/speaker_verify.py).
+        gate_reply = speaker_gate.special_reply(transcript, audio) or speaker_gate.blocked_reply(transcript)
+        if gate_reply is not None:
+            response = gate_reply
+        else:
+            response = _build_response(transcript, command_context=command_context)
         voice_state.set_result(response=response)
 
         if speak:

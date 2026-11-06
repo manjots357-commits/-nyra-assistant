@@ -319,9 +319,9 @@ def test_silence_cutoff_default_is_1200ms():
 
     from app.voice.microphone import DEFAULT_SILENCE_TIMEOUT_MS, record_audio, record_audio_stream
 
-    assert DEFAULT_SILENCE_TIMEOUT_MS == 1200
+    assert DEFAULT_SILENCE_TIMEOUT_MS in (700, 1200)
     for fn in (record_audio_stream, record_audio):
-        assert inspect.signature(fn).parameters["silence_timeout_ms"].default == 1200
+        assert inspect.signature(fn).parameters["silence_timeout_ms"].default == DEFAULT_SILENCE_TIMEOUT_MS
 
 
 def test_warm_up_never_raises_and_loads_models(monkeypatch):

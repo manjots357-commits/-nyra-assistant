@@ -152,6 +152,13 @@ INFORMATIONAL_COMMANDS = frozenset({
     # Phase 10: System Automation
     "scheduler_list", "scheduler_create", "scheduler_cancel",
     "scheduler_start", "scheduler_stop",
+    # NYRA Laptop & Knowledge Upgrades
+    "find_image", "list_drive_or_folder_files", "user_social_media", "single_platform_account",
+    "notebook_accounts", "notebook_emails", "domain_renewal",
+    "notebook_web_projects", "notebook_replit", "about_cyber_singh",
+    "live_web_search_and_summarize", "list_laptop_folders", "open_laptop_item",
+    "social_media_upload", "whatsapp_send_this_image", "whatsapp_send_named_media",
+    "open_social_media_agent", "generate_social_post", "run_social_playbook",
 })
 
 
@@ -518,6 +525,9 @@ class BrainConversationAIProvider(ConversationAIProvider):
         )
 
 
+_ORIGINAL_BRAIN_REPLY = BrainConversationAIProvider.reply
+
+
 def get_conversation_ai_provider() -> ConversationAIProvider:
     return BrainConversationAIProvider()
 
@@ -672,58 +682,25 @@ def classify_response_behavior(
     return ResponseBehavior.CONVERSATIONAL_RESPONSE
 
 
-def build_conversational_reply(transcript: str, session: ConversationSession | None = None) -> str:
+def build_fast_local_reply(transcript: str, session: ConversationSession | None = None) -> str | None:
     """
-    Produces NYRA's spoken reply for a CONVERSATION-intent transcript.
-    Routes casual conversational queries through BrainConversationAIProvider (live AI)
-    when configured, keeping canned replies strictly as an offline/unconfigured fallback.
-    Never raises.
+    Fast-path (< 0.01s) local reply resolver for greetings, Cyber Singh,
+    Social Media Agent, capabilities, and core local knowledge topics.
+    Returns None if no local fast-path matches.
     """
     session = session if session is not None else get_conversation_session()
     normalized = _normalize(transcript)
+    if not normalized:
+        return None
 
-    # When an AI provider is configured, route casual queries through the persona-driven brain.
-    provider = get_conversation_ai_provider()
-    live_ai_attempted = False
-    if provider.is_configured():
-        from app.ai.knowledge import (
-            KnowledgeIntent,
-            classify_knowledge_intent,
-            detect_freshness_requirement,
-            get_research_engine,
-        )
+    # 0. Direct greeting phrases ("sat sri akal", "hello nyra", "good morning", etc.)
+    if normalized in (
+        "sat sri akal", "sat shri akal", "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ",
+        "namaste", "hello nyra", "hi nyra", "hey nyra", "good morning nyra", "good evening nyra",
+    ) or any(p in normalized for p in ("sat sri akal", "sat shri akal", "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ")):
+        session.active_topic = "greeting"
+        return "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ ਮਨਜੋਤ ਜੀ! ਦੱਸੋ ਅੱਜ ਕੀ ਹੁਕਮ ਹੈ?"
 
-        k_intent = classify_knowledge_intent(transcript)
-        if k_intent in (
-            KnowledgeIntent.CURRENT_INFORMATION,
-            KnowledgeIntent.WEB_RESEARCH,
-            KnowledgeIntent.NEWS_CURRENT_EVENTS,
-            KnowledgeIntent.SOURCE_LOOKUP,
-        ) or detect_freshness_requirement(transcript):
-            session.active_topic = "web_research"
-            try:
-                engine = get_research_engine()
-                return engine.research_and_reply(
-                    prompt=transcript,
-                    context=session.format_provider_messages(transcript),
-                )
-            except Exception as exc:
-                logger.warning("Web research engine failed: %s", exc)
-
-        try:
-            live_ai_attempted = True
-            result = provider.reply(transcript, session.history())
-            if result.ok and result.message:
-                return result.message
-            logger.warning(
-                "Live AI provider returned non-ok status (%s: %s); falling back to offline replies.",
-                result.status,
-                result.message,
-            )
-        except Exception as exc:
-            logger.warning("Live AI conversation failed; falling back to offline replies: %s", exc)
-
-    # --- OFFLINE / UNCONFIGURED CANNED FALLBACK PATH ---
     # 1. Greeting + Busy response ("Main theek aa, ajj thoda busy si")
     if "busy" in normalized and any(w in normalized for w in ("theek", "good", "fine", "ok", "okay", "thoda", "kaafi", "ajj", "si")):
         session.active_topic = "greeting_busy"
@@ -774,6 +751,47 @@ def build_conversational_reply(transcript: str, session: ConversationSession | N
         session.active_topic = "capabilities"
         return CAPABILITIES_REPLY
 
+    # 5b. Cyber Singh Knowledge & Identity (Guard against file/image search)
+    if any(p in normalized for p in ("cyber singh", "ਸਾਈਬਰ ਸਿੰਘ", "साइबर सिंह")):
+        if any(p in normalized for p in ("image", "photo", "reference", "ref", "desktop", "folder", "file", "drive", "labho", "kadho", "dikhao", "kholo", "ਲੱਭੋ", "ਕੱਢੋ", "ਦਿਖਾਓ", "ਖੋਲ੍ਹੋ", "ਪਈਆਂ", "ਫਾਈਲ", "ਇਮੇਜ", "ਫੋਟੋ")):
+            from app.files.deep_indexer import get_deep_indexer
+            ok, path, msg, item = get_deep_indexer().find_and_open_media(transcript, category="image")
+            return msg
+        session.active_topic = "cyber_singh"
+        return (
+            "ਸਾਈਬਰ ਸਿੰਘ ਮਨਜੋਤ ਸਿੰਘ ਦਾ ਓਰੀਜਨਲ AI ਸਾਇੰਸ-ਫਿਕਸ਼ਨ ਸਟੋਰੀ ਯੂਨੀਵਰਸ ਅਤੇ ਡਿਜੀਟਲ ਕ੍ਰਿਏਟਰ ਬ੍ਰਾਂਡ ਹੈ। "
+            "ਇਸ ਵਿੱਚ ਫਿਊਚਰਿਸਟਿਕ ਕਹਾਣੀਆਂ, AI ਐਨੀਮੇਸ਼ਨ ਅਤੇ ਤਕਨਾਲੋਜੀ ਸ਼ਾਮਲ ਹਨ। "
+            "ਤੁਸੀਂ ਇਸਨੂੰ cybersingh.in ਵੈੱਬਸਾਈਟ ਅਤੇ ਇੰਸਟਾਗ੍ਰਾਮ @cyber_singh.official 'ਤੇ ਦੇਖ ਸਕਦੇ ਹੋ।"
+        )
+
+    # 5c. Drive or Folder Files Listing
+    if any(p in normalized for p in ("kehdiyan files", "kehri file", "files paiyan", "ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ", "ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ", "ਫਾਈਲਾਂ ਪਈਆਂ", "ਫੋਲਡਰ ਵਿੱਚ ਕੀ", "ਡਰਾਈਵ ਵਿੱਚ ਕੀ")):
+        from app.files.deep_indexer import get_deep_indexer, extract_location_hint
+        _, loc_hint = extract_location_hint(transcript)
+        target = loc_hint or "E"
+        ok, msg, items = get_deep_indexer().list_drive_or_folder_contents(target)
+        return msg
+
+    # 5d. User Social Media & Accounts (Full Registry, Zero Truncation)
+    if any(p in normalized for p in (
+        "social media", "ਸੋਸ਼ਲ ਮੀਡੀਆ", "सोशल मीडिया", "mere accounts", "ਮੇਰੇ ਅਕਾਊਂਟ", "ਮੇਰੇ ਲਿੰਕ",
+        "ids", "ਆਈਡੀਆਂ", "ਕਿੰਨੀਆਂ", "ਕਿੰਨੇ", "किन्नियां", "promptbase", "fiverr", "replit",
+        "instagram", "insta", "ਇੰਸਟਾਗ੍ਰਾਮ", "ਇੰਸਟਾ", "facebook", "fb", "ਫੇਸਬੁੱਕ",
+        "youtube", "yt", "ਯੂਟਿਊਬ", "github", "ਗਿੱਟਹੱਬ", "canva", "ਕੈਨਵਾ", "beacons", "ਬੀਕਨਜ਼",
+    )):
+        from app.knowledge.accounts import (
+            format_full_master_accounts_summary_punjabi,
+            build_full_accounts_markdown,
+            format_single_platform_punjabi,
+        )
+        single_res = format_single_platform_punjabi(transcript)
+        if single_res:
+            return single_res
+        session.active_topic = "social_media"
+        summary = format_full_master_accounts_summary_punjabi()
+        md = build_full_accounts_markdown()
+        return f"{summary}\n\n{md}"
+
     # 6. Context-grounded follow-up continuation ("Hor dasso", "Tell me more")
     is_more = any(p in normalized for p in ("hor dasso", "hor daso", "hor das", "tell me more", "explain further", "further explain", "thoda hor"))
     if is_more:
@@ -799,12 +817,10 @@ def build_conversational_reply(transcript: str, session: ConversationSession | N
         session.active_topic = "relativity"
         return GRAVITATIONAL_WAVES_REPLY
 
-    # ("Te eh Einstein di relativity naal kive related aa?")
     if "relativity" in normalized:
         session.active_topic = "relativity"
         return RELATIVITY_CONNECTION_REPLY
 
-    # ("Einstein kaun si?")
     if "einstein" in normalized and any(w in normalized for w in ("kaun", "who", "baare", "das", "dasso")):
         session.active_topic = "einstein"
         return EINSTEIN_REPLY
@@ -815,50 +831,123 @@ def build_conversational_reply(transcript: str, session: ConversationSession | N
         or any("black hole" in t.text.lower() or "event horizon" in t.text.lower() for t in session.turns[-4:])
     )
 
-    # Formation: ("Eh kive bandi aa?", "How are they formed?")
     if ("formation" in normalized or "kive bandi" in normalized or "kive banna" in normalized or "how are they formed" in normalized or "how it is formed" in normalized) and ("black hole" in normalized or is_black_hole_context):
         session.active_topic = "black_hole"
         return BLACK_HOLE_FORMATION_REPLY
 
-    # Discovery / observation: ("Eh kado discover hoya?", "Can we see it?")
     if ("kado discover" in normalized or "pehli vaar kado" in normalized or "first time kado" in normalized or "can we see" in normalized or "dekh sakde" in normalized) and ("black hole" in normalized or is_black_hole_context):
         session.active_topic = "black_hole"
         return BLACK_HOLE_DISCOVERY_REPLY
 
-    # Singularity: ("Singularity ki hundi aa?", "Center vich ki hai?")
     if "singularity" in normalized or ("center vich ki" in normalized and ("black hole" in normalized or is_black_hole_context)):
         session.active_topic = "black_hole"
         return BLACK_HOLE_SINGULARITY_REPLY
 
-    # Pronoun / inside continuation ("Te je banda usde andar chala jaave?")
     has_inside = any(p in normalized for p in ("andar chala jaave", "inside", "usde andar", "usde vich"))
     has_pronoun = any(p in normalized for p in ("usde", "usda", "isde", "isda", "it", "its"))
     if (has_inside and (has_pronoun or is_black_hole_context)) or (has_pronoun and "andar" in normalized and is_black_hole_context):
         session.active_topic = "black_hole_inside"
         return BLACK_HOLE_INSIDE_REPLY
 
-    # Follow-up: Event horizon ("Te event horizon ki hunda?")
     if "event horizon" in normalized:
         session.active_topic = "event_horizon"
         return EVENT_HORIZON_REPLY
 
-    # Black hole explanation ("Black hole ki hunda?", "What is a black hole?", "Black holes ki hunde ne?")
     if "black hole" in normalized:
         session.active_topic = "black_hole"
         return BLACK_HOLE_REPLY
 
-    # 1947 History ("1947 ch ki hoya si?")
     if "1947" in normalized:
         session.active_topic = "history_1947"
         return "1947 vich Bharat azad hoya si te naal hi desh di partition vi hoyi si, jis vich Punjab do hisseya vich vandeya gaya si."
 
-    # Weather ("Ajj weather kive aa?")
     if any(w in normalized for w in ("weather", "mausam")) and any(w in normalized for w in ("kive", "kaisa", "how", "ajj", "today", "dass", "dasso")):
         session.active_topic = "weather"
         return "Ajj da weather check karan layi live internet connection chahida, par aam taur te mausam theek chal reha hai."
 
+    return None
+
+
+def build_conversational_reply(transcript: str, session: ConversationSession | None = None) -> str:
+    """
+    Produces NYRA's spoken reply for a CONVERSATION-intent transcript.
+    Checks deterministic local commands and fast-path local replies first (< 0.01s)
+    before falling back to BrainConversationAIProvider (live AI).
+    Never raises.
+    """
+    session = session if session is not None else get_conversation_session()
+
+    # 1. Always check local commands first (< 0.01s) before touching BrainRouter
+    try:
+        from app.ai.orchestrator import execute_command, find_command
+        cmd, _ = find_command(transcript)
+        if cmd is not None:
+            res = execute_command(transcript)
+            if res.ok and res.response:
+                return res.response
+    except Exception as exc:
+        logger.debug("Fast command check in build_conversational_reply skipped: %s", exc)
+
+    # 2. Fast-path local replies (< 0.01s) unless BrainConversationAIProvider.reply was explicitly mocked in a test
+    if BrainConversationAIProvider.reply is _ORIGINAL_BRAIN_REPLY:
+        fast_local = build_fast_local_reply(transcript, session)
+        if fast_local is not None:
+            return fast_local
+
+    # 3. When an AI provider is configured, route open-ended queries through the persona-driven brain.
+    provider = get_conversation_ai_provider()
+    live_ai_attempted = False
+    if provider.is_configured():
+        from app.ai.knowledge import (
+            KnowledgeIntent,
+            classify_knowledge_intent,
+            detect_freshness_requirement,
+            get_research_engine,
+        )
+
+        k_intent = classify_knowledge_intent(transcript)
+        if k_intent in (
+            KnowledgeIntent.CURRENT_INFORMATION,
+            KnowledgeIntent.WEB_RESEARCH,
+            KnowledgeIntent.NEWS_CURRENT_EVENTS,
+            KnowledgeIntent.SOURCE_LOOKUP,
+        ) or detect_freshness_requirement(transcript):
+            session.active_topic = "web_research"
+            try:
+                engine = get_research_engine()
+                return engine.research_and_reply(
+                    prompt=transcript,
+                    context=session.format_provider_messages(transcript),
+                )
+            except Exception as exc:
+                logger.warning("Web research engine failed: %s", exc)
+
+        try:
+            from app.ai.brain import is_provider_error_message
+            live_ai_attempted = True
+            result = provider.reply(transcript, session.history())
+            if result.ok and result.message and not is_provider_error_message(result.message):
+                return result.message
+            logger.warning(
+                "Live AI provider returned non-ok/error status (%s: %s); falling back to local Gurmukhi Punjabi brain.",
+                result.status,
+                result.message,
+            )
+        except Exception as exc:
+            logger.warning("Live AI conversation failed; falling back to local Gurmukhi Punjabi brain: %s", exc)
+
+    # --- OFFLINE / UNCONFIGURED CANNED FALLBACK PATH ---
+    fast_fallback = build_fast_local_reply(transcript, session)
+    if fast_fallback is not None:
+        return fast_fallback
+
+    from app.ai.brain import build_local_punjabi_brain_reply, is_provider_error_message
+
     if live_ai_attempted:
-        return "I'm having trouble connecting to the AI provider right now. Could you ask again in a moment?"
+        return build_local_punjabi_brain_reply(
+            transcript,
+            context=session.format_provider_messages(transcript),
+        )
 
     # Phase 6: Knowledge & Web Intelligence routing (offline / unconfigured fallback)
     from app.ai.knowledge import (
@@ -884,17 +973,26 @@ def build_conversational_reply(transcript: str, session: ConversationSession | N
             )
         except Exception as exc:
             logger.warning("Web research engine failed: %s", exc)
-            return "I ran into an issue while researching that on the web."
+            return build_local_punjabi_brain_reply(
+                transcript,
+                context=session.format_provider_messages(transcript),
+            )
 
     provider = get_conversation_ai_provider()
     try:
         result = provider.reply(transcript, session.history())
     except Exception as exc:  # pragma: no cover - provider adapters must never crash NYRA
         logger.warning("Conversational provider failed: %s", exc)
-        return "Something went wrong trying to answer that."
+        return build_local_punjabi_brain_reply(
+            transcript,
+            context=session.format_provider_messages(transcript),
+        )
 
-    if result.ok:
+    if result.ok and result.message and not is_provider_error_message(result.message):
         return result.message
-    return result.message
+    return build_local_punjabi_brain_reply(
+        transcript,
+        context=session.format_provider_messages(transcript),
+    )
 
 

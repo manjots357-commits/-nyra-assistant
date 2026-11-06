@@ -438,16 +438,17 @@ class TestSpotifyCommandPatterns(unittest.TestCase):
         self.assertIsNotNone(self._match(pattern, "go back a track"))
 
     def test_spotify_volume_patterns(self):
-        pattern = (
-            r"\bspotify\s+volume\s+(?P<vol>\d+)\b"
-            r"|\b(?:spotify\s+)?volume\s+(?:set\s+)?(?:to\s+)?(?P<vol2>\d+)\s*%?\b"
-        )
+        from app.ai.commands import COMMAND_REGISTRY
+
+        pattern = next(c for c in COMMAND_REGISTRY if c.name == "spotify_volume").pattern.pattern
         m = self._match(pattern, "spotify volume 70")
         self.assertIsNotNone(m)
-        m = self._match(pattern, "volume 50")
+        m = self._match(pattern, "spotify volume set to 80%")
         self.assertIsNotNone(m)
-        m = self._match(pattern, "volume set to 80%")
+        m = self._match(pattern, "set spotify volume to 30")
         self.assertIsNotNone(m)
+        # Plain "volume 50" is the SYSTEM volume, never Spotify.
+        self.assertIsNone(self._match(pattern, "volume 50"))
 
     def test_spotify_search_play_patterns(self):
         pattern = (
