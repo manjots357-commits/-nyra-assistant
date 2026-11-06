@@ -1,0 +1,55 @@
+name: Bug Report
+description: Create a report to help us improve NYRA ASSISTANT
+title: "[BUG]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report an issue!
+        **Reminder:** Never include API keys, secrets, tokens, or personal identifiers in this report.
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: A clear and concise description of what the bug is.
+      placeholder: Describe the problem...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: What steps led to the issue?
+      placeholder: |
+        1. Run 'python main.py'
+        2. Speak wake word 'nyra wake up'
+        3. Give voice command '...'
+        4. See error...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment Info
+      description: Details about your environment.
+      value: |
+        - OS: Windows 10/11
+        - Python Version: e.g. 3.12.7
+        - STT Provider: local / gemini
+        - TTS Provider: edge / elevenlabs / local
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Log Output
+      description: Paste any sanitized log snippets here (ensure API keys are not present).
+      render: shell
