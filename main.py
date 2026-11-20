@@ -21,6 +21,7 @@ starting anything:
 from __future__ import annotations
 
 import asyncio
+import os
 import socket
 import sys
 import threading
@@ -43,6 +44,12 @@ _browser_launch_lock = threading.Lock()
 
 def open_dashboard_browser_once(url: str) -> bool:
     """Ensures the browser is only opened ONCE per process run."""
+    # When supervised (start_nyra.bat auto-restart), skip re-opening the
+    # browser on every restart -- the already-open dashboard/avatar tab
+    # reconnects on its own, so a crash loop never spawns new tabs.
+    if os.getenv("NYRA_NO_BROWSER"):
+        logger.info("NYRA_NO_BROWSER set; skipping browser auto-launch.")
+        return False
     global _browser_opened
     with _browser_launch_lock:
         if _browser_opened:
