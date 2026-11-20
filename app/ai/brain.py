@@ -104,6 +104,36 @@ def is_provider_error_message(text: str | None) -> bool:
     return any(snippet in lowered for snippet in FORBIDDEN_PROVIDER_ERROR_SNIPPETS)
 
 
+_KW_PATTERN_CACHE: dict[str, re.Pattern] = {}
+
+
+def _kw_in(keyword: str, lowered: str) -> bool:
+    """Keyword match for the local brain. ASCII keywords must match as whole
+    words (an optional plural "s"/"es" is allowed), so "ai" no longer fires on
+    "waiting" and "param" no longer fires on "parameter". Gurmukhi/Devanagari
+    keywords keep plain substring matching (word boundaries are unreliable
+    across combining vowel signs)."""
+    if not keyword.isascii():
+        return keyword in lowered
+    pattern = _KW_PATTERN_CACHE.get(keyword)
+    if pattern is None:
+        pattern = re.compile(r"(?<![a-z0-9])" + re.escape(keyword) + r"(?:e?s)?(?![a-z0-9])")
+        _KW_PATTERN_CACHE[keyword] = pattern
+    return bool(pattern.search(lowered))
+
+
+# Explicit follow-up phrases ("tell me more") -- the only case where the local
+# brain re-uses the previous user turn's topic.
+_FOLLOW_UP_PHRASES = ("hor dasso", "hor dass", "tell me more", "aur batao", "more details", "ਹੋਰ ਦੱਸੋ", "ਹੋਰ ਦੱਸ")
+
+_GENERIC_REPLY_TEMPLATES = (
+    "ਹਾਂਜੀ ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ ਜੀ, ਮੈਂ ਸੁਣਿਆ: \"{p}\"। ਸਾਈਬਰ ਸਿੰਘ ਤੇ /social-agent ਦੀ ਟੀਮ ਤਿਆਰ ਹੈ — ਦੱਸੋ ਜੀ, ਅੱਗੇ ਕੀ ਕਰੀਏ?",
+    "ਠੀਕ ਹੈ ਮਨਜੋਤ ਸਿੰਘ ਜੀ, \"{p}\" — ਇਸ ਬਾਰੇ ਥੋੜ੍ਹਾ ਹੋਰ ਦੱਸੋ? ਸਾਈਬਰ ਸਿੰਘ ਦੇ ਕੰਮ ਜਾਂ /social-agent ਦਾ ਕੋਈ ਕੰਮ ਵੀ ਦੱਸ ਸਕਦੇ ਹੋ।",
+    "ਸਮਝ ਗਈ ਮਨਜੋਤ ਸਿੰਘ ਜੀ (\"{p}\")। ਕੋਈ ਲੈਪਟਾਪ ਕਮਾਂਡ, ਸਾਈਬਰ ਸਿੰਘ ਦਾ ਕੰਟੈਂਟ ਜਾਂ /social-agent ਪਲੇਬੁੱਕ — ਕੀ ਸ਼ੁਰੂ ਕਰੀਏ?",
+)
+_generic_reply_index = 0
+
+
 def match_local_punjabi_brain_topic(prompt: str) -> str | None:
     """
     Matches specific domain topics known by NYRA's local Gurmukhi Punjabi brain:
@@ -122,7 +152,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
 
     # 1. Domain renewal details
     if any(
-        k in lowered
+        _kw_in(k, lowered)
         for k in (
             "domain kadon",
             "domain renew",
@@ -143,7 +173,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
 
     # 1b. Email mappings across services
     if any(
-        k in lowered
+        _kw_in(k, lowered)
         for k in (
             "kehri email",
             "kehdi email",
@@ -164,7 +194,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
 
     # 1c. 8 Practical Web Projects & Notion Portfolio
     if any(
-        k in lowered
+        _kw_in(k, lowered)
         for k in (
             "web project",
             "web projects",
@@ -184,7 +214,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
             pass
 
     # 1d. Replit accounts & projects
-    if any(k in lowered for k in ("replit", "ਰੈਪਲਿਟ")):
+    if any(_kw_in(k, lowered) for k in ("replit", "ਰੈਪਲਿਟ")):
         try:
             from app.knowledge.accounts import format_replit_projects_punjabi
             return format_replit_projects_punjabi()
@@ -193,7 +223,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
 
     # 1e. Master accounts overview
     if any(
-        k in lowered
+        _kw_in(k, lowered)
         for k in (
             "saare accounts",
             "mere accounts",
@@ -215,7 +245,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
 
     # 1f. AI Social Media Agent Team (/social-agent, 9 agents, 8 playbooks, 27 Brand OS templates)
     if any(
-        k in lowered
+        _kw_in(k, lowered)
         for k in (
             "social media agent",
             "social agent",
@@ -247,7 +277,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
 
     # 2. Manjot Singh (Param) identity & background
     if any(
-        k in lowered
+        _kw_in(k, lowered)
         for k in (
             "manjot",
             "ਮਨਜੋਤ",
@@ -273,7 +303,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
 
     # 3. Cyber Singh brand & sci-fi universe (Guard against file/image search)
     if any(
-        k in lowered
+        _kw_in(k, lowered)
         for k in (
             "cyber singh",
             "cybersingh",
@@ -285,7 +315,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
             "ਸਾਇੰਸ ਫਿਕਸ਼ਨ",
         )
     ):
-        if any(k in lowered for k in ("image", "photo", "reference", "ref", "desktop", "folder", "file", "drive", "labho", "kadho", "dikhao", "kholo", "ਲੱਭੋ", "ਕੱਢੋ", "ਦਿਖਾਓ", "ਖੋਲ੍ਹੋ", "ਪਈਆਂ", "ਫਾਈਲ", "ਇਮੇਜ", "ਫੋਟੋ")):
+        if any(_kw_in(k, lowered) for k in ("image", "photo", "reference", "ref", "desktop", "folder", "file", "drive", "labho", "kadho", "dikhao", "kholo", "ਲੱਭੋ", "ਕੱਢੋ", "ਦਿਖਾਓ", "ਖੋਲ੍ਹੋ", "ਪਈਆਂ", "ਫਾਈਲ", "ਇਮੇਜ", "ਫੋਟੋ")):
             from app.files.deep_indexer import get_deep_indexer
             ok, path, msg, item = get_deep_indexer().find_and_open_media(prompt, category="image")
             return msg
@@ -296,7 +326,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
         )
 
     # 3b. Drive or Folder Files Listing
-    if any(k in lowered for k in ("e folder", "e drive", "e ਫੋਲਡਰ", "e ਡਰਾਈਵ", "ਈ ਫੋਲਡਰ", "ਈ ਡਰਾਈਵ", "ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ", "ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ", "files paiyan", "folder vich ki hai", "ਫਾਈਲਾਂ ਪਈਆਂ")):
+    if any(_kw_in(k, lowered) for k in ("e folder", "e drive", "e ਫੋਲਡਰ", "e ਡਰਾਈਵ", "ਈ ਫੋਲਡਰ", "ਈ ਡਰਾਈਵ", "ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ", "ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ", "files paiyan", "folder vich ki hai", "ਫਾਈਲਾਂ ਪਈਆਂ")):
         from app.files.deep_indexer import get_deep_indexer, extract_location_hint
         _, loc_hint = extract_location_hint(prompt)
         target = loc_hint or "E"
@@ -305,7 +335,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
 
     # 4. Connected Social Accounts & Platforms
     if any(
-        k in lowered
+        _kw_in(k, lowered)
         for k in (
             "social media",
             "ਸੋਸ਼ਲ ਮੀਡੀਆ",
@@ -357,7 +387,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
 
     # 5. Time / Date / Day queries
     if any(
-        k in lowered
+        _kw_in(k, lowered)
         for k in (
             "time ki",
             "ki time",
@@ -380,7 +410,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
 
     # 6. Greetings, well-being, & NYRA identity
     if any(
-        k in lowered
+        _kw_in(k, lowered)
         for k in (
             "sat sri akal",
             "sat shri akal",
@@ -403,7 +433,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
         )
 
     if any(
-        k in lowered
+        _kw_in(k, lowered)
         for k in (
             "tu kaun",
             "tussi kaun",
@@ -423,7 +453,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
 
     # 7. Content ideas, viral hooks, scripts, coding, & daily workflow
     if any(
-        k in lowered
+        _kw_in(k, lowered)
         for k in (
             "hook",
             "script",
@@ -466,9 +496,15 @@ def build_local_punjabi_brain_reply(prompt: str, context: list[dict] | None = No
     if matched:
         return matched
 
-    # Check recent conversation context if follow-up question ("hor dasso", "tell me more", etc.)
-    if context:
+    # Re-use an earlier topic ONLY on an explicit follow-up ("hor dasso",
+    # "tell me more"), and only from the user's own turns. Matching NYRA's own
+    # previous replies (which mention Cyber Singh / /social-agent) made every
+    # unmatched utterance replay the same canned answer in a loop.
+    lowered_prompt = (prompt or "").lower()
+    if context and any(p in lowered_prompt for p in _FOLLOW_UP_PHRASES):
         for turn in reversed(context[-4:]):
+            if (turn.get("role") or "user") != "user":
+                continue
             prev_text = (turn.get("content") or turn.get("text") or "").strip()
             if prev_text:
                 ctx_match = match_local_punjabi_brain_topic(prev_text)
@@ -479,11 +515,11 @@ def build_local_punjabi_brain_reply(prompt: str, context: list[dict] | None = No
     if len(clean_prompt) > 80:
         clean_prompt = clean_prompt[:80] + "..."
 
-    return (
-        f"ਹਾਂਜੀ ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ ਜੀ, ਮੈਂ ਤੁਹਾਡੀ ਗੱਲ ਸਮਝ ਗਈ ਹਾਂ ({clean_prompt or 'ਤੁਹਾਡਾ ਹੁਕਮ'})। "
-        "ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official), ਤੁਹਾਡੇ ਸਾਰੇ ਕਨੈਕਟਡ ਸੋਸ਼ਲ ਅਕਾਊਂਟਸ "
-        "ਅਤੇ /social-agent ਦੇ 9 ਏਜੰਟ, 8 ਪਲੇਬੁੱਕਸ ਤੇ 27 ਬ੍ਰਾਂਡ OS ਟੈਂਪਲੇਟਸ ਤੁਹਾਡੀ ਸੇਵਾ ਵਿੱਚ ਹਾਜ਼ਰ ਹਨ — ਦੱਸੋ ਜੀ, ਅੱਗੇ ਕੀ ਕਰੀਏ?"
-    )
+    # Rotate short phrasings so consecutive unmatched turns don't sound identical.
+    global _generic_reply_index
+    template = _GENERIC_REPLY_TEMPLATES[_generic_reply_index % len(_GENERIC_REPLY_TEMPLATES)]
+    _generic_reply_index += 1
+    return template.format(p=clean_prompt or "ਤੁਹਾਡਾ ਹੁਕਮ")
 
 
 class BrainRouter:
