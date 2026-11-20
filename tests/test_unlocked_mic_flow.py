@@ -12,6 +12,7 @@ Unit and integration tests for the 3 Unlocked Microphone Speech Recognition fixe
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
 import time
 from unittest.mock import MagicMock, patch
@@ -72,7 +73,7 @@ def _block(frames: int = 800, amp: float = 0.0) -> np.ndarray:
 # BUG 1: 5.5s Ceiling, 700ms Silence Cutoff, 1.5s Initial Timeout, 0.012 RMS Floor
 # ---------------------------------------------------------------------------
 
-def test_unlocked_wake_provider_uses_5_5s_ceiling_and_700ms_silence_cutoff(monkeypatch):
+def test_unlocked_wake_provider_uses_12s_ceiling_and_1200ms_silence_cutoff(monkeypatch):
     monkeypatch.setattr(sv, "is_boot_unlocked", lambda *a, **k: True)
     recorded_calls = []
 
@@ -94,9 +95,10 @@ def test_unlocked_wake_provider_uses_5_5s_ceiling_and_700ms_silence_cutoff(monke
     assert detected is True
     assert len(recorded_calls) == 1
     call = recorded_calls[0]
-    assert call["duration"] == 5.5
+    # Long enough for a full command; a short pause no longer cuts it off.
+    assert call["duration"] == 12.0
     assert call["kwargs"]["dynamic"] is True
-    assert call["kwargs"]["silence_timeout_ms"] == 700
+    assert call["kwargs"]["silence_timeout_ms"] == 1200
     assert call["kwargs"]["initial_timeout_s"] == 1.5
     assert call["kwargs"]["silence_rms_threshold"] == pytest.approx(0.012)
     assert call["kwargs"]["speech_rms_threshold"] == pytest.approx(0.015)
@@ -185,6 +187,9 @@ def test_unlocked_mic_filters_whisper_hallucinations_and_accepts_real_utterances
 
 
 def test_unlocked_wake_loop_executes_commands_and_conversational_utterances(monkeypatch):
+    from app.voice import wakeword as ww
+    monkeypatch.setattr(ww, "settings", dataclasses.replace(ww.settings, nyra_unlocked_free_talk=True))
+    ww.set_quiet_mode(False)
     monkeypatch.setattr(sv, "is_boot_unlocked", lambda *a, **k: True)
     monkeypatch.setattr(sv.speaker_gate, "is_verified", lambda: True)
     monkeypatch.setattr(sv.speaker_gate, "blocked_reply", lambda *a, **k: None)
@@ -211,6 +216,60 @@ def test_unlocked_wake_loop_executes_commands_and_conversational_utterances(monk
         detected = run_wake_loop_iteration(provider, run_test_fn=fake_run_test)
         assert detected is True, f"Failed to detect unlocked utterance: {phrase!r}"
         assert executed == [phrase]
+
+
+def _unlocked_provider(phrase, phrases=("nyra wake up",)):
+    return WhisperWakeWordProvider(
+        phrases=list(phrases),
+        record_fn=lambda *a, **k: np.ones(16000, dtype=np.float32) * 0.05,
+        stt_provider=type("S", (), {"transcribe": lambda self, a: phrase})(),
+    )
+
+
+def test_unlocked_ignores_background_talk_by_default_but_runs_commands(monkeypatch):
+    from app.voice import wakeword as ww
+    monkeypatch.setattr(ww, "settings", dataclasses.replace(ww.settings, nyra_unlocked_free_talk=False))
+    ww.set_quiet_mode(False)
+    monkeypatch.setattr(sv, "is_boot_unlocked", lambda *a, **k: True)
+
+    # Background audio (YouTube/TV) without the wake word -> NYRA stays silent.
+    for phrase in ("what is a black hole", "is video vich asi dekhange"):
+        assert _unlocked_provider(phrase).listen_once() is False, phrase
+    # Real commands still run without the wake word.
+    assert _unlocked_provider("facebook open karo").listen_once() is True
+
+
+def test_chup_kar_ja_enters_quiet_mode_until_wake_word(monkeypatch):
+    from app.voice import wakeword as ww
+    monkeypatch.setattr(ww, "settings", dataclasses.replace(ww.settings, nyra_unlocked_free_talk=True))
+    ww.set_quiet_mode(False)
+    monkeypatch.setattr(sv, "is_boot_unlocked", lambda *a, **k: True)
+    interrupted = []
+    monkeypatch.setattr(get_playback_controller(), "interrupt", lambda: interrupted.append(True))
+
+    try:
+        for phrase in ("NYRA chup kar ja", "chup karja", "bas kar", "stop"):
+            ww.set_quiet_mode(False)
+            assert _unlocked_provider(phrase).listen_once() is False, phrase
+            assert ww.is_quiet_mode() is True, phrase
+        assert interrupted
+
+        # While quiet: commands and chatter are ignored.
+        assert _unlocked_provider("facebook open karo").listen_once() is False
+        assert _unlocked_provider("what is a black hole").listen_once() is False
+        assert ww.is_quiet_mode() is True
+
+        # The wake word ends quiet mode.
+        assert _unlocked_provider("nyra wake up").listen_once() is True
+        assert ww.is_quiet_mode() is False
+    finally:
+        ww.set_quiet_mode(False)
+
+
+def test_silence_command_does_not_match_unrelated_words():
+    from app.voice.wakeword import is_silence_command
+    for phrase in ("chupke se aaja", "facebook open karo", "bus stand kithe aa", "stop watch kholo"):
+        assert is_silence_command(phrase) is False, phrase
 
 
 def test_mic_capture_pauses_while_playback_controller_is_playing(monkeypatch):

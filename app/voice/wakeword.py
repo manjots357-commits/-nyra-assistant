@@ -367,6 +367,64 @@ def is_direct_command(transcript: str) -> bool:
     return False
 
 
+# "Chup kar ja" -- the user telling NYRA to go quiet. Matched on the
+# normalized transcript (direct address like "NYRA," stripped first).
+SILENCE_PHRASES: tuple[str, ...] = (
+    "chup kar", "chup karja", "chupkar", "chup ho", "chupp", "chup chap",
+    "chup ker", "chup krja", "chup kr", "bas kar", "bas karo", "bus kar",
+    "shant ho", "shaant ho", "be quiet", "shut up", "stop talking",
+    "keep quiet", "quiet please", "ਚੁੱਪ", "ਚੁਪ", "ਬਸ ਕਰ", "चुप", "बस कर",
+)
+SILENCE_EXACT: frozenset[str] = frozenset({"stop", "nyra stop", "stop nyra", "quiet", "chup", "bas"})
+
+_quiet_mode = False
+
+
+def is_silence_command(transcript: str) -> bool:
+    """True when the user is telling NYRA to stop talking / go quiet."""
+    if not transcript or not transcript.strip():
+        return False
+    norm = _normalize(transcript)
+    stripped = _normalize(strip_direct_address(transcript))
+    if norm in SILENCE_EXACT or stripped in SILENCE_EXACT:
+        return True
+    raw = transcript.lower()
+    return any(p in norm or p in raw for p in SILENCE_PHRASES)
+
+
+def set_quiet_mode(value: bool) -> None:
+    """Quiet mode: NYRA ignores everything except the wake word."""
+    global _quiet_mode
+    if _quiet_mode != value:
+        logger.info("NYRA quiet mode %s.", "ON" if value else "OFF")
+    _quiet_mode = value
+
+
+def is_quiet_mode() -> bool:
+    return _quiet_mode
+
+
+def enter_quiet_mode() -> None:
+    """Stop any current speech and go quiet until the wake word."""
+    set_quiet_mode(True)
+    try:
+        from app.core.playback_controller import get_playback_controller
+        get_playback_controller().interrupt()
+    except Exception as exc:
+        logger.debug("Could not interrupt playback for quiet mode: %s", exc)
+
+
+def unlocked_accepts(transcript: str) -> bool:
+    """
+    Boot-unlocked, no wake word: accept only real commands. Free talk
+    (any utterance) is opt-in via NYRA_UNLOCKED_FREE_TALK, because
+    otherwise background audio (YouTube/TV) makes NYRA talk on its own.
+    """
+    if is_direct_command(transcript):
+        return True
+    return bool(getattr(settings, "nyra_unlocked_free_talk", False)) and is_unlocked_utterance(transcript)
+
+
 class WakeWordProvider(ABC):
     @abstractmethod
     def listen_once(self) -> bool:
@@ -464,10 +522,10 @@ class WhisperWakeWordProvider(WakeWordProvider):
             try:
                 try:
                     chunk = self.record_fn(
-                        5.5,
+                        12.0,
                         self.device_index,
                         dynamic=True,
-                        silence_timeout_ms=700,
+                        silence_timeout_ms=1200,
                         initial_timeout_s=1.5,
                         silence_rms_threshold=0.012,
                         speech_rms_threshold=0.015,
@@ -475,10 +533,10 @@ class WhisperWakeWordProvider(WakeWordProvider):
                 except (TypeError, ValueError):
                     try:
                         chunk = self.record_fn(
-                            5.5,
+                            12.0,
                             self.device_index,
                             dynamic=True,
-                            silence_timeout_ms=700,
+                            silence_timeout_ms=1200,
                             initial_timeout_s=1.5,
                         )
                     except (TypeError, ValueError):
@@ -501,8 +559,20 @@ class WhisperWakeWordProvider(WakeWordProvider):
             normalized = _normalize(transcript)
             logger.info("Unlocked mic transcript=%r normalized=%r", transcript, normalized)
 
+            if is_silence_command(transcript):
+                logger.info("Silence command heard %r -- NYRA going quiet.", transcript)
+                enter_quiet_mode()
+                self._previous_chunk = None
+                self.last_transcript = ""
+                self.last_audio = None
+                return False
+
             detected = phrase_detected(transcript, self.phrases, self.variant_phrases)
-            if not detected and (is_direct_command(transcript) or is_unlocked_utterance(transcript)):
+            if detected:
+                set_quiet_mode(False)
+            elif is_quiet_mode():
+                logger.debug("Quiet mode: ignoring non-wake utterance %r", transcript)
+            elif unlocked_accepts(transcript):
                 detected = True
                 logger.info("Boot-unlocked: utterance accepted %r", transcript)
 

@@ -185,6 +185,10 @@ class Settings:
     # rather than fully idle). Failures to start (e.g. no mic available)
     # are logged, not fatal to the dashboard itself.
     wake_word_autostart: bool = field(default_factory=lambda: _bool(os.getenv("WAKE_WORD_AUTOSTART"), True))
+    # Boot-unlocked: reply to ANY utterance without the wake word. Off by
+    # default -- background audio (YouTube/TV) made NYRA talk on its own.
+    # Real commands still run without the wake word either way.
+    nyra_unlocked_free_talk: bool = field(default_factory=lambda: _bool(os.getenv("NYRA_UNLOCKED_FREE_TALK"), False))
     first_wake_greeting_enabled: bool = field(
         # REMOVED on user request (2026-09-26): the voice garbled "Hey Manjot
         # Singh, kive ho?" into "Manjot eh kai po". Default OFF, and the old

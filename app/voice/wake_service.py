@@ -995,6 +995,18 @@ def run_conversation_turn(
         except Exception:
             pass
 
+        from app.voice.wakeword import enter_quiet_mode, is_silence_command
+        if is_silence_command(transcript):
+            # "Chup kar ja": stop talking, close the session, say nothing,
+            # and ignore everything but the wake word until called again.
+            logger.info("Silence command in conversation %r -- going quiet.", transcript)
+            enter_quiet_mode()
+            voice_state.set_state(VoiceState.STANDBY)
+            if session is not None:
+                end_session_with_memory(session)
+            log_activity("voice", "Quiet mode", transcript)
+            return False
+
         intent = classify_intent(transcript)
 
         logger.info("Conversation turn intent=%s transcript=%r", intent.value, transcript)
@@ -1608,14 +1620,10 @@ def run_wake_loop_iteration(
     if not detected and transcript:
         try:
             from app.voice.speaker_verify import is_boot_unlocked
-            from app.voice.wakeword import is_direct_command, is_unlocked_utterance
+            from app.voice.wakeword import is_quiet_mode, unlocked_accepts
             from app.ai.orchestrator import find_command
-            if is_boot_unlocked():
-                if (
-                    is_direct_command(transcript)
-                    or is_unlocked_utterance(transcript)
-                    or find_command(transcript)[0] is not None
-                ):
+            if is_boot_unlocked() and not is_quiet_mode():
+                if unlocked_accepts(transcript) or find_command(transcript)[0] is not None:
                     detected = True
                     logger.info("Boot-unlocked: utterance matched in wake loop: %r", transcript)
         except Exception as exc:
@@ -1632,14 +1640,10 @@ def run_wake_loop_iteration(
     if trailing_text is None and transcript:
         try:
             from app.voice.speaker_verify import is_boot_unlocked
-            from app.voice.wakeword import is_direct_command, is_unlocked_utterance, strip_direct_address
+            from app.voice.wakeword import strip_direct_address, unlocked_accepts
             from app.ai.orchestrator import find_command
             if is_boot_unlocked():
-                if (
-                    is_direct_command(transcript)
-                    or is_unlocked_utterance(transcript)
-                    or find_command(transcript)[0] is not None
-                ):
+                if unlocked_accepts(transcript) or find_command(transcript)[0] is not None:
                     trailing_text = strip_direct_address(transcript) or transcript
                     logger.info("Boot-unlocked: utterance passed as trailing text: %r", trailing_text)
         except Exception as exc:
