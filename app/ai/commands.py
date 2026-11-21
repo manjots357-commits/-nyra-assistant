@@ -581,6 +581,76 @@ def _handle_watch_screen(match: "re.Match[str]", ctx: CommandContext) -> str:
     return describe_image(frame, question, mime_type="image/jpeg")
 
 
+# --- GTA 6 clipping: screen recording + plan knowledge ---------------
+
+def _handle_screen_record_start(match: "re.Match[str]", ctx: CommandContext) -> str:
+    from app.video.screen_recorder import start_recording
+    ok, info = start_recording("gta6")
+    if ok:
+        return (
+            "ਠੀਕ ਆ ਮਨਜੋਤ ਜੀ, ਸਕਰੀਨ ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ ਹੋ ਗਈ। "
+            "ਰੋਕਣ ਲਈ ਕਹੋ 'ਰਿਕਾਰਡਿੰਗ ਬੰਦ ਕਰ'। ਫਾਈਲ ਇੱਥੇ ਸੇਵ ਹੋਊ: " + info
+        )
+    if info.startswith("already:"):
+        return "ਰਿਕਾਰਡਿੰਗ ਪਹਿਲਾਂ ਹੀ ਚੱਲ ਰਹੀ ਆ। ਰੋਕਣ ਲਈ ਕਹੋ 'ਰਿਕਾਰਡਿੰਗ ਬੰਦ ਕਰ'।"
+    if info == "no_ffmpeg":
+        return "ਮਾਫ਼ ਕਰਨਾ, ਲੈਪਟਾਪ ਤੇ ffmpeg ਨਹੀਂ ਮਿਲਿਆ, ਇਸ ਲਈ ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ ਨਹੀਂ ਹੋਈ।"
+    return "ਮਾਫ਼ ਕਰਨਾ, ਸਕਰੀਨ ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ ਨਹੀਂ ਹੋ ਸਕੀ।"
+
+
+def _handle_screen_record_stop(match: "re.Match[str]", ctx: CommandContext) -> str:
+    from app.video.screen_recorder import stop_recording
+    from app.video.stream_recorder import stop_all_stream_recordings
+    ok, path, seconds = stop_recording()
+    streams = stop_all_stream_recordings()
+    if not ok and not streams:
+        return "ਹੁਣ ਕੋਈ ਰਿਕਾਰਡਿੰਗ ਨਹੀਂ ਚੱਲ ਰਹੀ।"
+    if not ok:
+        return "ਸਟ੍ਰੀਮ ਰਿਕਾਰਡਿੰਗ ਬੰਦ ਕਰ ਦਿੱਤੀ, ਫਾਈਲ GTA 6 ਫੋਲਡਰ ਵਿੱਚ ਸੇਵ ਆ।"
+    mins, secs = divmod(int(seconds), 60)
+    return f"ਰਿਕਾਰਡਿੰਗ ਬੰਦ ਕਰ ਦਿੱਤੀ। {mins} ਮਿੰਟ {secs} ਸਕਿੰਟ ਦੀ ਵੀਡੀਓ ਸੇਵ ਹੋ ਗਈ: {path}"
+
+
+def _handle_stream_record_start(match: "re.Match[str]", ctx: CommandContext) -> str:
+    from app.video.stream_recorder import resolve_streamer, start_stream_recording
+    channel = resolve_streamer(match.string)
+    if not channel:
+        return "ਕਿਹੜੇ ਸਟ੍ਰੀਮਰ ਦੀ ਸਟ੍ਰੀਮ ਰਿਕਾਰਡ ਕਰਾਂ? LACY, SypherPK, Lucky Latvian ਜਾਂ Bichouu?"
+    ok, info = start_stream_recording(channel)
+    if ok:
+        return (
+            f"ਠੀਕ ਆ ਮਨਜੋਤ ਜੀ, {channel} ਦੀ ਸਟ੍ਰੀਮ 3 ਮਿੰਟ ਲਈ ਆਵਾਜ਼ ਸਮੇਤ ਰਿਕਾਰਡ ਹੋ ਰਹੀ ਆ। "
+            "ਫਾਈਲ Desktop ਦੇ GTA 6 ਫੋਲਡਰ ਵਿੱਚ ਸੇਵ ਹੋਊ।"
+        )
+    if info == "already":
+        return f"{channel} ਦੀ ਸਟ੍ਰੀਮ ਪਹਿਲਾਂ ਹੀ ਰਿਕਾਰਡ ਹੋ ਰਹੀ ਆ।"
+    if info == "offline":
+        return f"{channel} ਹਾਲੇ ਲਾਈਵ ਨਹੀਂ ਲੱਗਦਾ, ਸਟ੍ਰੀਮ ਨਹੀਂ ਮਿਲੀ।"
+    if info == "no_tools":
+        return "ਮਾਫ਼ ਕਰਨਾ, ਲੈਪਟਾਪ ਤੇ yt-dlp ਜਾਂ ffmpeg ਨਹੀਂ ਮਿਲਿਆ।"
+    return "ਮਾਫ਼ ਕਰਨਾ, ਸਟ੍ਰੀਮ ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ ਨਹੀਂ ਹੋ ਸਕੀ।"
+
+
+def _handle_gta6_clip(match: "re.Match[str]", ctx: CommandContext) -> str:
+    """Starts a background clip job and answers right away (job notifies when saved)."""
+    from app.video.gta6_clipper import load_config, start_clip
+    ok, reason, job = start_clip(match.string)
+    if reason == "no_tools":
+        return "ਮਾਫ਼ ਕਰਨਾ, ਲੈਪਟਾਪ ਤੇ yt-dlp ਜਾਂ ffmpeg ਨਹੀਂ ਮਿਲਿਆ, clip ਨਹੀਂ ਬਣ ਸਕਦੀ।"
+    who = load_config()["streamers"][job.streamer]["name"] if job and job.streamer else "ਲਾਈਵ ਸਟ੍ਰੀਮ"
+    if reason == "already":
+        return f"{who} ਦੀ clip ਪਹਿਲਾਂ ਹੀ ਬਣ ਰਹੀ ਆ, ਤਿਆਰ ਹੋਣ ਤੇ ਦੱਸ ਦਿਆਂਗੀ।"
+    return (
+        f"ਠੀਕ ਆ ਮਨਜੋਤ ਜੀ, {who} ਦੀ {job.duration} ਸਕਿੰਟ ਦੀ Short ਬਣਾ ਰਹੀ ਆਂ। "
+        "ਦੋ ਕੁ ਮਿੰਟ ਲੱਗਣਗੇ, ਤਿਆਰ ਹੋਣ ਤੇ ਦੱਸ ਦਿਆਂਗੀ।"
+    )
+
+
+def _handle_gta6_info(match: "re.Match[str]", ctx: CommandContext) -> str:
+    from app.knowledge.gta6 import answer_gta6_query
+    return answer_gta6_query(match.string)
+
+
 # --- Phase 4: Telegram Bot (app/telegram/bot.py) ---------------------
 
 def _handle_telegram_start(match: "re.Match[str]", ctx: CommandContext) -> str:
@@ -1206,13 +1276,12 @@ def _handle_user_social_media(match: "re.Match[str]", ctx: CommandContext) -> st
         build_full_accounts_markdown,
         format_single_platform_punjabi,
     )
+    from app.knowledge.accounts import answer_accounts_query
     raw = match.string
-    single_res = format_single_platform_punjabi(raw)
-    if single_res:
-        return single_res
-    summary = format_full_master_accounts_summary_punjabi()
-    md = build_full_accounts_markdown()
-    return f"{summary}\n\n{md}"
+    reply = answer_accounts_query(raw)
+    if reply == format_full_master_accounts_summary_punjabi():
+        return f"{reply}\n\n{build_full_accounts_markdown()}"
+    return reply
 
 
 def _handle_tell_time(match: "re.Match[str]", ctx: CommandContext) -> str:
@@ -2216,7 +2285,8 @@ def _handle_single_platform_account(match: "re.Match[str]", ctx: CommandContext)
     res = format_single_platform_punjabi(raw_text)
     if res:
         return res
-    return f"{format_full_master_accounts_summary_punjabi()}\n\n{build_full_accounts_markdown()}"
+    from app.knowledge.accounts import answer_accounts_query
+    return answer_accounts_query(raw_text)
 
 def _handle_notebook_accounts(match: "re.Match[str]", ctx: CommandContext) -> str:
     from app.knowledge.accounts import format_full_master_accounts_summary_punjabi, build_full_accounts_markdown
@@ -2403,6 +2473,60 @@ def _handle_live_web_search_and_summarize(match: "re.Match[str]", ctx: CommandCo
 # the generic "open <url>" pattern they'd otherwise also match part of.
 
 COMMAND_REGISTRY: list[Command] = [
+    # --- GTA 6 clipping (before watch_screen / close-app patterns) ---
+    Command(
+        name="screen_record_stop",
+        permission=PermissionLevel.SAFE,
+        pattern=re.compile(
+            r"\b(?:screen\s+)?record(?:ing)?\s+(?:band|stop|bas|khatam|close|off)\b"
+            r"|\bstop\s+(?:the\s+)?(?:screen\s+)?recording\b"
+            r"|ਰਿਕਾਰਡ(?:ਿੰਗ)?\s+(?:ਬੰਦ|ਸਟਾਪ|ਰੋਕ|ਖਤਮ|close|stop|band)"
+            r"|रिकॉर्ड(?:िंग)?\s+(?:बंद|रोक|स्टॉप|close|stop|band)"
+        ),
+        handle=_handle_screen_record_stop,
+        description='"recording band kar", "stop recording", "ਰਿਕਾਰਡਿੰਗ ਬੰਦ ਕਰ" - stops the screen recording and saves the MP4.',
+    ),
+    Command(
+        name="gta6_clip",
+        permission=PermissionLevel.SAFE,
+        pattern=re.compile(
+            r"^(?=.*(?:\b(?:clips?|klip|shorts?)\b|ਕਲਿੱਪ|ਕਲਿਪ|ਸ਼ਾਰਟ|ਸ਼ੌਰਟ|क्लिप|शॉर्ट"
+            r"|(?:\bvideo|ਵੀਡੀਓ|ਵੀਡੀਉ|वीडियो).*(?:\bbana|\bmake|ਬਣਾ|बना)))"
+            r"(?=.*(?:\bgta\s*(?:6|vi|six)?|\b(?:lacy|lacey|lesi|lessi|laci|lasi|quay|sypher\w*|saifar|saifer|bichou+|bichu|bishu"
+            r"|lucky\s*latvian|latvian)\b|twitch\.tv/|youtube\.com/|youtu\.be/|\bstream|ਸਟ੍ਰੀਮ|ਲੇਸੀ|ਲੈਸੀ|ਲੇਜ਼ੀ|ਸਾਈਫਰ|ਸਾਇਫਰ"
+            r"|ਲਾਤਵੀਅਨ|ਬਿਸ਼ੂ|ਬੀਚੂ|ਬਿਚੂ|ਜੀਟੀਏ))",
+            re.IGNORECASE | re.DOTALL,
+        ),
+        handle=_handle_gta6_clip,
+        description='"NYRA lacy di 33 second di clip bana ke do", "ਲੇਸੀ ਦੀ ਕਲਿੱਪ ਬਣਾ" - background job: Twitch buffer -> 1080x1920 Short + thumbnail in Desktop/GTA 6.',
+    ),
+    Command(
+        name="stream_record_start",
+        permission=PermissionLevel.SAFE,
+        pattern=re.compile(
+            r"\b(?:lacy|sypher\w*|lucky\s*latvian|latvian|bichou+)\b(?=.*\brecord)"
+            r"|\b(?:stream|live)\s+record\w*\b(?!\s+(?:band|stop|bas|khatam|close|off)\b)"
+            r"|\brecord\s+(?:the\s+)?(?:twitch\s+)?(?:stream|live)\b"
+            r"|(?:ਲੇਸੀ|ਲੈਸੀ|ਸਾਈਫਰ|ਲਾਤਵੀਅਨ|ਬਿਸ਼ੂ|ਬੀਚੂ)(?=.*ਰਿਕਾਰਡ)"
+            r"|ਸਟ੍ਰੀਮ\s+ਰਿਕਾਰਡ(?!\S*\s+(?:ਬੰਦ|ਸਟਾਪ|ਰੋਕ|close|stop))"
+        ),
+        handle=_handle_stream_record_start,
+        description='"NYRA lacy di stream record kar", "ਲੇਸੀ ਦੀ ਸਟ੍ਰੀਮ ਰਿਕਾਰਡ ਕਰ" - records 3 min of a Twitch stream with audio to Desktop/GTA 6.',
+    ),
+    Command(
+        name="screen_record_start",
+        permission=PermissionLevel.SAFE,
+        pattern=re.compile(
+            r"\bscreen\s+record(?:ing)?\b(?!\s+(?:band|stop|bas|khatam|close|off)\b)"
+            r"|\brecord\s+(?:the\s+|my\s+)?screen\b"
+            r"|\bstart\s+(?:screen\s+)?recording\b"
+            r"|\bgta\s*(?:6|vi|six)\s+(?:nu\s+|di\s+)?record\b"
+            r"|ਸ(?:ਕ|੍ਕ)ਰੀਨ\s+ਰਿਕਾਰਡ(?!\S*\s+(?:ਬੰਦ|ਸਟਾਪ|ਰੋਕ|close|stop))"
+            r"|स्क्रीन\s+रिकॉर्ड(?!\S*\s+(?:बंद|रोक|स्टॉप|close|stop))"
+        ),
+        handle=_handle_screen_record_start,
+        description='"NYRA mere lai GTA 6 screen record kar", "ਸਕਰੀਨ ਰਿਕਾਰਡ ਕਰ" - starts recording the desktop to Videos/GTA6_Clips.',
+    ),
     Command(
         name="eyes_look",
         permission=PermissionLevel.SAFE,
@@ -4315,6 +4439,18 @@ COMMAND_REGISTRY: list[Command] = [
         description='"type hello in search input" — safely fills text into an input field.',
     ),
     # --- NYRA Phase 6: Universal Knowledge + Web Intelligence ---
+    Command(
+        name="gta6_info",
+        permission=PermissionLevel.SAFE,
+        pattern=re.compile(
+            r"\bgta\s*(?:6|vi|six)\b"
+            r"|ਜੀ\s*ਟੀ\s*ਏ\s*(?:6|੬|ਸਿਕਸ)"
+            r"|जीटीए\s*(?:6|सिक्स)"
+            r"|\bclipping\s+(?:plan|campaign)\w*\b"
+        ),
+        handle=_handle_gta6_info,
+        description='"GTA 6 plan dass", "GTA 6 campaigns", "GTA 6 streamers" - answers the GTA 6 clipping plan in Punjabi.',
+    ),
     Command(
         name="web_research",
         permission=PermissionLevel.SAFE,

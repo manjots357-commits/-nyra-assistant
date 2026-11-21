@@ -429,45 +429,143 @@ def format_full_master_accounts_summary_punjabi() -> str:
     )
 
 
+# Spoken platform names / STT spelling variants -> canonical platform key.
+# Order matters: longer / more specific aliases first.
+_KNOWN_PLATFORM_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("instagram", ("instagram", "insta", "ਇੰਸਟਾਗ੍ਰਾਮ", "ਇੰਸਟਾਗਰਾਮ", "ਇਨਸਟਾਗ੍ਰਾਮ", "ਇਨਸਟਾਗਰਾਮ", "ਇੰਸਟਾ", "इंस्टाग्राम", "इंस्टा")),
+    ("facebook", ("facebook", "ਫੇਸਬੁੱਕ", "ਫੇਸਬੁਕ", "ਫੇਸ ਬੁੱਕ", "ਫ਼ੇਸਬੁੱਕ", "फेसबुक")),
+    ("youtube", ("youtube", "ਯੂਟਿਊਬ", "ਯੂ ਟਿਊਬ", "ਯੂਟਿਉਬ", "ਯੂਟਯੂਬ", "यूट्यूब")),
+    ("twitter_x", ("twitter", "ਟਵਿੱਟਰ", "ਟਵਿਟਰ", "ट्विटर")),
+    ("pinterest", ("pinterest", "ਪਿੰਟਰੈਸਟ", "ਪਿੰਟਰੇਸਟ", "पिंटरेस्ट")),
+    ("linkedin", ("linkedin", "ਲਿੰਕਡਇਨ", "ਲਿੰਕਡਿਨ", "ਲਿੰਕਡ ਇਨ", "लिंक्डइन")),
+    ("github", ("github", "ਗਿੱਟਹੱਬ", "ਗਿਟਹੱਬ", "ਗਿਟਹਬ")),
+    ("behance", ("behance", "ਬੀਹੈਂਸ", "ਬਿਹੈਂਸ")),
+    ("beacons", ("beacons", "ਬੀਕਨਜ਼", "ਬੀਕਨਸ")),
+    ("promptbase", ("promptbase", "prompt base", "ਪ੍ਰੌਮਪਟਬੇਸ", "ਪ੍ਰੋਂਪਟ ਬੇਸ")),
+    ("fiverr", ("fiverr", "ਫਾਈਵਰ", "ਫਾਇਵਰ")),
+    ("replit", ("replit", "ਰੈਪਲਿਟ", "ਰਿਪਲਿਟ")),
+    ("tradingview", ("tradingview", "trading view", "ਟ੍ਰੇਡਿੰਗਵਿਊ", "ਟ੍ਰੇਡਿੰਗ ਵਿਊ")),
+)
+
+# Platforms NYRA has no saved account for -> she must ASK instead of guessing.
+_UNKNOWN_PLATFORM_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("TikTok", ("tiktok", "tik tok", "ਟਿਕਟੌਕ", "ਟਿਕਟੋਕ", "ਟਿਕ ਟੌਕ")),
+    ("Snapchat", ("snapchat", "snap chat", "ਸਨੈਪਚੈਟ", "ਸਨੈਪ ਚੈਟ")),
+    ("Threads", ("threads", "ਥ੍ਰੈਡਸ", "ਥਰੈੱਡਜ਼")),
+    ("Telegram", ("telegram", "ਟੈਲੀਗ੍ਰਾਮ", "ਟੈਲੀਗਰਾਮ", "ਟੈਲੀਗ੍ਰਾਮ")),
+    ("WhatsApp", ("whatsapp", "whats app", "ਵਟਸਐਪ", "ਵਟਸਅਪ", "ਵਾਟਸਐਪ")),
+    ("Discord", ("discord", "ਡਿਸਕੌਰਡ", "ਡਿਸਕੋਰਡ")),
+    ("Reddit", ("reddit", "ਰੈਡਿਟ", "ਰੈੱਡਇਟ")),
+    ("Spotify", ("spotify", "ਸਪੋਟੀਫਾਈ")),
+    ("Medium", ("medium.com",)),
+    ("Quora", ("quora", "ਕੋਰਾ")),
+    ("Twitch", ("twitch", "ਟਵਿੱਚ")),
+)
+
+_FULL_LIST_HINTS = (
+    "ਸਾਰੇ", "ਸਾਰੀਆਂ", "ਪੂਰੀ ਲਿਸਟ", "saare", "sare ", "all accounts", "full list",
+    "notebook", "ਨੋਟਬੁੱਕ", "ਕਾਪੀ", "ਕੀ-ਕੀ ਪਤਾ", "ਕੀ ਕੀ ਪਤਾ", "सारे", "सभी",
+)
+
+
+def _alias_hit(q: str, alias: str) -> bool:
+    if alias.isascii():
+        return re.search(rf"(?<![a-z0-9]){re.escape(alias)}(?![a-z0-9])", q) is not None
+    return alias in q
+
+
+def _detect_platform(q: str, table: tuple[tuple[str, tuple[str, ...]], ...]) -> str | None:
+    for key, aliases in table:
+        if any(_alias_hit(q, a) for a in aliases):
+            return key
+    return None
+
+
+def _short_platform_reply(key: str) -> str:
+    if key == "instagram":
+        return (
+            "ਤੁਹਾਡੇ Instagram ਦੇ 2 ਅਕਾਊਂਟ ਨੇ: "
+            "@cyber_singh.official ਤੇ @canva_by_mr.writer।"
+        )
+    if key == "facebook":
+        return (
+            "ਤੁਹਾਡਾ 1 ਪਰਸਨਲ Facebook ਅਕਾਊਂਟ ਹੈ ਤੇ 2 ਅਧਿਕਾਰਤ Pages ਨੇ: "
+            "Cyber Singh Official Page ਤੇ Digital Creator / Business Agency Page (facebook.com/cybersinghai)।"
+        )
+    if key == "youtube":
+        return (
+            "ਤੁਹਾਡੇ YouTube ਦੇ 3 ਚੈਨਲ ਨੇ: "
+            "Param World AI (@paramworldai), Cyber Singh (@cybersinghai) ਤੇ Daily Smart Tips।"
+        )
+    if key == "twitter_x":
+        return "ਤੁਹਾਡਾ X (Twitter) ਅਕਾਊਂਟ @cybersinghai ਹੈ।"
+    if key == "pinterest":
+        return "ਤੁਹਾਡਾ Pinterest ਅਕਾਊਂਟ cybersingh0506 ਹੈ।"
+    if key == "linkedin":
+        return "ਤੁਹਾਡਾ LinkedIn ਪ੍ਰੋਫਾਈਲ linkedin.com/in/cyber-singh-ai ਹੈ।"
+    if key == "github":
+        return "ਤੁਹਾਡਾ GitHub ਅਕਾਊਂਟ manjots357 ਹੈ।"
+    if key == "behance":
+        return "ਤੁਹਾਡਾ Behance ਅਕਾਊਂਟ manjots357 ਹੈ।"
+    if key == "beacons":
+        return "ਤੁਹਾਡਾ Beacons ਲਿੰਕ beacons.ai/cybersingh ਹੈ।"
+    if key == "promptbase":
+        return "ਤੁਹਾਡਾ PromptBase ਅਕਾਊਂਟ cybersinghai0506 ਵਾਲੀ ਜੀਮੇਲ ਨਾਲ ਹੈ।"
+    if key == "fiverr":
+        return "ਤੁਹਾਡਾ Fiverr ਅਕਾਊਂਟ cybersinghai0506 ਹੈ।"
+    if key == "tradingview":
+        return "ਤੁਹਾਡਾ TradingView ਅਕਾਊਂਟ Gadgetgurugg95 ਵਾਲੀ ਜੀਮੇਲ ਨਾਲ ਹੈ।"
+    if key == "replit":
+        return format_replit_projects_punjabi()
+    return ""
+
+
+def format_unknown_platform_punjabi(platform: str) -> str:
+    return (
+        f"ਮੈਨੂੰ ਤੁਹਾਡੇ {platform} ਅਕਾਊਂਟ ਬਾਰੇ ਨਹੀਂ ਪਤਾ। "
+        f"ਤੁਸੀਂ ਮੈਨੂੰ ਦੱਸ ਦਿਓ ਤੁਹਾਡਾ {platform} ਅਕਾਊਂਟ ਕਿਹੜਾ ਹੈ?"
+    )
+
+
+def format_accounts_count_punjabi() -> str:
+    """Short spoken count — NOT the full notebook dump."""
+    return (
+        "ਮਨਜੋਤ ਸਿੰਘ ਜੀ, ਮੇਰੇ ਕੋਲ ਤੁਹਾਡੇ ਇਹ ਅਕਾਊਂਟ ਸੇਵ ਨੇ: ਇੰਸਟਾਗ੍ਰਾਮ 2 (@cyber_singh.official ਤੇ @canva_by_mr.writer), "
+        "ਫੇਸਬੁੱਕ 1 ਪਰਸਨਲ ਤੇ 2 ਪੇਜ, ਯੂਟਿਊਬ 3 ਚੈਨਲ, ਨਾਲ X, Pinterest, LinkedIn, GitHub, Behance, Fiverr, PromptBase "
+        "ਤੇ ਵੈੱਬਸਾਈਟ https://cybersingh.in। "
+        "ਕਿਸੇ ਇੱਕ ਦਾ ਨਾਮ ਲਓ, ਮੈਂ ਉਹੀ ਦੱਸਾਂਗੀ। ਜੇ ਕੋਈ ਗਲਤ ਜਾਂ ਮਿਸਿੰਗ ਹੈ ਤਾਂ ਮੈਨੂੰ ਦੱਸ ਦਿਓ।"
+    )
+
+
 def format_single_platform_punjabi(query: str) -> str | None:
     """
-    Returns a targeted Gurmukhi Punjabi answer if the user asks about a specific platform
-    (e.g., 'Instagram ਦੇ ਕਿੰਨੇ ਅਕਾਊਂਟ ਆ', 'Facebook ਦੇ ਕਿੰਨੇ ਪੇਜ ਆ', 'PromptBase ਤੇ Fiverr').
+    Short answer for ONE platform ("ਮੇਰਾ ਇੰਸਟਾਗ੍ਰਾਮ ਦਾ ਅਕਾਊਂਟ ਦੱਸੋ" -> only Instagram).
+    For a platform NYRA has no saved account for, she asks the user instead of guessing.
+    Returns None when no platform is named.
     """
     q = (query or "").lower()
-
-    if any(k in q for k in ("instagram", "ਇੰਸਟਾਗ੍ਰਾਮ", "ਇੰਸਟਾ", "इंस्टाग्राम")):
-        return (
-            "ਮਨਜੋਤ ਜੀ, ਤੁਹਾਡੇ Instagram ਦੇ ਕੁੱਲ 2 ਅਧਿਕਾਰਤ ਅਕਾਊਂਟਸ ਹਨ: "
-            "1. @cyber_singh.official — Cyber Singh Official (AI Sci-Fi Universe, Cinematic 3D, High-Tech Creator Brand)। "
-            "2. @canva_by_mr.writer — Canva by Mr. Writer (Canva Templates, Typography, Quotes ਤੇ Digital Writer Assets)।"
-        )
-
-    if any(k in q for k in ("facebook", "ਫੇਸਬੁੱਕ", "ਫੇਸਬੁਕ", "फेसबुक")):
-        return (
-            "ਮਨਜੋਤ ਜੀ, ਤੁਹਾਡਾ 1 ਮੁੱਖ Facebook ਪਰਸਨਲ ਅਕਾਊਂਟ ਹੈ ਅਤੇ ਨਾਲ 2 ਅਧਿਕਾਰਤ Facebook Pages ਹਨ: "
-            "1. Cyber Singh Official Facebook Page, ਅਤੇ "
-            "2. Digital Creator / Business Agency Page (cybersinghai)।"
-        )
-
-    if any(k in q for k in ("youtube", "ਯੂਟਿਊਬ", "यूट्यूब")):
-        return (
-            "ਮਨਜੋਤ ਜੀ, ਤੁਹਾਡੇ YouTube ਦੇ ਕੁੱਲ 3 ਚੈਨਲਜ਼ ਹਨ: "
-            "1. Param World AI (@paramworldai) — AI Engineering ਤੇ Agentic Demonstrations, "
-            "2. Cyber Singh (@cybersinghai) — Sci-Fi Universe ਤੇ Cinematic Superhero Episodes, ਅਤੇ "
-            "3. Daily Smart Tips (dailysmarttips0517@gmail.com) — Digital Productivity ਤੇ Phone Tips।"
-        )
-
-    if any(k in q for k in ("promptbase", "ਪ੍ਰੌਮਪਟਬੇਸ", "fiverr", "ਫਾਈਵਰ")):
-        return (
-            "ਤੁਹਾਡਾ PromptBase ਅਕਾਊਂਟ AI Prompt Marketplace ਲਈ cybersinghai0506@gmail.com 'ਤੇ ਹੈ, "
-            "ਅਤੇ Fiverr ਅਕਾਊਂਟ AI Web Applications, Shopify Engineering ਅਤੇ Agent Services ਲਈ ਵੀ cybersinghai0506@gmail.com ਨਾਲ ਜੁੜਿਆ ਹੋਇਆ ਹੈ।"
-        )
-
-    if any(k in q for k in ("replit", "ਰੈਪਲਿਟ")):
-        return format_replit_projects_punjabi()
-
+    key = _detect_platform(q, _KNOWN_PLATFORM_ALIASES)
+    if key:
+        return _short_platform_reply(key)
+    unknown = _detect_platform(q, _UNKNOWN_PLATFORM_ALIASES)
+    if unknown:
+        return format_unknown_platform_punjabi(unknown)
     return None
+
+
+def answer_accounts_query(query: str) -> str:
+    """
+    Single entry point for spoken account questions:
+    one platform -> only that platform; explicit "ਸਾਰੇ / notebook / total" -> full list;
+    anything else ("ਮੇਰੇ ਅਕਾਊਂਟ ਕਿੰਨੇ ਆ") -> short count, never the giant dump.
+    """
+    single = format_single_platform_punjabi(query)
+    if single:
+        return single
+    q = (query or "").lower()
+    if any(h in q for h in _FULL_LIST_HINTS):
+        return format_full_master_accounts_summary_punjabi()
+    return format_accounts_count_punjabi()
 
 
 def build_full_accounts_markdown() -> str:

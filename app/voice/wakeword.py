@@ -374,6 +374,7 @@ SILENCE_PHRASES: tuple[str, ...] = (
     "chup ker", "chup krja", "chup kr", "bas kar", "bas karo", "bus kar",
     "shant ho", "shaant ho", "be quiet", "shut up", "stop talking",
     "keep quiet", "quiet please", "ਚੁੱਪ", "ਚੁਪ", "ਬਸ ਕਰ", "चुप", "बस कर",
+    "ਸਟਾਪ", "ਸਟੌਪ", "ਰੁਕ ਜਾ", "स्टॉप", "स्टाप", "nyra stop", "naira stop", "stop nyra",
 )
 SILENCE_EXACT: frozenset[str] = frozenset({"stop", "nyra stop", "stop nyra", "quiet", "chup", "bas"})
 

@@ -56,6 +56,13 @@ class STTProvider(ABC):
         """Return the transcribed text (may be empty string)."""
 
 
+# Vocabulary hint for command/conversation transcription (not the wake loop).
+COMMAND_STT_PROMPT = (
+    "Naira, GTA 6, Lacy, SypherPK, Bichouu, Lucky Latvian, clip, short, Twitch, "
+    "YouTube, 32 second, 33 second, video bana ke do"
+)
+
+
 class LocalWhisperSTT(STTProvider):
     """faster-whisper, loaded once and reused across calls."""
 
@@ -130,8 +137,10 @@ class LocalWhisperSTT(STTProvider):
 
     def transcribe(self, audio: "np.ndarray", initial_prompt: str | None = None) -> str:
         model = self._get_model()
+        # None -> wake-word bias; "" (command/conversation capture) -> the
+        # command vocabulary, so names like Lacy/SypherPK survive Whisper.
         prompt = initial_prompt if initial_prompt is not None else "NYRA, Cyber."
-        whisper_prompt = prompt if prompt else None
+        whisper_prompt = prompt if prompt else COMMAND_STT_PROMPT
         # Diagnostic-only audio stats (item 9: never the transcript text
         # or any secret) -- duration/sample count are safe, numeric
         # facts about the clip, useful for telling "no real speech
@@ -248,7 +257,13 @@ class LocalWhisperSTT(STTProvider):
 # provider is used instead so NYRA never goes deaf.
 GEMINI_STT_EMPTY_MARKER = "<EMPTY>"
 GEMINI_STT_MIN_RMS = 0.002
-GEMINI_STT_TIMEOUT_SECONDS = 15.0
+GEMINI_STT_TIMEOUT_SECONDS = 6.0  # slow network: fall back to local Whisper sooner
+
+# After a Gemini STT failure (quota 429, 5xx, network), skip the cloud for
+# this long and transcribe locally straight away, instead of paying the
+# failed round trip again on every utterance (the main cause of slow replies).
+GEMINI_STT_COOLDOWN_SECONDS = 120.0
+_gemini_stt_skip_until = 0.0
 GEMINI_STT_PROMPT = (
     "Transcribe this audio exactly as spoken. The speaker is talking to his "
     "voice assistant, whose name is NYRA (wake word: Cyber). He speaks mostly "
@@ -258,6 +273,7 @@ GEMINI_STT_PROMPT = (
     "on WhatsApp, e.g. 'nyra ki haal aa', 'chrome khol de', 'youtube te gaana laa'.\n"
     "- Keep English words, app names, website names and numbers in English.\n"
     "- Write the assistant's name as NYRA and the wake word as Cyber.\n"
+    "- Names he often says: GTA 6, Lacy, SypherPK, Bichouu, Lucky Latvian, Twitch, YouTube, clip, short.\n"
     "- Do NOT translate. Do NOT answer the question. Do NOT add anything.\n"
     f"- If there is no clear human speech, output exactly {GEMINI_STT_EMPTY_MARKER}"
 )
@@ -311,6 +327,9 @@ class GeminiSTT(STTProvider):
 
     def _fallback_transcribe(self, audio, initial_prompt, reason: str) -> str:
         logger.warning("Gemini STT unavailable (%s); using local Whisper instead.", reason)
+        global _gemini_stt_skip_until
+        if reason.startswith(("HTTP", "network")):
+            _gemini_stt_skip_until = __import__("time").monotonic() + GEMINI_STT_COOLDOWN_SECONDS
         fb = self._get_fallback()
         try:
             return fb.transcribe(audio, initial_prompt=initial_prompt)
@@ -344,6 +363,8 @@ class GeminiSTT(STTProvider):
 
         if not self.api_key:
             return self._fallback_transcribe(audio, initial_prompt, "GEMINI_API_KEY not set")
+        if _time.monotonic() < _gemini_stt_skip_until:
+            return self._fallback_transcribe(audio, initial_prompt, "cooldown after recent failure")
 
         import httpx
 

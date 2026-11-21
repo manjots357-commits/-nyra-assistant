@@ -138,6 +138,11 @@ INFORMATIONAL_COMMANDS = frozenset({
     "drive_list",
     "drive_search",
     "drive_storage",
+    "stream_record_start",
+    "gta6_clip",
+    "screen_record_start",
+    "screen_record_stop",
+    "gta6_info",
     "google_status",
     # Phase 6: 3D Second Brain
     "brain_show", "brain_status",
@@ -779,18 +784,9 @@ def build_fast_local_reply(transcript: str, session: ConversationSession | None 
         "instagram", "insta", "ਇੰਸਟਾਗ੍ਰਾਮ", "ਇੰਸਟਾ", "facebook", "fb", "ਫੇਸਬੁੱਕ",
         "youtube", "yt", "ਯੂਟਿਊਬ", "github", "ਗਿੱਟਹੱਬ", "canva", "ਕੈਨਵਾ", "beacons", "ਬੀਕਨਜ਼",
     )):
-        from app.knowledge.accounts import (
-            format_full_master_accounts_summary_punjabi,
-            build_full_accounts_markdown,
-            format_single_platform_punjabi,
-        )
-        single_res = format_single_platform_punjabi(transcript)
-        if single_res:
-            return single_res
+        from app.knowledge.accounts import answer_accounts_query
         session.active_topic = "social_media"
-        summary = format_full_master_accounts_summary_punjabi()
-        md = build_full_accounts_markdown()
-        return f"{summary}\n\n{md}"
+        return answer_accounts_query(transcript)
 
     # 6. Context-grounded follow-up continuation ("Hor dasso", "Tell me more")
     is_more = any(p in normalized for p in ("hor dasso", "hor daso", "hor das", "tell me more", "explain further", "further explain", "thoda hor"))

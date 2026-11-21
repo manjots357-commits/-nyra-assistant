@@ -756,6 +756,8 @@ def run_first_wake_turn(
 
         if spoken_text:
 
+            conversation_state.add_nyra_turn(spoken_text)  # text first, voice after
+
             voice_state.set_state(VoiceState.SPEAKING)
 
             tts = tts_provider or get_tts_provider()
@@ -771,8 +773,6 @@ def run_first_wake_turn(
                 tts.speak(spoken_text)
 
             voice_state.set_speaking_end()
-
-            conversation_state.add_nyra_turn(spoken_text)
 
             if session is not None and session.is_active():
 
@@ -1121,6 +1121,8 @@ def run_conversation_turn(
 
         if spoken_text:
 
+            conversation_state.add_nyra_turn(spoken_text)  # text first, voice after
+
             voice_state.set_state(VoiceState.SPEAKING)
 
             tts = tts_provider or get_tts_provider()
@@ -1136,8 +1138,6 @@ def run_conversation_turn(
                 tts.speak(spoken_text)
 
             voice_state.set_speaking_end()
-
-            conversation_state.add_nyra_turn(spoken_text)
 
         else:
 
@@ -1975,6 +1975,14 @@ class WakeWordService:
                     get_playback_controller().is_speaking()
                     or voice_state.snapshot().get("state") == VoiceState.SPEAKING.value
                 ):
+                    # Barge-in: still hear "NYRA stop" while she is talking.
+                    try:
+                        from app.voice.barge_in import barge_in_enabled, listen_for_stop_once
+                        if barge_in_enabled() and get_playback_controller().is_speaking(include_cooldown=False):
+                            listen_for_stop_once()
+                            continue
+                    except Exception as exc:
+                        logger.debug("Barge-in unavailable: %s", exc)
                     self._stop_event.wait(timeout=IDLE_POLL_SECONDS)
                     continue
 

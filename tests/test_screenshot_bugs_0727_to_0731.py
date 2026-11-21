@@ -121,7 +121,7 @@ def test_bug2_orchestrator_wake_verify_integration():
 
 
 def test_bug3_devanagari_total_social_media_ids():
-    """Query 'नायरा, मेरियां total किन्नियां social media दियां IDs आं' must return full master registry."""
+    """Query 'नायरा, मेरियां total किन्नियां social media दियां IDs आं' must return a short per-platform count."""
     query = "नायरा, मेरियां total किन्नियां social media दियां IDs आं"
     ctx = MagicMock(spec=CommandContext)
 
@@ -138,20 +138,10 @@ def test_bug3_devanagari_total_social_media_ids():
     assert matched_cmd.name in ("user_social_media", "notebook_accounts")
 
     resp = matched_cmd.handle(matched_match, ctx)
-    # Must contain full counts
-    assert "27+" in resp or "27 ਤੋਂ ਵੱਧ" in resp or "Instagram" in resp
-    assert "Instagram (ਇੰਸਟਾਗ੍ਰਾਮ, 2 Accounts)" in resp
-    assert "@cyber_singh.official" in resp
-    assert "@canva_by_mr.writer" in resp
-    assert "Facebook (ਫੇਸਬੁੱਕ)" in resp
-    assert "YouTube (ਯੂਟਿਊਬ, 3 Channels)" in resp
-    assert "Param World AI" in resp
-    assert "Fiverr" in resp
-    assert "PromptBase" in resp
-    assert "Replit (3 Accounts)" in resp
-    assert "manjots357@gmail.com" in resp
-    assert "cybersinghai0506@gmail.com" in resp
-    assert "cybersingh.in" in resp
+    # A "how many" question gets a short per-platform count, not the full notebook dump.
+    assert "ਇੰਸਟਾਗ੍ਰਾਮ 2" in resp
+    assert "ਯੂਟਿਊਬ 3" in resp
+    assert "manjots357@gmail.com" not in resp
 
 
 def test_bug3_single_platform_queries():

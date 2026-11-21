@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -332,6 +333,10 @@ class CommandRequest(BaseModel):
     text: str
 
 
+DUPLICATE_COMMAND_WINDOW_SECONDS = 3.0
+_last_command: tuple[str, float] = ("", 0.0)
+
+
 @app.post("/api/command")
 @app.post("/api/interact")
 async def run_text_command(request: Request, body: CommandRequest) -> dict:
@@ -357,6 +362,15 @@ async def run_text_command(request: Request, body: CommandRequest) -> dict:
     if is_self_echo(text):
         logger.info("Suppressed self-echo input from HUD/Wispr: %r", text)
         return {"ok": True, "response": "", "echo_suppressed": True}
+
+    # Same text again within a few seconds (double-click, Wispr Flow + HUD
+    # both posting, a reconnecting page) -> answer once, not twice.
+    global _last_command
+    key, now = text.casefold(), time.monotonic()
+    if _last_command[0] == key and now - _last_command[1] < DUPLICATE_COMMAND_WINDOW_SECONDS:
+        logger.info("Ignored duplicate command within %.0fs: %r", DUPLICATE_COMMAND_WINDOW_SECONDS, text)
+        return {"ok": True, "response": "", "duplicate_suppressed": True}
+    _last_command = (key, now)
 
     from app.ai.conversation import (
         AMBIGUOUS_REPLY,
@@ -487,6 +501,15 @@ async def classic_dashboard() -> FileResponse:
     """The original dashboard (system vitals, activity log, wake-word
     controls, voice test) -- kept exactly as it was."""
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/avatar")
+async def avatar_page() -> FileResponse:
+    """The NYRA Humanoid avatar HUD -- a full-screen particle avatar that
+    mirrors NYRA's real voice state (STANDBY/LISTENING/THINKING/SPEAKING/
+    ERROR) and sends typed/dictated input through the SAME /api/interact
+    command pipeline. A view only: no new backend or command path."""
+    return FileResponse(STATIC_DIR / "avatar.html")
 
 
 @app.get("/api/token-hint")

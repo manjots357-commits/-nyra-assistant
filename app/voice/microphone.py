@@ -27,6 +27,7 @@ module even before voice dependencies are installed.
 """
 from __future__ import annotations
 
+import os
 import time
 from math import gcd
 
@@ -414,11 +415,14 @@ def record_audio_stream(
     start_time = time.monotonic()
     last_progress_tick = 0.0
 
-    try:
-        import winsound
-        winsound.Beep(880, 200)
-    except Exception as exc:
-        logger.debug("Beep cue skipped: %s", exc)
+    # The mic re-opens every ~2s while waiting for speech, so a beep here
+    # played over and over. Off by default; NYRA_LISTEN_BEEP=1 brings it back.
+    if os.environ.get("NYRA_LISTEN_BEEP", "").strip() in ("1", "true", "yes"):
+        try:
+            import winsound
+            winsound.Beep(880, 200)
+        except Exception as exc:
+            logger.debug("Beep cue skipped: %s", exc)
 
     try:
         with sd.InputStream(

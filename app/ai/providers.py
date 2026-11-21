@@ -525,8 +525,16 @@ class GeminiProvider(LLMProvider):
 
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{current_model}:generateContent"
 
+            # One overall deadline for the whole fallback chain: a slow/failing
+            # Gemini must not cost AI_TIMEOUT_SECONDS once PER model before
+            # NYRA falls back to her local reply.
+            remaining = self.timeout - (time.perf_counter() - start_time)
+            if idx > 0 and remaining < 1.0:
+                logger.info("Gemini fallback chain out of time budget (%.1fs); giving up.", self.timeout)
+                break
+
             try:
-                with httpx.Client(timeout=self.timeout) as client:
+                with httpx.Client(timeout=max(1.0, remaining)) as client:
                     resp = gemini_post(client, url, headers, payload)
                 latency = time.perf_counter() - start_time
 
