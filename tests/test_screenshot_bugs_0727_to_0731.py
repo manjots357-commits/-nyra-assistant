@@ -20,7 +20,7 @@ import os
 from unittest.mock import patch, MagicMock
 
 from app.files.deep_indexer import get_deep_indexer, extract_location_hint
-from app.voice.speaker_verify import strip_wake_and_verify_prefix, get_speaker_gate
+from app.voice.speaker_verify import MIC_REQUIRED_REPLY, get_speaker_gate, strip_wake_and_verify_prefix
 from app.knowledge.accounts import (
     format_full_master_accounts_summary_punjabi,
     format_single_platform_punjabi,
@@ -104,20 +104,17 @@ def test_bug2_wake_verify_prefix_and_folder_listing():
     assert "E:\\" in resp or "ਫਾਈਲਾਂ" in resp or "ਫੋਲਡਰ" in resp
 
 
-def test_bug2_orchestrator_wake_verify_integration():
-    """Orchestrator execute_command with wake-and-verify prefix unlocks and runs trailing query."""
+def test_bug2_typed_drive_query_waits_for_microphone_verification(set_setting):
+    set_setting("speaker_verify_enabled", True)
     gate = get_speaker_gate()
-    gate._verified = False
+    ctx = MagicMock(spec=CommandContext)
 
     utterance = "Naira, wake up and verify my voice. ਨਾਇਰਾ, ਮੇਰੇ PC ਦੇ E ਫੋਲਡਰ ਵਿੱਚ ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ ਪਈਆਂ ਵਾ?"
-    res = execute_command(utterance)
+    result = execute_command(utterance, context=ctx)
 
-    # Gate must now be unlocked
-    assert gate.is_verified() is True
-    reply = res.response
-    # Reply must contain files from E:\, NOT the cannot-access error
-    assert "ਮੈਂ ਫਿਲਹਾਲ ਤੁਹਾਡੇ PC ਦੀਆਂ ਲੋਕਲ ਫਾਈਲਾਂ ਨੂੰ ਸਿੱਧਾ ਐਕਸੈਸ ਨਹੀਂ ਕਰ ਸਕਦੀ" not in reply
-    assert "E:\\" in reply or "ਫਾਈਲਾਂ" in reply or "ਫੋਲਡਰ" in reply
+    assert result.response == MIC_REQUIRED_REPLY
+    assert not gate.is_verified()
+    assert not ctx.mock_calls
 
 
 def test_bug3_devanagari_total_social_media_ids():

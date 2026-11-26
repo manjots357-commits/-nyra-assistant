@@ -15,6 +15,7 @@ be added later (e.g. STT_PROVIDER=cloud) without touching call sites.
 from __future__ import annotations
 
 import re
+import time
 import threading
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
@@ -98,7 +99,8 @@ class LocalWhisperSTT(STTProvider):
     # language; auto-detect is no longer reachable as a *default*.
     DEFAULT_LANGUAGE = "en"
 
-    def __init__(self, model_size: str | None = None, language: str | None = None):
+    def __init__(self, model_size: str | None = None, language: str | None = None, *, wake: bool = False):
+        self._wake = wake
         self.model_size = model_size or settings.stt_model_size
         self.language = (
             language if language is not None
@@ -141,6 +143,10 @@ class LocalWhisperSTT(STTProvider):
         # command vocabulary, so names like Lacy/SypherPK survive Whisper.
         prompt = initial_prompt if initial_prompt is not None else "NYRA, Cyber."
         whisper_prompt = prompt if prompt else COMMAND_STT_PROMPT
+        wake_options = {"without_timestamps": True, "hotwords": "NYRA wake up, Naira wake up"} if self._wake else {}
+        if self._wake and initial_prompt is None:
+            # Avoid priming the decoder to output the unrelated phrase "NYRA, Cyber."
+            whisper_prompt = None
         # Diagnostic-only audio stats (item 9: never the transcript text
         # or any secret) -- duration/sample count are safe, numeric
         # facts about the clip, useful for telling "no real speech
@@ -172,6 +178,7 @@ class LocalWhisperSTT(STTProvider):
                 no_speech_threshold=NO_SPEECH_PROB_MAX,
                 log_prob_threshold=AVG_LOGPROB_MIN,
                 compression_ratio_threshold=COMPRESSION_RATIO_MAX,
+                **wake_options,
             )
             logger.debug(
                 "STT detected_language=%r language_probability=%r (requested language=%r)",
@@ -414,6 +421,37 @@ class GeminiSTT(STTProvider):
         return text
 
 
+class ElevenLabsSTT(STTProvider):
+    """Opt-in Scribe for command audio, with the local decoder as fallback."""
+
+    _retry_at = 0.0
+
+    def __init__(self) -> None:
+        self._fallback = LocalWhisperSTT()
+
+    def transcribe(self, audio, initial_prompt: str | None = None) -> str:
+        key = settings.elevenlabs_api_key.strip()
+        if key and time.monotonic() >= self._retry_at:
+            try:
+                import httpx
+
+                response = httpx.post(
+                    "https://api.elevenlabs.io/v1/speech-to-text",
+                    headers={"xi-api-key": key},
+                    data={"model_id": "scribe_v2", "tag_audio_events": "false"},
+                    files={"file": ("utterance.wav", _audio_to_wav_bytes(audio), "audio/wav")},
+                    timeout=6.0,
+                )
+                response.raise_for_status()
+                text = response.json()["text"]
+                if isinstance(text, str):
+                    return text.strip()
+            except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
+                logger.warning("ElevenLabs STT unavailable (%s); using local Whisper.", type(exc).__name__)
+                type(self)._retry_at = time.monotonic() + 60
+        return self._fallback.transcribe(audio, initial_prompt=initial_prompt)
+
+
 def get_wake_stt_provider() -> STTProvider:
     """
     STT provider for the WAKE-WORD loop only.
@@ -430,17 +468,16 @@ def get_wake_stt_provider() -> STTProvider:
     # patches/wraps get_stt_provider() keeps working unchanged.
     provider = get_stt_provider()
     wake_size = (getattr(settings, "wake_stt_model_size", "") or "").strip()
-    if isinstance(provider, GeminiSTT):
+    if isinstance(provider, (GeminiSTT, ElevenLabsSTT)):
         # The wake loop transcribes a chunk every few seconds, forever --
         # it must stay local (no per-chunk cloud call, no quota burn, no
         # network latency). Wake phrases are Latin-script names ("NYRA",
         # "Cyber") and wakeword._normalize() keeps only a-z/0-9, so the
-        # wake model is pinned to "en" -- any other script would be
-        # stripped to nothing and could never match.
-        return LocalWhisperSTT(model_size=wake_size or settings.stt_model_size, language="en")
+        # Keep recognition of the configured wake phrase local.
+        return LocalWhisperSTT(model_size=wake_size or settings.stt_model_size, language="en", wake=True)
     if isinstance(provider, LocalWhisperSTT):
         size = wake_size or provider.model_size
-        return LocalWhisperSTT(model_size=size, language="en")
+        return LocalWhisperSTT(model_size=size, language="en", wake=True)
     return provider
 
 
@@ -450,9 +487,11 @@ def get_stt_provider() -> STTProvider:
         return LocalWhisperSTT()
     if provider == "gemini":
         return GeminiSTT()
+    if provider == "elevenlabs":
+        return ElevenLabsSTT()
     raise SpeechToTextError(
         f"Unknown or not-yet-implemented STT_PROVIDER '{provider}'. "
-        "Supported: 'local' (faster-whisper) and 'gemini'."
+        "Supported: 'local' (faster-whisper), 'gemini', and 'elevenlabs'."
     )
 
 

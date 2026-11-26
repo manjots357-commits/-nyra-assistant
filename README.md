@@ -180,3 +180,51 @@ To report security vulnerabilities, see our [SECURITY.md](SECURITY.md) disclosur
 ## 📄 License
 
 This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+
+## NYRA voice console
+
+Open [the local console](http://127.0.0.1:8756/) and say **NYRA, wake up**.
+**Space** or **Talk now** uses the Windows microphone for one turn. **D** opens
+voice diagnostics, **T** plays NYRA's speaker test, **V** samples the next local
+browser voice and **Esc** returns NYRA to standby. Browser dictation in
+Diagnostics drafts text for review. Use **Send** to submit it.
+
+Voice commands include **make the HUD red**, **reactor ring**,
+**reactor size large**, **reactor spin slow**, **hide reactor**,
+**show diagnostics**, **HUD scan**, **orbit preview**, **clear display** and
+**reset HUD**.
+The console's Chat suggestions use the existing allowlisted search and inbox tools.
+
+Optional integrations use the local environment already read by NYRA:
+
+- Set `STT_PROVIDER=elevenlabs` with a configured ElevenLabs key for Scribe
+  command transcription. The wake phrase stays local. For ElevenLabs speech
+  output, use the existing `TTS_PROVIDER=elevenlabs` setting.
+- Set `IMAGE_PROVIDER=gemini` and configure the image provider credentials
+  locally for **generate an image of …**. This sends the requested image
+  description to Gemini. Generated previews are saved in the local data folder.
+- For **take a screenshot of my phone**, pair your Android device with Windows
+  ADB yourself, put ADB on PATH, and set `NYRA_ANDROID_SERIAL` to the paired
+  device identifier. The preview is saved locally.
+
+The dashboard uses the configured NYRA brain providers. For Claude, use the
+[Anthropic-supported API authentication](https://code.claude.com/docs/en/legal-and-compliance).
+
+### GTA 6 campaign Short
+
+Say **NYRA, next video** or type **nxt video** in the console. NYRA checks the
+campaign sources listed in the GTA 6 clipper config, records three minutes to TS,
+and uses visible motion and brightness to shortlist a 25-second window. It saves
+the original recording, the contact sheet, a 1080 x 1920 MP4, a 1280 x 720
+thumbnail from the MP4, and upload/campaign notes in `GTA 6/Campaign Shorts`.
+
+Review the contact sheet and the final cut for the correct creator, GTA VI
+marathon footage, commercials, background music and an accurate hook. The
+motion detector ranks candidates for review. Use the official campaign brief
+linked in each draft to check approved sources, YouTube eligibility, audience
+and the submission clock. You publish and submit the public link manually.
+Record actual approved views and payout separately from public views.
+
+Sources checked for the YouTube workflow include [Reach's Lacy brief](https://reachclipping.com/LACYGTA),
+[Clix brief](https://reachclipping.com/ClixGTA), and [YourRAGE brief](https://reachclipping.com/yourRAGE).
+[Lauren Hamden's listed Reach brief](https://reachclipping.com/Sisters) is for Instagram Reels.

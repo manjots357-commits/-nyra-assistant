@@ -631,6 +631,12 @@ def _handle_stream_record_start(match: "re.Match[str]", ctx: CommandContext) -> 
     return "ਮਾਫ਼ ਕਰਨਾ, ਸਟ੍ਰੀਮ ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ ਨਹੀਂ ਹੋ ਸਕੀ।"
 
 
+def _handle_gta6_next_video(match: "re.Match[str]", ctx: CommandContext) -> str:
+    from app.video.gta6_next import start_next_video
+
+    return start_next_video()
+
+
 def _handle_gta6_clip(match: "re.Match[str]", ctx: CommandContext) -> str:
     """Starts a background clip job and answers right away (job notifies when saved)."""
     from app.video.gta6_clipper import load_config, start_clip
@@ -700,6 +706,47 @@ def _handle_email_send(match: "re.Match[str]", ctx: CommandContext) -> str:
     return send_email(to, subject, body)
 
 
+def _handle_email_draft(match: "re.Match[str]", ctx: CommandContext) -> str:
+    """Gemini drafts, NYRA reads it aloud, and the send is parked behind a
+    pending confirmation: only a spoken "yes" sends (resolve_pending_confirmation)."""
+    groups = match.groupdict() if match.groupdict() else {}
+    to = (groups.get("to") or groups.get("to2") or "").strip().rstrip(".,")
+    topic = (groups.get("topic") or groups.get("topic2") or "").strip()
+    if not to or not topic:
+        return "Email kinnu te kis bare likhni aa? Address te topic dasso."
+
+    from app.google.drafting import draft_email, send_approved
+    draft = draft_email(to, topic)
+    if draft is None:
+        return "Draft nahi ban sakya, Gemini jawab nahi de reha. Thodi der baad try karo."
+    subject, body = draft
+
+    def _send(_m: "re.Match[str]", _ctx: CommandContext) -> str:
+        return send_approved(to, subject, body)
+
+    send_cmd = Command(
+        name="email_send_draft",
+        permission=PermissionLevel.CONFIRM_REQUIRED,
+        pattern=re.compile(r"(?!)"),  # never matched by speech; only runs on "yes"
+        handle=_send,
+        description=f"Send email to {to}: {subject}",
+    )
+    from app.security.confirmation import PendingConfirmation, audit_log_entry, get_confirmation_store
+    previous = get_confirmation_store().set(
+        PendingConfirmation(command=send_cmd, match=None, context=ctx, transcript=f"draft to {to}: {topic}")
+    )
+    if previous is not None:
+        audit_log_entry(previous.command.name, previous.command.permission,
+                        confirmed=False, result="superseded", detail=previous.transcript)
+    audit_log_entry(send_cmd.name, send_cmd.permission, confirmed=False, result="pending",
+                    detail=f"to={to} subject={subject}")
+    return (
+        f"{to} nu email da draft tayyar hai. Subject: {subject}. "
+        f"{body} "
+        'Bhejan layi "yes" bolo, ya cancel layi "no".'
+    )
+
+
 def _handle_email_search(match: "re.Match[str]", ctx: CommandContext) -> str:
     groups = match.groupdict() if match.groupdict() else {}
     query = (groups.get("query") or "").strip()
@@ -707,6 +754,11 @@ def _handle_email_search(match: "re.Match[str]", ctx: CommandContext) -> str:
         return "Ki search karna email vich? Query dasso."
     from app.google.gmail import search_emails
     return search_emails(query)
+
+
+def _handle_daily_briefing(match: "re.Match[str]", ctx: CommandContext) -> str:
+    from app.google.briefing import daily_briefing
+    return daily_briefing()
 
 
 def _handle_email_count(match: "re.Match[str]", ctx: CommandContext) -> str:
@@ -2472,7 +2524,79 @@ def _handle_live_web_search_and_summarize(match: "re.Match[str]", ctx: CommandCo
 # ("open chrome", "open youtube", "open downloads") are listed before
 # the generic "open <url>" pattern they'd otherwise also match part of.
 
+def _handle_hud_image(match: "re.Match[str]", ctx: CommandContext) -> str:
+    from app.dashboard.media import generate_preview
+
+    try:
+        return generate_preview(match.group("prompt"))
+    except (OSError, ValueError) as exc:
+        raise CommandError("The generated image could not be saved.") from exc
+
+
+def _handle_phone_screenshot(match: "re.Match[str]", ctx: CommandContext) -> str:
+    from app.dashboard.media import capture_phone_preview
+
+    return capture_phone_preview()
+
+
+def _handle_hud_controls(match: "re.Match[str]", ctx: CommandContext) -> str:
+    from app.dashboard.hud import update
+
+    args = match.groupdict()
+    update(
+        theme=args["theme"],
+        reactor=args["reactor"],
+        size=args["size"],
+        speed=args["speed"],
+        reactor_visible=None if args["reactor_visible"] is None else args["reactor_visible"] == "show",
+        orbit=None if args["orbit"] is None else args["orbit"] == "orbit",
+        diagnostics=None if args["visibility"] is None else args["visibility"] == "show",
+        effect=args["effect"],
+        reset=args["reset"] is not None,
+    )
+    if args["clear"]:
+        from app.dashboard.media import clear_media
+
+        clear_media()
+    return "ਹੋ ਗਿਆ ਜੀ।"
+
+
 COMMAND_REGISTRY: list[Command] = [
+    Command(
+        name="hud_image",
+        permission=PermissionLevel.SAFE,
+        pattern=re.compile(r"^(?:(?:nyra|naira)[,\s]+)?(?:generate|make|create) (?:an? )?(?:image|picture) of (?P<prompt>.+)$", re.IGNORECASE),
+        handle=_handle_hud_image,
+        description='"Generate an image of <subject>" — creates a preview using the configured image provider.',
+        keep_case=True,
+    ),
+    Command(
+        name="phone_screenshot",
+        permission=PermissionLevel.SAFE,
+        pattern=re.compile(r"^(?:(?:nyra|naira)[,\s]+)?(?:phone screenshot|(?:take )?(?:a )?screenshot of (?:my )?(?:android|phone))[.!?]?$", re.IGNORECASE),
+        handle=_handle_phone_screenshot,
+        description='"Take a screenshot of my phone" — saves a local preview from the paired Android device.',
+    ),
+    Command(
+        name="hud_controls",
+        permission=PermissionLevel.SAFE,
+        pattern=re.compile(
+            r"^(?:(?:nyra|naira)[,\s]+)?(?:"
+            r"(?:set (?:the )?hud to|make (?:(?:the )?hud|it)) (?P<theme>cyan|amber|red)"
+            r"|(?:set (?:the )?)?reactor (?P<reactor>sphere|ring|wire)"
+            r"|reactor size (?P<size>small|medium|large)"
+            r"|reactor spin (?P<speed>slow|normal|fast)"
+            r"|(?P<reactor_visible>show|hide) reactor"
+            r"|(?P<orbit>orbit|dock) (?:the )?preview"
+            r"|(?P<visibility>show|hide) (?:diagnostics|(?:the )?systems list)"
+            r"|hud (?P<effect>pulse|scan|flash|shake|glitch)"
+            r"|(?P<clear>clear (?:the )?(?:display|preview))"
+            r"|(?P<reset>reset (?:the )?hud))[.!?]?\s*$",
+            re.IGNORECASE,
+        ),
+        handle=_handle_hud_controls,
+        description='"make HUD red", "reactor ring", "show diagnostics", "HUD pulse", "reset HUD".',
+    ),
     # --- GTA 6 clipping (before watch_screen / close-app patterns) ---
     Command(
         name="screen_record_stop",
@@ -2485,6 +2609,13 @@ COMMAND_REGISTRY: list[Command] = [
         ),
         handle=_handle_screen_record_stop,
         description='"recording band kar", "stop recording", "ਰਿਕਾਰਡਿੰਗ ਬੰਦ ਕਰ" - stops the screen recording and saves the MP4.',
+    ),
+    Command(
+        name="gta6_next_video",
+        permission=PermissionLevel.SAFE,
+        pattern=re.compile(r"^(?:(?:nyra|naira|ਨਾਇਰਾ|ਨਾਈਰਾ)[,\s]+)?(?:nxt|next|ਨੈਕਸਟ)\s+(?:video|ਵੀਡੀਓ)[.!?]?$", re.IGNORECASE),
+        handle=_handle_gta6_next_video,
+        description='"Next video" or "nxt video" — prepares a 25-second GTA 6 Shorts draft and campaign notes.',
     ),
     Command(
         name="gta6_clip",
@@ -2588,6 +2719,19 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_telegram_status,
         description='"telegram status", "telegram ki haal" — checks if the Telegram bot is running.',
     ),
+    # --- Daily briefing (unread email + tasks + notes, spoken summary) ---
+    Command(
+        name="daily_briefing",
+        permission=PermissionLevel.SAFE,
+        pattern=re.compile(
+            r"\b(?:daily|morning|today'?s?|ajj\s+d[ae]|aaj\s+k[ae]|meri|mera)\s+(?:briefing|brief)\b"
+            r"|\bbriefing\s+(?:de|do|sunao|suna|kar|karo)\b"
+            r"|\b(?:give|tell)\s+me\s+(?:my\s+)?(?:daily\s+)?briefing\b"
+            r"|^\s*(?:nyra\s+)?(?:daily\s+)?briefing\s*[.!?]*\s*$"
+        ),
+        handle=_handle_daily_briefing,
+        description='"daily briefing", "ajj da briefing", "morning briefing" — speaks unread emails, tasks and notes summarised by Gemini.',
+    ),
     # --- NYRA Phase 5: Gmail & Google Drive ---
     Command(
         name="email_inbox",
@@ -2638,6 +2782,18 @@ COMMAND_REGISTRY: list[Command] = [
         keep_case=True,  # subject/body are sent exactly as spoken
         handle=_handle_email_send,
         description='"email bhej user@example.com subject Hello" — sends an email.',
+    ),
+    Command(
+        name="email_draft",
+        permission=PermissionLevel.SAFE,  # drafting sends nothing; the send is gated by a spoken "yes"
+        pattern=re.compile(
+            r"\b(?:email|mail)\s+draft\s+(?:kar\s+|karo\s+)?(?:to\s+|nu\s+)?(?P<to>\S+@\S+)\s+(?:about\s+|bare\s+|baare\s+|regarding\s+)?(?P<topic>.+)$"
+            r"|\bdraft\s+(?:an?\s+)?(?:email|mail)\s+(?:to\s+)?(?P<to2>\S+@\S+)\s+(?:about\s+|regarding\s+)?(?P<topic2>.+)$",
+            re.IGNORECASE,
+        ),
+        keep_case=True,
+        handle=_handle_email_draft,
+        description='"email draft kar user@example.com about meeting" — Gemini drafts, NYRA reads it, sends only after "yes".',
     ),
     Command(
         name="drive_list",

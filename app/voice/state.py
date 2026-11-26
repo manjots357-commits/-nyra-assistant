@@ -9,6 +9,8 @@ voice pipeline running at a time (no concurrent listens).
 from __future__ import annotations
 
 import threading
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -52,10 +54,43 @@ class VoiceStateHolder:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._status = _VoiceStatus()
+        self._playback: tuple[object, float, float, tuple[float, ...]] | None = None
+
+    @contextmanager
+    def track_playback(self, samples, sample_rate: int):
+        """Publish the audio volume envelope only while the player runs."""
+        import numpy as np
+
+        frame_size = max(1, round(sample_rate * 0.035))
+        # SoundFile provides frames by channel. Average power across channels.
+        power = np.square(samples).mean(axis=1)
+        offsets = np.arange(0, len(power), frame_size)
+        lengths = np.minimum(frame_size, len(power) - offsets)
+        rms = np.sqrt(np.add.reduceat(power, offsets) / lengths)
+        reference = max(0.025, float(rms.max(initial=0)) * 0.7)
+        levels = tuple(np.round(np.clip((rms / reference - 0.055) / 0.945, 0, 1), 2))
+        playback_id = object()
+        with self._lock:
+            self._playback = (playback_id, time.monotonic(), sample_rate / frame_size, levels)
+        try:
+            yield
+        finally:
+            with self._lock:
+                if self._playback and self._playback[0] is playback_id:
+                    self._playback = None
+
+    def playback_level(self) -> float:
+        with self._lock:
+            if self._playback is None:
+                return 0.0
+            _, started, frames_per_second, levels = self._playback
+            index = int((time.monotonic() - started) * frames_per_second)
+            return float(levels[index]) if index < len(levels) else 0.0
 
     def reset(self) -> None:
         with self._lock:
             self._status = _VoiceStatus()
+            self._playback = None
 
     def set_state(self, state: VoiceState) -> None:
         with self._lock:
@@ -93,6 +128,7 @@ class VoiceStateHolder:
 
     def set_interrupted(self) -> None:
         with self._lock:
+            self._playback = None
             self._status.interrupted = True
             self._status.interruption_count += 1
 

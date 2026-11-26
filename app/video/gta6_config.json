@@ -31,6 +31,29 @@
       "aliases": ["luckylatvian", "lucky latvian", "latvian", "latvia", "lucky", "ਲਾਤਵੀਅਨ", "ਲੱਕੀ", "लातवियन"]
     }
   },
+  "campaign_sources": [
+    {
+      "name": "LACY",
+      "slug": "lacy",
+      "url": "https://www.twitch.tv/lacy",
+      "brief": "https://reachclipping.com/LACYGTA",
+      "hashtag": "#LACY"
+    },
+    {
+      "name": "CLIX",
+      "slug": "clix",
+      "url": "https://www.twitch.tv/clix",
+      "brief": "https://reachclipping.com/ClixGTA",
+      "hashtag": "#Clix"
+    },
+    {
+      "name": "YOURRAGE",
+      "slug": "yourrage",
+      "url": "https://www.twitch.tv/yourragegaming",
+      "brief": "https://reachclipping.com/yourRAGE",
+      "hashtag": "#yourrage"
+    }
+  ],
   "hook": {
     "line1": "{NAME} IN GTA 6",
     "line2": "THIS IS INSANE",

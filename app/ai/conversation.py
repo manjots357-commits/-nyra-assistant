@@ -131,15 +131,18 @@ INFORMATIONAL_COMMANDS = frozenset({
     "telegram_start",
     "telegram_stop",
     "telegram_status",
+    "daily_briefing",
     "email_inbox",
     "email_count",
     "email_search",
     "email_send",
+    "email_draft",
     "drive_list",
     "drive_search",
     "drive_storage",
     "stream_record_start",
     "gta6_clip",
+    "gta6_next_video",
     "screen_record_start",
     "screen_record_stop",
     "gta6_info",
@@ -340,9 +343,11 @@ class ConversationSession:
     max_context_turns: int = MAX_CONTEXT_TURNS
     max_context_chars: int = 8000
     smart_response: bool = False
+    stay_awake: bool = False
 
-    def start(self) -> None:
+    def start(self, *, stay_awake: bool = False) -> None:
         self.active = True
+        self.stay_awake = stay_awake
         self.consecutive_ambiguous = 0
 
     def get_turns_for_summary(self) -> list[str]:
@@ -350,6 +355,7 @@ class ConversationSession:
 
     def end(self) -> None:
         self.active = False
+        self.stay_awake = False
         self.turns.clear()
         self.active_topic = ""
         self.topic_context.clear()

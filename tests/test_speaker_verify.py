@@ -187,6 +187,12 @@ def test_verifier_owner_other_short_missing_and_broken(bundle, enrolled, tmp_pat
     assert broken.status == "error" and "no torch" in broken.detail
 
 
+def test_incompatible_voice_profile_fails_closed(bundle, profile_path):
+    sv.save_profile({"model": sv.SPEAKER_MODEL, "embedding": [1.0, 0.0]}, profile_path)
+    verifier = sv.SpeakerVerifier(loader=lambda: bundle, profile_path=profile_path)
+    assert verifier.verify(tone(OWNER_HZ)).status == "error"
+
+
 def test_threshold_comes_from_settings(set_setting):
     set_setting("speaker_verify_threshold", 0.7)
     assert sv.SpeakerVerifier(loader=lambda: None).threshold == 0.7
@@ -290,13 +296,26 @@ def test_short_audio_not_enrolled_and_engine_error(gate, profile_path, bundle, s
     assert broken.blocked_reply("chrome kholo") == sv.LOCKED_REPLY  # fails closed
 
 
-def test_one_breath_verify_uses_the_wake_window(gate, enrolled):
-    gate.set_wake_audio(tone(OWNER_HZ))
-    assert gate.special_reply("and verify my voice", b"") == sv.VERIFIED_REPLY
+def test_voice_check_uses_only_the_current_turn(gate, enrolled):
+    assert gate.special_reply("verify my voice", tone(OWNER_HZ)) == sv.VERIFIED_REPLY
     gate.lock()
-    gate.set_wake_audio(tone(OWNER_HZ))
-    gate.special_reply("chrome kholo", b"")  # consumed by an unrelated turn...
-    assert gate.special_reply("verify my voice", b"") == sv.TOO_SHORT_REPLY  # ...never reused
+    assert gate.special_reply("verify my voice") == sv.MIC_REQUIRED_REPLY
+    assert gate.special_reply("verify my voice", b"") == sv.TOO_SHORT_REPLY
+    assert not gate.is_verified()
+
+
+def test_lock_requested_during_verification_takes_precedence(tmp_path, set_setting):
+    set_setting("speaker_verify_enabled", True)
+
+    class Verifier:
+        def verify(self, audio):
+            gate.lock()
+            return sv.VerifyResult("ok", 0.99)
+
+    session = tmp_path / "voice_unlock_session.json"
+    gate = sv.SpeakerGate(verifier_factory=Verifier, session_path=session)
+    assert gate.special_reply("verify my voice", tone(OWNER_HZ)) == sv.LOCKED_REPLY
+    assert not sv.is_boot_unlocked(session)
 
 
 # ------------------------------------------------------------ voice turns
@@ -333,6 +352,7 @@ class Ctx:
 
 @pytest.fixture
 def live_gate(gate, monkeypatch):
+    monkeypatch.setattr(sv, "speaker_gate", gate)
     monkeypatch.setattr(ws, "speaker_gate", gate)
     import app.voice.pipeline as pipeline
 
@@ -409,6 +429,25 @@ def test_one_breath_wake_up_and_verify_my_voice(live_gate, enrolled, monkeypatch
     assert tts.spoken == [sv.VERIFIED_REPLY] and live_gate.is_verified()
 
 
+@pytest.mark.parametrize(("speaker_hz", "wake_allowed"), [(OWNER_HZ, True), (OTHER_HZ, False)])
+def test_bare_wake_phrase_checks_the_current_speaker(live_gate, enrolled, monkeypatch, speaker_hz, wake_allowed):
+    from app.voice import wakeword
+
+    monkeypatch.setattr(wakeword, "_quiet_mode", True)
+    monkeypatch.setattr(ws, "_refine_trailing_text_with_command_stt", lambda provider, text: text)
+    ws.voice_state.set_state(ws.VoiceState.STANDBY)
+    session, tts = ConversationSession(), FakeTTS()
+    assert ws.run_wake_loop_iteration(
+        WakeProvider("NYRA, wake up", tone(speaker_hz)), session=session,
+        conversation_turn_fn=lambda **kwargs: ws.run_conversation_turn(tts_provider=tts, **kwargs),
+    )
+    assert live_gate.is_verified() is wake_allowed
+    assert session.stay_awake is wake_allowed
+    assert wakeword.is_quiet_mode() is not wake_allowed
+    expected = sv.VERIFIED_REPLY if wake_allowed else sv.MISMATCH_REPLY
+    assert tts.spoken == [expected]
+
+
 def test_one_breath_verify_with_someone_elses_voice(live_gate, enrolled, monkeypatch):
     monkeypatch.setattr(ws, "_refine_trailing_text_with_command_stt", lambda provider, text: text)
     ws.voice_state.set_state(ws.VoiceState.STANDBY)
@@ -419,6 +458,17 @@ def test_one_breath_verify_with_someone_elses_voice(live_gate, enrolled, monkeyp
         conversation_turn_fn=lambda **kw: ws.run_conversation_turn(tts_provider=tts, **kw),
     )
     assert tts.spoken == [sv.MISMATCH_REPLY] and not live_gate.is_verified()
+
+
+def test_first_wake_turn_checks_the_microphone_recording(live_gate, enrolled):
+    tts = FakeTTS()
+    ws.run_first_wake_turn(
+        record_fn=lambda *args, **kwargs: tone(OWNER_HZ),
+        stt_provider=TextSTT("verify my voice"), tts_provider=tts,
+        command_context=Ctx(), session=ConversationSession(),
+    )
+    assert tts.spoken == [sv.VERIFIED_REPLY]
+    assert live_gate.is_verified()
 
 
 def test_dashboard_voice_test_path_is_locked_too(live_gate, enrolled):
@@ -479,6 +529,7 @@ def test_enroll_script_end_to_end_with_fake_mic(monkeypatch, tmp_path, bundle, p
     monkeypatch.setattr(sv, "_load_bundle", lambda: bundle)
     monkeypatch.chdir(tmp_path)
 
+    existing_files = set(tmp_path.iterdir())
     assert enroll.main() == 0
     assert clips == []
     profile = json.loads(profile_path.read_text(encoding="utf-8"))
@@ -487,7 +538,7 @@ def test_enroll_script_end_to_end_with_fake_mic(monkeypatch, tmp_path, bundle, p
     assert "[TEST own] status=ok" in log and "[TEST other] status=mismatch" in log
     assert "[SUGGEST] SPEAKER_VERIFY_THRESHOLD=" in log
     assert "SPEAKER_VERIFY_ENABLED=true" in capsys.readouterr().out
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["voice_enroll_log.txt", "voice_profile.json"]
+    assert {p.name for p in set(tmp_path.iterdir()) - existing_files} == {"voice_enroll_log.txt", "voice_profile.json"}
 
 
 def test_test_my_voice_script_logs_scores(monkeypatch, tmp_path, bundle, enrolled):

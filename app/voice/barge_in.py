@@ -73,11 +73,11 @@ def _nyra_is_saying_it(transcript: str) -> bool:
 
 def is_barge_in_stop(transcript: str) -> bool:
     """Short, explicit stop command that isn't an echo of NYRA's own speech."""
-    from app.voice.wakeword import is_silence_command
+    from app.voice.wakeword import is_silence_command, is_standby_command
     t = (transcript or "").strip()
     if not t or len(t.split()) > MAX_WORDS:
         return False
-    if not is_silence_command(t):
+    if not (is_silence_command(t) or is_standby_command(t)):
         return False
     return not _nyra_is_saying_it(t)
 
@@ -85,7 +85,7 @@ def is_barge_in_stop(transcript: str) -> bool:
 def listen_for_stop_once() -> bool:
     """
     One barge-in check while NYRA is speaking. Returns True when the user
-    said stop and playback was interrupted (quiet mode entered).
+    interrupted playback or asked to return to standby.
     """
     try:
         import numpy as np
@@ -104,7 +104,16 @@ def listen_for_stop_once() -> bool:
     if not is_barge_in_stop(transcript):
         return False
 
-    from app.voice.wakeword import enter_quiet_mode
+    from app.ai.conversation import get_conversation_session
+    from app.core.playback_controller import get_playback_controller
+    from app.voice.wakeword import enter_quiet_mode, is_standby_command
+
+    session = get_conversation_session()
     logger.info("Barge-in stop heard during speech: %r -- interrupting.", transcript)
-    enter_quiet_mode()
+    if session.stay_awake and not is_standby_command(transcript):
+        get_playback_controller().interrupt()
+    else:
+        enter_quiet_mode()
+        if session.stay_awake:
+            session.end()
     return True

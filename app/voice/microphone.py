@@ -27,9 +27,10 @@ module even before voice dependencies are installed.
 """
 from __future__ import annotations
 
-import os
 import time
+from collections import deque
 from math import gcd
+from threading import Condition
 
 import numpy as np
 
@@ -340,6 +341,67 @@ def _run_progress_loop(duration_seconds: float, on_progress, tick: float = 1.0) 
         time.sleep(min(tick, duration_seconds - elapsed))
 
 
+class WakeAudioBuffer:
+    """A bounded standby input stream that keeps recording during local STT."""
+
+    def __init__(self, device_index: int | None) -> None:
+        self.device_index = device_index
+        self._received = Condition()
+        # Ten 100 ms blocks per second. Keep at most eight seconds of audio.
+        self._blocks = deque(maxlen=80)
+        self._stream = None
+
+    def _receive(self, audio, frames, timing, status) -> None:
+        with self._received:
+            self._blocks.append(audio.copy())
+            self._received.notify()
+
+    def _open(self) -> None:
+        try:
+            import sounddevice as sd
+
+            rate, channels, _ = find_compatible_config(self.device_index)
+            self._rate = rate
+            self._block_size = max(1, round(rate / 10))
+            self._stream = sd.InputStream(
+                samplerate=rate, channels=channels, dtype="float32", device=self.device_index,
+                blocksize=self._block_size, callback=self._receive,
+            )
+            self._stream.start()
+        except Exception as exc:
+            self.close()
+            raise MicrophoneUnavailableError(f"Could not start wake microphone recording: {exc}") from exc
+
+    def read(self, duration: float) -> np.ndarray:
+        if self._stream is None:
+            self._open()
+        block_count = max(1, round(duration * self._rate / self._block_size))
+        with self._received:
+            ready = self._received.wait_for(lambda: len(self._blocks) >= block_count, timeout=duration + 1.0)
+            if ready:
+                blocks = [self._blocks.popleft() for _ in range(block_count)]
+        if not ready:
+            self.close()
+            raise MicrophoneUnavailableError("Wake microphone stopped delivering audio.")
+        audio = np.concatenate(blocks, axis=0).mean(axis=1)
+        if self._rate != SAMPLE_RATE:
+            audio = resample_audio(audio, self._rate, SAMPLE_RATE)
+        # The fixed recorder's whole-clip threshold rejected quiet, short wake phrases.
+        # Use a lower floor here and let the wake STT's speech detector reject noise.
+        if float(np.sqrt(np.mean(np.square(audio)))) < 0.003:
+            raise NoSpeechDetectedError("No speech detected in the wake window.")
+        return audio
+
+    def close(self) -> None:
+        stream, self._stream = self._stream, None
+        try:
+            if stream is not None:
+                stream.close()
+        finally:
+            with self._received:
+                self._blocks.clear()
+
+
 def record_audio_stream(
     duration_seconds: float = 10.0,
     device_index: int | None = None,
@@ -414,15 +476,6 @@ def record_audio_stream(
 
     start_time = time.monotonic()
     last_progress_tick = 0.0
-
-    # The mic re-opens every ~2s while waiting for speech, so a beep here
-    # played over and over. Off by default; NYRA_LISTEN_BEEP=1 brings it back.
-    if os.environ.get("NYRA_LISTEN_BEEP", "").strip() in ("1", "true", "yes"):
-        try:
-            import winsound
-            winsound.Beep(880, 200)
-        except Exception as exc:
-            logger.debug("Beep cue skipped: %s", exc)
 
     try:
         with sd.InputStream(

@@ -1,9 +1,9 @@
 """
 Tests for:
 1. Pure circular Holographic AI Core Reactor (no rectangular screenshot artifact).
-2. Wispr Flow Instant Dictation & Auto-Execute mode in HUD.
+2. Manual chat without Wispr Flow auto-send.
 3. Chat drawer closed by default on startup.
-4. Voice Unlock sync via text/orchestrator (Wispr Flow / HUD) and mic filter relaxation.
+4. Voice-lock enforcement for dashboard text and microphone input.
 """
 from __future__ import annotations
 
@@ -14,11 +14,11 @@ import pytest
 
 from app.ai.orchestrator import execute_command
 from app.voice.speaker_verify import (
-    clear_boot_unlock_session,
     is_boot_unlocked,
     save_boot_unlock_session,
     speaker_gate,
-    VERIFIED_REPLY,
+    MIC_REQUIRED_REPLY,
+    LOCKED_REPLY,
     LOCKED_NOW_REPLY,
 )
 
@@ -57,53 +57,47 @@ def test_chat_drawer_closed_by_default_on_startup():
     assert "open" not in classes, "chatDrawer must be closed by default on startup"
 
 
-def test_wispr_flow_ui_and_auto_execute_controls_present():
-    html = _read_hud_html()
-
-    # Persistent floating command bar elements
-    assert 'id="wisprCommandContainer"' in html
-    assert 'id="wisprModeToggle"' in html
-    assert 'WISPR FLOW MODE: ON' in html
-    assert 'id="wisprBarInput"' in html
-    assert 'id="wisprSendBtn"' in html
-    assert 'wispr-pulse-indicator' in html
-
-    # Auto-execute debounce and terminal punctuation detection in script
-    assert "wisprDebounceTimer" in html
-    assert "400" in html
-    assert "focusWisprInput" in html
+def test_wispr_flow_is_removed_from_nyra_views():
+    hud = _read_hud_html()
+    avatar = Path(__file__).resolve().parents[1] / "app/dashboard/static/avatar.html"
+    markup = avatar.read_text(encoding="utf-8")
+    script = avatar.with_name("avatar-hud.js").read_text(encoding="utf-8")
+    for page in (hud, markup):
+        assert "wispr" not in page.lower()
+        assert 'id="sendBtn"' in page
+    assert "wispr" not in script.lower()
+    assert '$("sendBtn").addEventListener("click"' in hud
+    assert '$("sendBtn").addEventListener("click"' in script
+    assert 'id="composerInput"' in hud
 
 
-def test_orchestrator_verify_my_voice_unlocks_boot_session_via_text(tmp_path, set_setting):
-    test_session_path = tmp_path / "voice_unlock_session.json"
-    set_setting("voice_unlock_session_path", str(test_session_path))
+@pytest.mark.parametrize("route", ["/api/command", "/api/interact"])
+def test_dashboard_text_requires_microphone_to_unlock(route, monkeypatch, set_setting):
+    from fastapi.testclient import TestClient
 
-    # Start locked
-    clear_boot_unlock_session(session_path=test_session_path)
-    speaker_gate.reset()
-    assert not is_boot_unlocked(test_session_path)
+    import app.dashboard.server as server
 
-    try:
-        # Execute text verify command (as typed or dictated via Wispr Flow)
-        result = execute_command("verify my voice")
-        assert result.ok is True
-        assert result.command_name == "voice_verify"
-        assert result.response == VERIFIED_REPLY
+    set_setting("speaker_verify_enabled", True)
+    monkeypatch.setattr(server, "_last_command", ("", 0.0))
+    client = TestClient(server.app)
+    auth = {"Authorization": f"Bearer {server.settings.dashboard_token}"}
+    reply = client.post(route, json={"text": "verify my voice"}, headers=auth)
+    assert reply.status_code == 200
+    assert reply.json()["response"] == MIC_REQUIRED_REPLY
+    assert not speaker_gate.is_verified()
 
-        # Verifies that Once-Per-Boot session is unlocked
-        assert is_boot_unlocked(test_session_path) is True
-        assert speaker_gate.is_verified() is True
-    finally:
-        speaker_gate.reset()
+    reply = client.post(route, json={"text": "What's the weather?"}, headers=auth)
+    assert reply.status_code == 200
+    assert reply.json()["response"] == LOCKED_REPLY
 
 
-def test_orchestrator_lock_phrase_locks_boot_session_via_text(tmp_path, set_setting):
-    test_session_path = tmp_path / "voice_unlock_session.json"
-    set_setting("voice_unlock_session_path", str(test_session_path))
+def test_orchestrator_lock_phrase_locks_boot_session_via_text(set_setting):
+    test_session_path = speaker_gate._session_path
+    set_setting("speaker_verify_enabled", True)
 
     # Start unlocked
     save_boot_unlock_session(verified=True, session_path=test_session_path)
-    speaker_gate._verified = True
+    assert speaker_gate.is_verified()
     assert is_boot_unlocked(test_session_path)
 
     try:

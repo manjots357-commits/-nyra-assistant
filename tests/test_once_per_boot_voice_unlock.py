@@ -119,9 +119,16 @@ def test_unlock_with_voice_verification_persists_boot_timestamp(session_and_prof
     # Verify session file contents
     assert sess_path.exists()
     data = json.loads(sess_path.read_text(encoding="utf-8"))
+    assert data["version"] == sv.UNLOCK_SESSION_VERSION
     assert data["verified"] is True
     assert data["status"] == "unlocked"
     assert abs(data["boot_time"] - sv.get_current_boot_time()) < 1.0
+
+
+def test_previous_unlock_sessions_require_a_new_voice_check(session_and_profile_paths):
+    _, session = session_and_profile_paths
+    session.write_text(json.dumps({"verified": True, "boot_time": sv.get_current_boot_time()}), encoding="utf-8")
+    assert not sv.SpeakerGate(session_path=session).is_verified()
 
 
 def test_process_restart_remains_unlocked_on_same_boot(session_and_profile_paths, mock_bundle):

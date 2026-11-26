@@ -111,14 +111,15 @@ class PlaybackController:
             import soundfile
 
             data, samplerate = soundfile.read(path, dtype="float32", always_2d=True)
-            sounddevice.play(data, samplerate)
+            with voice_state.track_playback(data, samplerate):
+                sounddevice.play(data, samplerate)
 
-            # Wait while polling interruption so we exit immediately if interrupted
-            while sounddevice.get_stream() and sounddevice.get_stream().active:
-                if self._interrupted.is_set():
-                    sounddevice.stop()
-                    return False
-                time.sleep(0.01)
+                # Poll for interruption while the output stream is active.
+                while sounddevice.get_stream() and sounddevice.get_stream().active:
+                    if self._interrupted.is_set():
+                        sounddevice.stop()
+                        return False
+                    time.sleep(0.01)
 
             return not self._interrupted.is_set()
 

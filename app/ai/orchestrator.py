@@ -271,43 +271,12 @@ def execute_command(
         logger.info("execute_command: suppressed self-echo transcript %r", transcript)
         return CommandResult(ok=True, command_name="echo_suppressed", response="")
 
-    # Voice lock & Once-Per-Boot verify check (works seamlessly via text, Wispr Flow, or voice)
-    try:
-        from app.voice.speaker_verify import (
-            is_verify_phrase,
-            is_lock_phrase,
-            strip_wake_and_verify_prefix,
-            speaker_gate,
-            save_boot_unlock_session,
-            VERIFIED_REPLY,
-            LOCKED_NOW_REPLY,
-        )
-        has_verify, remaining_transcript = strip_wake_and_verify_prefix(transcript)
-        if has_verify:
-            with speaker_gate._lock:
-                speaker_gate._verified = True
-                speaker_gate._failures = 0
-            save_boot_unlock_session(verified=True)
-            logger.info("Voice lock: unlocked via verify prefix: %r (remaining: %r)", transcript, remaining_transcript)
-            if not remaining_transcript:
-                return _dispatch_speak(CommandResult(ok=True, command_name="voice_verify", response=VERIFIED_REPLY))
-            # Continue executing the remaining command/question
-            transcript = remaining_transcript
+    from app.voice.speaker_verify import LOCKED_NOW_REPLY, speaker_gate
 
-        elif is_verify_phrase(transcript):
-            with speaker_gate._lock:
-                speaker_gate._verified = True
-                speaker_gate._failures = 0
-            save_boot_unlock_session(verified=True)
-            logger.info("Voice lock: unlocked via orchestrator/text command: %r", transcript)
-            return _dispatch_speak(CommandResult(ok=True, command_name="voice_verify", response=VERIFIED_REPLY))
-
-        if is_lock_phrase(transcript):
-            speaker_gate.lock()
-            logger.info("Voice lock: locked via orchestrator/text command: %r", transcript)
-            return _dispatch_speak(CommandResult(ok=True, command_name="voice_lock", response=LOCKED_NOW_REPLY))
-    except Exception as exc:
-        logger.debug("Orchestrator speaker gate sync error: %s", exc)
+    gate_reply = speaker_gate.special_reply(transcript) or speaker_gate.blocked_reply(transcript)
+    if gate_reply is not None:
+        gate_command = "voice_lock" if gate_reply == LOCKED_NOW_REPLY else "voice_locked"
+        return _dispatch_speak(CommandResult(ok=True, command_name=gate_command, response=gate_reply))
 
     command, match = find_command(transcript, registry)
     if command is None:

@@ -128,6 +128,13 @@ def test_ambient_fan_noise_triggers_700ms_silence_cutoff_before_5_5s_ceiling(mon
     monkeypatch.setattr("sounddevice.query_devices", lambda: [{"name": "Mic", "max_input_channels": 1}])
     monkeypatch.setattr("sounddevice.check_input_settings", lambda **kw: None)
 
+    import sys
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("NYRA_LISTEN_BEEP", "1")
+    monkeypatch.setitem(sys.modules, "winsound", SimpleNamespace(
+        Beep=lambda *args: pytest.fail("Microphone capture must not beep"),
+    ))
     audio = record_audio_stream(
         duration_seconds=5.5,
         device_index=None,
@@ -184,6 +191,98 @@ def test_unlocked_mic_filters_whisper_hallucinations_and_accepts_real_utterances
         "what is a black hole",
     ):
         assert is_unlocked_utterance(real_utterance) is True
+
+
+@pytest.mark.parametrize("off_phrase", ["NYRA, turn off", "Naira, switch off", "ਨਾਇਰਾ, ਸਵਿੱਚ ਆਫ"])
+def test_wake_session_stays_listening_until_explicit_standby(monkeypatch, set_setting, off_phrase):
+    from app.ai.conversation import ConversationSession
+    from app.voice import wake_service as service
+    from app.voice import wakeword
+    from app.voice.errors import NoSpeechDetectedError
+    from app.voice.state import VoiceState, voice_state
+
+    set_setting("speaker_verify_enabled", False)
+    monkeypatch.setattr(sv, "is_boot_unlocked", lambda *args: True)
+    monkeypatch.setattr(wakeword, "_quiet_mode", True)
+    monkeypatch.setattr(service, "_refine_trailing_text_with_command_stt", lambda provider, text: text)
+    session = ConversationSession()
+    audio = np.full(16000, 0.05, dtype=np.float32)
+    wake_text = ["NYRA, wake up"]
+    spoken = []
+    executed = []
+
+    class WakeSTT:
+        def transcribe(self, audio):
+            return wake_text[0]
+
+    class TTS:
+        def speak(self, response):
+            spoken.append(response)
+
+    wake_provider = WhisperWakeWordProvider(
+        phrases=["nyra wake up"], record_fn=lambda *args, **kwargs: audio, stt_provider=WakeSTT(),
+    )
+    turns = iter([None, None, None, "bye nyra", "NYRA stop", "notepad kholo", off_phrase])
+    run_turn = service.run_conversation_turn
+
+    def feed_turn(**kwargs):
+        if "record_fn" not in kwargs:
+            text = next(turns)
+
+            def record(*args, **kwargs):
+                if text is None:
+                    raise NoSpeechDetectedError("No speech")
+                return audio
+
+            kwargs["record_fn"] = record
+            kwargs["stt_provider"] = service._TrailingTextSTT(text)
+        return run_turn(tts_provider=TTS(), **kwargs)
+
+    monkeypatch.setattr(service, "run_conversation_turn", feed_turn)
+    monkeypatch.setattr(
+        service, "_build_response", lambda text, **kwargs: executed.append(text) or "Theek aa."
+    )
+    voice_state.set_state(VoiceState.STANDBY)
+    assert run_wake_loop_iteration(wake_provider, session=session)
+    assert session.stay_awake and not wakeword.is_quiet_mode()
+
+    for _ in range(6):
+        assert run_wake_loop_iteration(wake_provider, session=session)
+        assert session.stay_awake
+    assert spoken == ["ਹਾਂ ਜੀ, ਮੈਂ ਸੁਣ ਰਹੀ ਆਂ।", "Theek aa."]
+    assert executed == ["notepad kholo"]
+
+    assert not run_wake_loop_iteration(wake_provider, session=session)
+    assert not session.is_active() and wakeword.is_quiet_mode()
+    assert voice_state.snapshot()["state"] == VoiceState.STANDBY.value
+
+    wake_text[0] = "notepad kholo"
+    assert not run_wake_loop_iteration(wake_provider, session=session)
+    wake_text[0] = "NYRA wake up"
+    assert run_wake_loop_iteration(wake_provider, session=session)
+    assert session.stay_awake
+
+
+def test_barge_in_stop_keeps_listening_but_switch_off_returns_to_standby(monkeypatch):
+    from app.ai.conversation import get_conversation_session
+    from app.voice import barge_in, wakeword
+
+    session = get_conversation_session()
+    session.start(stay_awake=True)
+    monkeypatch.setattr(wakeword, "_quiet_mode", False)
+    monkeypatch.setattr(barge_in, "_record_chunk", lambda seconds: np.full(16000, 0.1, dtype=np.float32))
+    monkeypatch.setattr(barge_in, "_nyra_is_saying_it", lambda text: False)
+    clips = iter(["NYRA stop", "NYRA switch off"])
+
+    class STT:
+        def transcribe(self, audio, **kwargs):
+            return next(clips)
+
+    monkeypatch.setattr(barge_in, "_get_stt", STT)
+    assert barge_in.listen_for_stop_once()
+    assert session.stay_awake and not wakeword.is_quiet_mode()
+    assert barge_in.listen_for_stop_once()
+    assert not session.is_active() and wakeword.is_quiet_mode()
 
 
 def test_unlocked_wake_loop_executes_commands_and_conversational_utterances(monkeypatch):
@@ -345,3 +444,47 @@ def test_fast_path_local_commands_and_greetings_never_call_gemini_and_finish_und
             assert elapsed < 0.05
             mock_gemini.assert_not_called()
         assert mock_open_url.called
+
+def test_standby_microphone_buffers_speech_during_wake_transcription(monkeypatch):
+    import sounddevice as sd
+
+    from app.voice import microphone, wakeword
+
+    monkeypatch.setattr(sv, "is_boot_unlocked", lambda: False)
+    monkeypatch.setattr(microphone, "find_compatible_config", lambda index: (16000, 1, "test mic"))
+    streams = []
+
+    class InputStream:
+        def __init__(self, callback, **kwargs):
+            self.callback = callback
+            self.closed = False
+            streams.append(self)
+
+        def push(self, value):
+            for _ in range(20):
+                self.callback(np.full((1600, 1), value, dtype=np.float32), 1600, None, None)
+
+        def start(self):
+            # A quiet input would have failed the old whole-clip RMS threshold.
+            self.push(0.006)
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(sd, "InputStream", InputStream)
+
+    class WakeSTT:
+        def transcribe(self, audio):
+            assert len(streams) == 1 and not streams[0].closed
+            if len(audio) == 32000:
+                streams[0].push(0.02)
+                return ""
+            assert len(audio) == 57600
+            assert np.allclose(audio[:25600], 0.006)
+            assert np.allclose(audio[25600:], 0.02)
+            return "Naira, wake up."
+
+    provider = wakeword.WhisperWakeWordProvider(continuous=True, stt_provider=WakeSTT())
+    assert not provider.listen_once()
+    assert provider.listen_once()
+    assert streams[0].closed and provider.last_audio is not None

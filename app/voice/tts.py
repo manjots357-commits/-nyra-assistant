@@ -245,9 +245,12 @@ def _play_with_soundfile(path: str) -> None:
     import sounddevice
     import soundfile
 
+    from app.voice.state import voice_state
+
     data, samplerate = soundfile.read(path, dtype="float32", always_2d=True)
-    sounddevice.play(data, samplerate)
-    sounddevice.wait()
+    with voice_state.track_playback(data, samplerate):
+        sounddevice.play(data, samplerate)
+        sounddevice.wait()
 
 
 def _play_with_playsound(path: str) -> None:

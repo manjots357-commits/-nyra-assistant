@@ -41,7 +41,7 @@ from abc import ABC, abstractmethod
 from app.core.config import settings
 from app.core.logging_setup import get_logger
 from app.voice.errors import MicrophoneUnavailableError, VoiceError, WakeWordError
-from app.voice.microphone import record_audio
+from app.voice.microphone import SAMPLE_RATE, WakeAudioBuffer, record_audio
 
 logger = get_logger("voice.wakeword")
 
@@ -203,6 +203,9 @@ def phrase_detected(
     # Disallowed user names, greetings, or standalone phrases must NEVER wake NYRA on their own
     if norm in DISALLOWED_WAKE_PHRASES or norm.startswith("hey manjot singh kive ho"):
         return False
+
+    if norm.endswith(_LOCAL_WAKE_UP_ACTIONS) and is_wake_up_phrase(norm):
+        return True
 
     squashed_norm = _squash(norm)
     for phrase in phrases:
@@ -381,6 +384,26 @@ SILENCE_EXACT: frozenset[str] = frozenset({"stop", "nyra stop", "stop nyra", "qu
 _quiet_mode = False
 
 
+_NYRA_COMMAND_NAMES = frozenset((*NAME_VARIANTS, "ਨਾਇਰਾ", "ਨਾਈਰਾ", "ਨੈਰਾ", "नायरा", "नाइरा"))
+_LOCAL_WAKE_UP_ACTIONS = ("ਵੇਕ ਅੱਪ", "ਵੇਕ ਅਪ", "वेक अप")
+_WAKE_UP_ACTIONS = frozenset(("wake up", "wakeup", *_LOCAL_WAKE_UP_ACTIONS))
+_STANDBY_ACTIONS = frozenset({
+    "turn off", "switch off", "ਟਰਨ ਆਫ", "ਟਰਨ ਔਫ", "ਸਵਿੱਚ ਆਫ", "ਸਵਿੱਚ ਔਫ", "टर्न ऑफ", "स्विच ऑफ",
+})
+
+
+def is_wake_up_phrase(transcript: str) -> bool:
+    """An addressed wake phrase without a second command in the same turn."""
+    name, _, action = _normalize(transcript).removeprefix("hey ").partition(" ")
+    return name in _NYRA_COMMAND_NAMES and action in _WAKE_UP_ACTIONS
+
+
+def is_standby_command(transcript: str) -> bool:
+    """Require the assistant's name so appliance commands cannot end the session."""
+    name, _, action = _normalize(transcript).removeprefix("hey ").partition(" ")
+    return name in _NYRA_COMMAND_NAMES and action in _STANDBY_ACTIONS
+
+
 def is_silence_command(transcript: str) -> bool:
     """True when the user is telling NYRA to stop talking / go quiet."""
     if not transcript or not transcript.strip():
@@ -413,6 +436,9 @@ def enter_quiet_mode() -> None:
         get_playback_controller().interrupt()
     except Exception as exc:
         logger.debug("Could not interrupt playback for quiet mode: %s", exc)
+
+    from app.voice.state import VoiceState, voice_state
+    voice_state.set_state(VoiceState.STANDBY)
 
 
 def unlocked_accepts(transcript: str) -> bool:
@@ -470,6 +496,7 @@ class WhisperWakeWordProvider(WakeWordProvider):
         variant_phrases: list[str] | None = None,
         chunk_seconds: float | None = None,
         device_index: int | None = None,
+        continuous: bool = False,
     ):
         self.record_fn = record_fn
         # May be None; resolved and cached lazily via _get_stt() so the
@@ -487,11 +514,17 @@ class WhisperWakeWordProvider(WakeWordProvider):
         self.variant_phrases = variant_phrases if variant_phrases is not None else VARIANT_PHRASES
         self.chunk_seconds = chunk_seconds or settings.wake_word_chunk_seconds
         self.device_index = device_index
+        self._capture = WakeAudioBuffer(device_index) if continuous else None
         self._previous_chunk = None  # last chunk's raw audio, or None
         self.last_transcript: str = ""
         # Audio window that triggered the last detection (None otherwise),
         # so a one-breath command can be re-heard by the command STT.
         self.last_audio = None
+
+    def close_capture(self) -> None:
+        if self._capture is not None:
+            self._capture.close()
+        self._previous_chunk = None
 
     def _get_stt(self):
         if self.stt_provider is None:
@@ -508,6 +541,7 @@ class WhisperWakeWordProvider(WakeWordProvider):
             ctrl = get_playback_controller()
             if ctrl.is_playing() or ctrl.is_speaking():
                 logger.debug("Skipping mic capture while NYRA TTS playback is active.")
+                self.close_capture()
                 return False
         except Exception:
             pass
@@ -519,7 +553,8 @@ class WhisperWakeWordProvider(WakeWordProvider):
         except Exception:
             pass
 
-        if boot_unlocked:
+        if boot_unlocked and (self._capture is None or not is_quiet_mode()):
+            self.close_capture()
             try:
                 try:
                     chunk = self.record_fn(
@@ -589,8 +624,12 @@ class WhisperWakeWordProvider(WakeWordProvider):
             self.last_audio = None
             return False
 
+        window_seconds = min(self.chunk_seconds, 2.0) if self._capture is not None else self.chunk_seconds
         try:
-            chunk = self.record_fn(self.chunk_seconds, self.device_index, on_progress=None)
+            if self._capture is not None:
+                chunk = self._capture.read(window_seconds)
+            else:
+                chunk = self.record_fn(window_seconds, self.device_index, on_progress=None)
         except MicrophoneUnavailableError:
             raise
         except VoiceError:
@@ -607,18 +646,19 @@ class WhisperWakeWordProvider(WakeWordProvider):
             try:
                 import numpy as np
 
-                window = np.concatenate([previous, chunk])
-                window_desc = f"~{self.chunk_seconds * 2:.1f}s overlapping window"
+                overlap = previous[-int(SAMPLE_RATE * 1.6):] if self._capture is not None else previous
+                window = np.concatenate([overlap, chunk])
+                window_desc = f"~{len(window) / SAMPLE_RATE:.1f}s overlapping window" if self._capture is not None else "overlapping window"
             except Exception:
                 # Defensive fallback (e.g. non-array-like audio) -- still
                 # check the new chunk on its own rather than crashing.
                 window = chunk
-                window_desc = f"{self.chunk_seconds:.1f}s chunk (previous chunk not concatenable)"
+                window_desc = f"{window_seconds:.1f}s chunk (previous chunk not concatenable)"
         else:
             window = chunk
-            window_desc = f"{self.chunk_seconds:.1f}s chunk (no previous chunk buffered yet)"
+            window_desc = f"{window_seconds:.1f}s chunk (no previous chunk buffered yet)"
 
-        logger.info("Wake-word: transcribing %s", window_desc)
+        logger.debug("Wake-word: transcribing %s", window_desc)
 
         stt = self._get_stt()
         try:
@@ -631,15 +671,12 @@ class WhisperWakeWordProvider(WakeWordProvider):
 
         normalized = _normalize(transcript)
         detected = phrase_detected(transcript, self.phrases, self.variant_phrases)
-        logger.info(
-            "Wake-word transcript=%r normalized=%r matched=%s",
-            transcript, normalized, detected,
-        )
+        logger.debug("Wake-word recognition: nonempty=%s matched=%s", bool(normalized), detected)
 
         if not detected:
             try:
                 from app.voice.speaker_verify import is_boot_unlocked
-                if is_boot_unlocked() and is_direct_command(transcript):
+                if is_boot_unlocked() and not is_quiet_mode() and is_direct_command(transcript):
                     detected = True
                     logger.info("Boot-unlocked: direct command matched %r", transcript)
                 elif is_verify_intent_text(transcript) or "verify" in normalized:
@@ -654,7 +691,7 @@ class WhisperWakeWordProvider(WakeWordProvider):
             # and must not be reused to trigger a second one, and the
             # next listen_once() (after the command cycle returns to
             # STANDBY) should start counting overlap fresh.
-            self._previous_chunk = None
+            self.close_capture()
             self.last_transcript = transcript
             self.last_audio = window
             return True
@@ -756,7 +793,7 @@ class PorcupineWakeWordProvider(WakeWordProvider):
 def get_wake_word_provider() -> WakeWordProvider:
     engine = (settings.wake_word_engine or "whisper").lower()
     if engine == "whisper":
-        return WhisperWakeWordProvider()
+        return WhisperWakeWordProvider(continuous=True)
     if engine == "porcupine":
         return PorcupineWakeWordProvider()
     raise WakeWordError(

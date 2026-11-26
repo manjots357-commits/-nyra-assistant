@@ -41,6 +41,9 @@ class PermissionLevel(IntEnum):
 # in later phases. Kept here so the whole system has one source of truth
 # for "how dangerous is this action".
 DEFAULT_TOOL_LEVELS: dict[str, PermissionLevel] = {
+    "hud_controls": PermissionLevel.SAFE,
+    "hud_image": PermissionLevel.SAFE,
+    "phone_screenshot": PermissionLevel.SAFE,
     "open_application": PermissionLevel.SAFE,
     "search_web": PermissionLevel.SAFE,
     "system_status": PermissionLevel.SAFE,
@@ -250,15 +253,18 @@ DEFAULT_TOOL_LEVELS: dict[str, PermissionLevel] = {
     "telegram_start": PermissionLevel.SAFE,
     "telegram_stop": PermissionLevel.SAFE,
     "telegram_status": PermissionLevel.SAFE,
+    "daily_briefing": PermissionLevel.SAFE,
     "email_inbox": PermissionLevel.SAFE,
     "email_count": PermissionLevel.SAFE,
     "email_search": PermissionLevel.SAFE,
     "email_send": PermissionLevel.CONFIRM_REQUIRED,
+    "email_draft": PermissionLevel.SAFE,
     "drive_list": PermissionLevel.SAFE,
     "drive_search": PermissionLevel.SAFE,
     "drive_storage": PermissionLevel.SAFE,
     "stream_record_start": PermissionLevel.SAFE,
     "gta6_clip": PermissionLevel.SAFE,
+    "gta6_next_video": PermissionLevel.SAFE,
     "screen_record_start": PermissionLevel.SAFE,
     "screen_record_stop": PermissionLevel.SAFE,
     "gta6_info": PermissionLevel.SAFE,

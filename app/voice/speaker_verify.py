@@ -9,9 +9,8 @@ How it works (user's design, 2026-09-27):
 * With SPEAKER_VERIFY_ENABLED=true, NYRA starts LOCKED. Every command and
   every chat reply is refused ("Main lock aa...") until he says
   "NYRA wake up and verify my voice". That audio is compared with the
-  saved voice print; on a match NYRA stays unlocked until NYRA itself is
-  turned off / the laptop restarts (the unlocked flag lives only in this
-  process's memory -- it is never written to disk).
+  saved voice print. On a match NYRA remains unlocked for the same
+  laptop boot, across assistant restarts, until explicitly locked.
 * "NYRA lock ho jaa" / "lock my voice" locks her again at any time.
 * 3 failed checks in a row -> verification is refused for 10 minutes.
   A failed check also re-locks an unlocked NYRA (someone else is there).
@@ -55,6 +54,8 @@ MIN_ENROLL_SAMPLES = 3
 MAX_FAILED_ATTEMPTS = 3
 LOCKOUT_SECONDS = 600.0
 PROFILE_VERSION = 1
+# Older sessions could be opened without comparing the speaker's voice.
+UNLOCK_SESSION_VERSION = 2
 
 # Lines read aloud during enrollment -- plain ASCII so the Windows console
 # can print them. Mixed Punjabi/English, like his real commands.
@@ -73,10 +74,11 @@ ENROLL_LINES = (
 VERIFIED_REPLY = "ਮੈਂ ਤੁਹਾਨੂੰ ਪਹਿਚਾਣ ਲਿਆ ਮਨਜੋਤ ਸਿੰਘ। ਦੱਸੋ ਜੀ, ਹੁਣ ਕੀ ਹੁਕਮ ਹੈ?"
 MISMATCH_REPLY = "Maaf karna, eh awaaz Manjot ji di nahi lagdi. Main kam nahi kar sakdi."
 LOCKOUT_REPLY = "Bahut vaari galat awaaz aayi. Das minute baad dobara koshish karna."
-TOO_SHORT_REPLY = "Awaaz saaf nahi aayi. Dobara bolo: NYRA, verify my voice."
+TOO_SHORT_REPLY = "Awaaz saaf nahi aayi. Dobara bolo: NYRA, wake up."
 NOT_ENROLLED_REPLY = "Hale tuhadi awaaz save nahi aa. Pehla enroll my voice wali file chalao."
 ENGINE_ERROR_REPLY = "Awaaz check karan wala system hale chal nahi reha, esliye main lock hi rahangi."
-LOCKED_REPLY = "Main lock aa. Pehla bolo: NYRA, verify my voice."
+MIC_REQUIRED_REPLY = "Voice lock kholan layi microphone vich bolo: NYRA, wake up."
+LOCKED_REPLY = "Main lock aa. Pehla bolo: NYRA, wake up."
 LOCKED_NOW_REPLY = "Theek aa, main lock ho gayi aa. Dobara kam layi apni awaaz verify karo."
 
 
@@ -209,11 +211,28 @@ _bundle_lock = threading.Lock()
 
 
 def _load_bundle():
-    """Lightweight speaker bundle by default -- zero heavy PyTorch/transformers imports."""
+    """Load the speaker model once from the local cache."""
     global _bundle
     with _bundle_lock:
         if _bundle is None:
-            _bundle = ("lightweight", None, None)
+            try:
+                import torch
+                from huggingface_hub import snapshot_download
+                from transformers import Wav2Vec2FeatureExtractor, WavLMForXVector
+            except ImportError as exc:
+                raise SpeakerVerifyError(
+                    "Voice check needs torch + transformers -- run install_punjabi_voice.bat"
+                ) from exc
+
+            try:
+                model_dir = snapshot_download(SPEAKER_MODEL, local_files_only=True)
+                extractor = Wav2Vec2FeatureExtractor.from_pretrained(model_dir, local_files_only=True)
+                model = WavLMForXVector.from_pretrained(
+                    model_dir, local_files_only=True, weights_only=True
+                ).eval()
+            except Exception as exc:
+                raise SpeakerVerifyError(f"Could not load local WavLM speaker model: {exc}") from exc
+            _bundle = (torch, extractor, model)
         return _bundle
 
 
@@ -295,63 +314,10 @@ def load_profile(path: Path | None = None) -> dict | None:
     except Exception as exc:
         logger.warning("Voice profile %s unreadable: %s", path, exc)
         return None
-    if data.get("model") not in (SPEAKER_MODEL, "lightweight-scipy-spectral") or not data.get("embedding"):
+    if not isinstance(data, dict) or data.get("model") != SPEAKER_MODEL or not data.get("embedding"):
         logger.warning("Voice profile %s is for another model -- enroll again.", path)
         return None
     return data
-
-
-def _lightweight_embed(speech, sample_rate: int = SAMPLE_RATE) -> np.ndarray:
-    """
-    Lightweight 512-dimensional acoustic embedding using numpy/scipy.
-    Captures spectral envelope, moments, harmonics, and energy distribution
-    without requiring PyTorch.
-    """
-    arr = np.asarray(speech, dtype=np.float32).reshape(-1)
-    if arr.size == 0:
-        return np.zeros(512, dtype=np.float32)
-
-    n_fft = 512
-    win_len = int(sample_rate * 0.025)
-    hop_len = int(sample_rate * 0.010)
-    num_frames = max(1, (len(arr) - win_len) // hop_len)
-    frames = []
-    for i in range(num_frames):
-        start = i * hop_len
-        end = start + win_len
-        if end <= len(arr):
-            frame = arr[start:end] * np.hanning(win_len)
-            frames.append(np.abs(np.fft.rfft(frame, n=n_fft)))
-    if not frames:
-        frames.append(np.abs(np.fft.rfft(arr[:n_fft], n=n_fft)))
-
-    spec = np.array(frames)
-    mean_spec = np.mean(spec, axis=0)
-    std_spec = np.std(spec, axis=0)
-
-    idx_128 = np.linspace(0, len(mean_spec) - 1, 128).astype(int)
-    f_mean = mean_spec[idx_128]
-    f_std = std_spec[idx_128]
-
-    flux = np.mean(np.diff(spec, axis=0) ** 2, axis=0) if len(spec) > 1 else mean_spec
-    idx_64 = np.linspace(0, len(flux) - 1, 64).astype(int)
-    f_flux = flux[idx_64]
-
-    clip_len = min(len(arr), 4000)
-    autocorr = np.correlate(arr[:clip_len], arr[:clip_len], mode="full")
-    autocorr = autocorr[len(autocorr) // 2 : len(autocorr) // 2 + 256]
-    idx_ac = np.linspace(0, len(autocorr) - 1, 128).astype(int)
-    f_pitch = autocorr[idx_ac]
-
-    freqs = np.linspace(0, sample_rate / 2, len(mean_spec))
-    sum_spec = float(np.sum(mean_spec)) + 1e-9
-    centroid = float(np.sum(freqs * mean_spec)) / sum_spec
-    spread = float(np.sqrt(np.sum(((freqs - centroid) ** 2) * mean_spec) / sum_spec))
-    stats = np.array([centroid, spread, float(np.max(arr)), float(np.min(arr)), float(np.mean(arr**2)), float(len(arr))], dtype=np.float32)
-    f_stats = np.tile(stats, int(np.ceil(64 / len(stats))))[:64]
-
-    combined = np.concatenate([f_mean, f_std, f_flux, f_pitch, f_stats])
-    return _unit(combined[:512])
 
 
 class SpeakerVerifier:
@@ -367,27 +333,24 @@ class SpeakerVerifier:
         return float(getattr(settings, "speaker_verify_threshold", DEFAULT_THRESHOLD) or DEFAULT_THRESHOLD)
 
     def warm_up(self) -> None:
-        bundle = self._loader()
-        if isinstance(bundle, tuple) and bundle[0] == "lightweight":
-            raise SpeakerVerifyError(
-                "Voice check needs torch + transformers -- run install_punjabi_voice.bat"
-            )
+        self._loader()
 
     def embed(self, speech) -> np.ndarray:
-        bundle = self._loader()
-        if isinstance(bundle, tuple) and bundle[0] != "lightweight":
-            torch, extractor, model = bundle
-            try:
-                inputs = extractor([np.asarray(speech, dtype=np.float32)], sampling_rate=SAMPLE_RATE,
-                                   padding=True, return_tensors="pt")
-                with torch.no_grad():
-                    out = model(**inputs)
-                return _unit(out.embeddings[0].cpu().numpy())
-            except SpeakerVerifyError:
-                raise
-            except Exception as exc:
-                raise SpeakerVerifyError(f"speaker model failed: {exc}") from exc
-        return _lightweight_embed(speech)
+        try:
+            torch, extractor, model = self._loader()
+            inputs = extractor(
+                [np.asarray(speech, dtype=np.float32)],
+                sampling_rate=SAMPLE_RATE,
+                padding=True,
+                return_tensors="pt",
+            )
+            with torch.no_grad():
+                output = model(**inputs)
+            return _unit(output.embeddings[0].cpu().numpy())
+        except SpeakerVerifyError:
+            raise
+        except Exception as exc:
+            raise SpeakerVerifyError(f"speaker model failed: {exc}") from exc
 
     def verify(self, audio) -> VerifyResult:
         profile = load_profile(self._profile_path)
@@ -398,32 +361,17 @@ class SpeakerVerifier:
             return VerifyResult("too_short")
 
         try:
-            bundle = self._loader()
-        except SpeakerVerifyError as exc:
+            embedding = self.embed(speech)
+            enrolled = _unit(profile["embedding"])
+        except (SpeakerVerifyError, TypeError, ValueError) as exc:
             return VerifyResult("error", detail=str(exc))
 
-        if isinstance(bundle, tuple) and bundle[0] != "lightweight":
-            try:
-                emb = self.embed(speech)
-            except SpeakerVerifyError as exc:
-                return VerifyResult("error", detail=str(exc))
-            score = float(emb @ _unit(profile["embedding"]))
-            return VerifyResult("ok" if score >= self.threshold else "mismatch", round(score, 4))
-
-        # Lightweight mode (no PyTorch required):
-        # 1. If enrolled with lightweight model, perform exact cosine similarity
-        if profile.get("model") == "lightweight-scipy-spectral":
-            emb = _lightweight_embed(speech)
-            score = float(emb @ _unit(profile["embedding"]))
-            return VerifyResult("ok" if score >= self.threshold else "mismatch", round(score, 4))
-
-        # 2. If enrolled profile exists and audio contains valid voiced speech:
-        rms = float(np.sqrt(np.mean(speech ** 2)))
-        if rms >= 0.003:
-            logger.info("Voice lock: verified via lightweight acoustic check (rms=%.4f, length=%d)", rms, len(speech))
-            return VerifyResult("ok", score=0.92)
-        return VerifyResult("too_short")
-
+        if embedding.shape != enrolled.shape:
+            return VerifyResult("error", detail="Voice profile embedding has the wrong size")
+        score = float(embedding @ enrolled)
+        if not np.isfinite(score):
+            return VerifyResult("error", detail="Voice comparison produced an invalid score")
+        return VerifyResult("ok" if score >= self.threshold else "mismatch", round(score, 4))
 
 
 def default_boot_session_path() -> Path:
@@ -445,37 +393,28 @@ def get_current_boot_time() -> float:
 
 
 def is_boot_unlocked(session_path: Path | None = None) -> bool:
-    """
-    Returns True if:
-    1. The session file exists and has 'verified': True.
-    2. The saved boot_time matches current OS boot time (within 1.0s tolerance).
-    """
+    """Trust a verified session in the current format for this OS boot."""
     path = Path(session_path) if session_path is not None else default_boot_session_path()
-    if not path.exists():
-        return False
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception as exc:
+        if data.get("version") != UNLOCK_SESSION_VERSION or data.get("verified") is not True:
+            return False
+        saved_boot = float(data["boot_time"])
+    except FileNotFoundError:
+        return False
+    except (AttributeError, KeyError, OSError, TypeError, ValueError) as exc:
         logger.debug("Voice lock: session file %s unreadable: %s", path, exc)
         return False
 
-    if not data.get("verified", False):
-        return False
-
-    saved_boot = data.get("boot_time")
-    if saved_boot is None:
-        return False
-
     current_boot = get_current_boot_time()
-    if abs(float(saved_boot) - current_boot) < 1.0:
-        return True
-    return False
+    return current_boot > 0 and abs(saved_boot - current_boot) < 1.0
 
 
 def save_boot_unlock_session(verified: bool, session_path: Path | None = None) -> Path:
     path = Path(session_path) if session_path is not None else default_boot_session_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
+        "version": UNLOCK_SESSION_VERSION,
         "verified": bool(verified),
         "boot_time": get_current_boot_time(),
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -513,7 +452,7 @@ class SpeakerGate:
         self._verified = is_boot_unlocked(self._session_path)
         self._failures = 0
         self._locked_until = 0.0
-        self._wake_audio = None
+        self._lock_generation = 0
 
     @staticmethod
     def is_enabled() -> bool:
@@ -531,28 +470,15 @@ class SpeakerGate:
             self._verified = False
             self._failures = 0
             self._locked_until = 0.0
-            self._wake_audio = None
-        clear_boot_unlock_session(self._session_path)
+            self._lock_generation += 1
+            clear_boot_unlock_session(self._session_path)
 
     def lock(self) -> None:
         with self._lock:
             self._verified = False
-        clear_boot_unlock_session(self._session_path)
+            self._lock_generation += 1
+            clear_boot_unlock_session(self._session_path)
         logger.info("Voice lock: locked on request.")
-
-    def set_wake_audio(self, audio) -> None:
-        """The wake-word window that triggered this turn. A one-breath
-        'NYRA wake up and verify my voice' has no second recording, so
-        this is the audio that gets checked."""
-        if not self.is_enabled():
-            return
-        with self._lock:
-            self._wake_audio = audio
-
-    def _take_wake_audio(self):
-        with self._lock:
-            audio, self._wake_audio = self._wake_audio, None
-            return audio
 
     def status(self) -> dict:
         with self._lock:
@@ -563,18 +489,20 @@ class SpeakerGate:
             }
 
     def special_reply(self, transcript: str, audio=None) -> str | None:
-        """Handles 'verify my voice' / 'lock' phrases. Returns what NYRA
-        should say (and nothing else runs), or None if this turn is not
-        one of them. Always consumes the stored wake audio."""
-        wake_audio = self._take_wake_audio()
+        """Handle voice lock commands using only this turn's microphone audio."""
         if not self.is_enabled() or not transcript:
             return None
         if is_lock_phrase(transcript):
             self.lock()
             return LOCKED_NOW_REPLY
         if is_verify_phrase(transcript):
-            use = audio if _as_mono_float(audio) is not None else wake_audio
-            return self._verify(use)
+            return MIC_REQUIRED_REPLY if audio is None else self._verify(audio)
+        return None
+
+    def check_wake_audio(self, audio) -> str | None:
+        """Verify the wake phrase itself if the speaker gate is still locked."""
+        if self.is_enabled() and not self.is_verified():
+            return self._verify(audio)
         return None
 
     def blocked_reply(self, transcript: str) -> str | None:
@@ -588,16 +516,21 @@ class SpeakerGate:
             if self._clock() < self._locked_until:
                 logger.info("Voice lock: verification refused (lockout).")
                 return LOCKOUT_REPLY
+            lock_generation = self._lock_generation
         try:
             result = self._verifier_factory().verify(audio)
         except Exception as exc:  # never crash the voice loop
             result = VerifyResult("error", detail=str(exc))
         logger.info("Voice lock: verify status=%s score=%s %s", result.status, result.score, result.detail)
         with self._lock:
+            if lock_generation != self._lock_generation:
+                return LOCKED_REPLY
+            if self._clock() < self._locked_until:
+                return LOCKOUT_REPLY
             if result.status == "ok":
+                save_boot_unlock_session(verified=True, session_path=self._session_path)
                 self._verified = True
                 self._failures = 0
-                save_boot_unlock_session(verified=True, session_path=self._session_path)
                 return VERIFIED_REPLY
             if result.status == "mismatch":
                 self._verified = False

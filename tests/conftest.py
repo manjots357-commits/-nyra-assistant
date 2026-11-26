@@ -187,3 +187,11 @@ def set_setting():
     yield _set
     for name, value in originals.items():
         object.__setattr__(settings, name, value)
+
+
+@pytest.fixture(autouse=True)
+def _gemini_rest_path_for_legacy_tests(monkeypatch):
+    """Existing Gemini tests mock httpx (the REST path). The google-genai SDK
+    path is covered by tests/test_gemini_sdk_provider.py, which re-enables it."""
+    import app.ai.providers as providers
+    monkeypatch.setattr(providers, "GEMINI_USE_SDK", False)

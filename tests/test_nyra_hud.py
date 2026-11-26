@@ -378,15 +378,57 @@ def test_conversation_can_be_cleared():
     assert conversation_state.snapshot()["turn_count"] == 0
 
 
-def test_root_serves_the_nyra_hud_and_classic_is_preserved():
+def test_root_is_the_only_nyra_view():
     client = TestClient(app)
-    hud = client.get("/")
-    assert hud.status_code == 200
-    assert "NYRA" in hud.text
+    avatar = client.get("/")
+    assert avatar.status_code == 200
+    assert 'id="speechPose"' in avatar.text
+    assert 'href="/dashboard"' not in avatar.text
+    for previous in ("/avatar", "/dashboard", "/classic", "/static/nyra.html", "/static/index.html"):
+        response = client.get(previous, follow_redirects=False)
+        assert response.status_code == 307
+        assert response.headers["location"] == "/"
 
-    classic = client.get("/classic")
-    assert classic.status_code == 200
-    assert "CYBER AI" in classic.text     # original dashboard, unchanged
+    pose = client.get("/static/nyra-speaking.webp")
+    assert pose.status_code == 200
+    assert pose.headers["content-type"] == "image/webp"
+
+    asset = client.get("/static/nyra-armored-core.webp")
+    assert asset.status_code == 200
+    assert asset.headers["content-type"] == "image/webp"
+    assert asset.content[8:12] == b"WEBP"
+
+
+def test_avatar_speech_stream_requires_auth_and_reflects_playback(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from app.dashboard.server import avatar_speech
+    from app.voice.state import voice_state
+
+    assert TestClient(app).get("/api/avatar/speech").status_code == 401
+    request = SimpleNamespace(headers={"authorization": f"Bearer {settings.dashboard_token}"})
+    clock = [20.0]
+    monkeypatch.setattr("app.voice.state.time", SimpleNamespace(monotonic=lambda: clock[0]))
+    samples = np.concatenate([np.zeros(35), np.full(35, 0.3), np.zeros(35)]).reshape(-1, 1)
+
+    async def verify_levels():
+        response = await avatar_speech(request)
+        stream = response.body_iterator
+        try:
+            assert await anext(stream) == "0.0\n"
+            with voice_state.track_playback(samples, 1000):
+                clock[0] = 20.052
+                assert await anext(stream) == "1.0\n"
+                clock[0] = 20.090
+                assert await anext(stream) == "0.0\n"
+            assert voice_state.playback_level() == 0.0
+        finally:
+            await stream.aclose()
+
+    asyncio.run(asyncio.wait_for(verify_levels(), 2))
 
 
 # =====================================================================
@@ -503,7 +545,7 @@ def test_hud_shows_confirmation_state_instead_of_implying_execution():
     assert "nothing has run" in html.lower()
 
 
-def test_hud_is_a_single_self_contained_file():
+def test_hud_needs_no_build_step():
     """No build step required -- served directly by the existing app."""
     html = _hud()
     assert "<style>" in html and "<script>" in html
@@ -511,7 +553,7 @@ def test_hud_is_a_single_self_contained_file():
 
 
 # =====================================================================
-# Upgraded Futuristic Cyan Holographic Cyber HUD tests
+# NYRA dashboard layout tests
 # =====================================================================
 
 def test_hud_three_column_cybernetic_layout():
@@ -524,8 +566,6 @@ def test_hud_three_column_cybernetic_layout():
     # Column 1 Branding & Nav
     assert "brand-title" in html
     assert "AI ASSISTANT" in html
-    assert "YOUR INTELLIGENT COMPANION" in html
-    assert "CHAT" in html and "CREATE" in html and "AUTOMATE" in html and "ASSIST" in html
     assert "Smart Chat" in html
     assert "Create Content" in html
     assert "Automate Tasks" in html
@@ -543,11 +583,13 @@ def test_hud_three_column_cybernetic_layout():
     assert "AI MODEL" in html
     assert "GPT-4o / GEMINI" in html
     assert "card-available" in html
-    assert "AVAILABLE 24/7" in html
+    assert 'id="connectionState"' in html
+    assert 'id="voiceLockDisplay"' in html
     assert "card-capabilities" in html
     assert "CAPABILITIES" in html
     assert "START CHAT WITH NYRA" in html
-    assert "SMARTER" in html and "FASTER" in html and "ALWAYS WITH YOU" in html
+    assert 'href="/avatar"' in html
+    assert 'src="/static/nyra-armored-core.webp"' in html
 
 
 def test_hud_all_capabilities_present_and_functional():
@@ -572,3 +614,148 @@ def test_status_surfaces_voice_lock_and_boot_status():
     labels = {c["label"] for c in body["checks"]}
     assert "Voice Lock" in labels
 
+
+
+def test_holographic_console_preferences_are_token_authenticated_and_allowlisted(monkeypatch):
+    from app.ai.orchestrator import find_command
+    from app.dashboard import hud
+
+    monkeypatch.setattr(hud, "_settings", {**hud._defaults, "effect": None, "effect_id": 0})
+    client = TestClient(app)
+    assert "script-src 'self'" in client.get("/").headers["content-security-policy"]
+    assert "/static/avatar-hud.js" in client.get("/").text
+    route = "/api/avatar/preferences"
+    assert client.post(route, json={"theme": "red"}).status_code == 401
+    assert client.post(route, headers=_auth(), json={"theme": "url(https://example.invalid)"}).status_code == 422
+    assert client.post(route, headers=_auth(), json={"theme": "amber", "reactor": "ring"}).json()["theme"] == "amber"
+
+    command, match = find_command("NYRA, make the HUD red")
+    assert command.name == "hud_controls"
+    command.handle(match, None)
+    assert client.get("/api/status", headers=_auth()).json()["hud"]["theme"] == "red"
+    assert find_command("check my inbox")[0].name == "email_inbox"
+    assert find_command("Search the web for testing and tell me the result")[0].name == "live_web_search_and_summarize"
+    assert find_command("generate an image of a kite")[0].name == "hud_image"
+    assert find_command("take a screenshot of my phone")[0].name == "phone_screenshot"
+
+
+def test_manual_microphone_takeover_closes_standby_capture():
+    from types import SimpleNamespace
+
+    from app.voice.wake_service import WakeWordService
+
+    service = WakeWordService()
+    events = []
+    service._provider = SimpleNamespace(close_capture=lambda: events.append("closed"))
+    with service.manual_input():
+        assert service._input_lock.locked()
+        assert service._manual_pending.is_set()
+        assert events == ["closed"]
+        events.append("manual")
+    assert not service._input_lock.locked()
+    assert not service._manual_pending.is_set()
+
+
+def test_voice_shortcuts_are_authenticated_and_use_the_existing_local_audio(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.core import playback_controller
+    from app.dashboard import server
+    from app.voice.state import VoiceState, voice_state
+
+    events = []
+    voice_state.set_state(VoiceState.STANDBY)
+    monkeypatch.setattr(
+        playback_controller, "get_playback_controller",
+        lambda: SimpleNamespace(is_playing=lambda: False, speak_async=lambda text: events.append(text)),
+    )
+    monkeypatch.setattr(server.wake_word_service, "stand_down", lambda: events.append("standby"))
+    client = TestClient(app)
+    for action in ("sound-check", "standby"):
+        route = f"/api/voice/{action}"
+        assert client.post(route).status_code == 401
+        assert client.post(route, headers=_auth()).json()["ok"] is True
+    assert events[0].strip() and events[-1] == "standby"
+
+
+def test_android_preview_uses_paired_device_and_token_authenticated_media(monkeypatch, tmp_path):
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    from app.dashboard import media
+
+    png = BytesIO()
+    Image.new("RGB", (16, 16), "cyan").save(png, format="PNG")
+    monkeypatch.setenv("NYRA_ANDROID_SERIAL", "paired-device")
+    monkeypatch.setattr(media.shutil, "which", lambda name: "test-adb")
+    monkeypatch.setattr(media, "_directory", lambda: tmp_path)
+    monkeypatch.setattr(media, "_latest", None)
+
+    def capture(args, **kwargs):
+        assert args == ["test-adb", "-s", "paired-device", "exec-out", "screencap", "-p"]
+        assert kwargs["timeout"] == 12 and kwargs["check"]
+        return SimpleNamespace(stdout=png.getvalue())
+
+    monkeypatch.setattr(media.subprocess, "run", capture)
+    media.capture_phone_preview()
+    image_id = media.latest_media()["id"]
+    client = TestClient(app)
+    assert client.get(f"/api/avatar/media/{image_id}").status_code == 401
+    response = client.get(f"/api/avatar/media/{image_id}", headers=_auth())
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert response.content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert client.get("/api/avatar/media/not-a-file", headers=_auth()).status_code == 404
+
+
+def test_gemini_image_adapter_creates_a_real_file_from_provider_bytes(monkeypatch, tmp_path, set_setting):
+    import base64
+    from io import BytesIO
+
+    import httpx
+    from PIL import Image
+
+    from app.image.tools import get_image_provider
+
+    png = BytesIO()
+    Image.new("RGB", (32, 32), "cyan").save(png, format="PNG")
+    set_setting("image_provider", "gemini")
+    set_setting("image_api_key", "unit-test-key")
+
+    def post(url, **kwargs):
+        assert url == "https://generativelanguage.googleapis.com/v1beta/interactions"
+        assert kwargs["json"]["store"] is False and kwargs["json"]["input"] == "A blue kite"
+        return httpx.Response(
+            200, request=httpx.Request("POST", url),
+            json={"steps": [{"type": "model_output", "content": [
+                {"type": "image", "data": base64.b64encode(png.getvalue()).decode()},
+            ]}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", post)
+    output = tmp_path / "generated.png"
+    result = get_image_provider().generate_image("A blue kite", "", output)
+    assert result.ok and output.read_bytes() == png.getvalue()
+
+
+def test_elevenlabs_scribe_is_opt_in_and_wake_word_stays_local(monkeypatch, set_setting):
+    import httpx
+    import numpy as np
+
+    from app.voice import stt
+
+    set_setting("stt_provider", "elevenlabs")
+    set_setting("elevenlabs_api_key", "unit-test-key")
+    monkeypatch.setattr(stt.ElevenLabsSTT, "_retry_at", 0)
+
+    def post(url, **kwargs):
+        assert url == "https://api.elevenlabs.io/v1/speech-to-text"
+        assert kwargs["files"]["file"][1].startswith(b"RIFF")
+        return httpx.Response(200, request=httpx.Request("POST", url), json={"text": "hello"})
+
+    monkeypatch.setattr(httpx, "post", post)
+    provider = stt.get_stt_provider()
+    assert provider.transcribe(np.zeros(4000)) == "hello"
+    assert isinstance(stt.get_wake_stt_provider(), stt.LocalWhisperSTT)

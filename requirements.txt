@@ -1,4 +1,5 @@
 fastapi==0.115.0
+Pillow==12.3.0
 uvicorn[standard]==0.30.6
 python-dotenv==1.0.1
 psutil==6.0.0
@@ -52,3 +53,6 @@ pywin32==312
 # install_punjabi_voice.bat, or:
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 #   pip install "transformers>=4.40"
+
+# --- Gemini brain: official Google GenAI SDK (app/ai/providers.py GeminiProvider) ---
+google-genai>=1.0

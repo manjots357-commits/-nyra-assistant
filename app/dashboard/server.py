@@ -13,13 +13,14 @@ Security notes (Phase 1 scope):
 from __future__ import annotations
 
 import asyncio
+import mimetypes
 import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from pydantic import BaseModel
@@ -31,6 +32,7 @@ from app.core.database import clear_activity, init_db, log_activity, recent_acti
 from app.core.logging_setup import get_logger
 from app.core.system_status import get_system_status
 from app.core.version import __version__
+from app.dashboard.hud import Effect, Reactor, ReactorSize, ReactorSpeed, Theme
 from app.voice.conversation_state import conversation_state
 from app.voice.errors import VoiceError
 from app.voice.microphone import list_input_devices, resolve_device_index
@@ -126,12 +128,22 @@ async def health() -> dict:
 
 
 def _status_payload() -> dict:
+    from app.dashboard.hud import snapshot as hud_snapshot
+    from app.dashboard.media import android_ready, latest_media
+    from app.image.tools import get_image_provider
+
     sys_status = get_system_status()
     voice = voice_state.snapshot()
     wake = wake_word_state.snapshot()
     mic_active = voice["state"] == "LISTENING" or (wake["enabled"] and voice["state"] == "STANDBY")
     return {
         "ai_status": voice["state"],
+        "hud": hud_snapshot(),
+        "hud_media": latest_media(),
+        "hud_tools": {
+            "image": settings.image_provider.lower() == "gemini" and get_image_provider().is_configured(),
+            "android": android_ready(),
+        },
         # True while NYRA's last reply was "didn't understand" -- lets the
         # HUD orb show red for "not understood" from real backend state.
         "not_understood": _was_not_understood(voice),
@@ -182,6 +194,24 @@ async def status(request: Request) -> dict:
     _check_token(request)
     return _status_payload()
 
+
+
+@app.get("/api/avatar/speech")
+async def avatar_speech(request: Request) -> StreamingResponse:
+    _check_token(request)
+
+    async def levels():
+        previous = None
+        while True:
+            level = voice_state.playback_level()
+            if level != previous:
+                yield f"{level}\n"
+                previous = level
+            await asyncio.sleep(0.035)
+
+    return StreamingResponse(
+        levels(), media_type="text/plain", headers={"Cache-Control": "no-store"}
+    )
 
 
 def _system_checks(sys_status: dict, wake: dict, voice: dict) -> list:
@@ -295,7 +325,8 @@ def _run_voice_test_job():
     `python -m app.voice.cli_test` instead.
     """
     device_index = resolve_device_index(interactive=False)
-    return run_voice_test(device_index=device_index)
+    with wake_word_service.manual_input():
+        return run_voice_test(device_index=device_index)
 
 
 @app.post("/api/voice/test")
@@ -325,8 +356,61 @@ async def voice_interrupt(request: Request) -> dict:
     """
     _check_token(request)
     from app.core.playback_controller import get_playback_controller
-    get_playback_controller().interrupt()
-    return {"ok": True, "interrupted": True, "voice": voice_state.snapshot()}
+    player = get_playback_controller()
+    interrupted = player.is_speaking(include_cooldown=False)
+    if interrupted:
+        player.interrupt()
+    return {"ok": True, "interrupted": interrupted, "voice": voice_state.snapshot()}
+
+
+@app.post("/api/voice/standby")
+async def voice_standby(request: Request) -> dict:
+    _check_token(request)
+    await asyncio.to_thread(wake_word_service.stand_down)
+    return {"ok": True}
+
+
+@app.post("/api/voice/sound-check")
+async def voice_sound_check(request: Request) -> dict:
+    _check_token(request)
+    from app.core.playback_controller import get_playback_controller
+
+    player = get_playback_controller()
+    if player.is_playing() or voice_state.snapshot()["state"] not in ("STANDBY", "CONVERSATION"):
+        raise HTTPException(status_code=409, detail="Wait for the current voice turn to finish.")
+    player.speak_async("ਹਾਂ ਜੀ, ਇਹ ਨਾਇਰਾ ਦੀ ਆਵਾਜ਼ ਦਾ ਟੈਸਟ ਹੈ।")
+    return {"ok": True}
+
+
+class AvatarPreferences(BaseModel):
+    theme: Theme | None = None
+    reactor: Reactor | None = None
+    size: ReactorSize | None = None
+    speed: ReactorSpeed | None = None
+    reactor_visible: bool | None = None
+    orbit: bool | None = None
+    diagnostics: bool | None = None
+    effect: Effect | None = None
+    reset: bool = False
+
+
+@app.post("/api/avatar/preferences")
+async def avatar_preferences(request: Request, body: AvatarPreferences) -> dict:
+    _check_token(request)
+    from app.dashboard.hud import update
+
+    return update(**body.model_dump())
+
+
+@app.get("/api/avatar/media/{image_id}")
+async def avatar_media(image_id: str, request: Request) -> FileResponse:
+    _check_token(request)
+    from app.dashboard.media import media_path
+
+    path = media_path(image_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Image preview unavailable.")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 class CommandRequest(BaseModel):
@@ -381,33 +465,15 @@ async def run_text_command(request: Request, body: CommandRequest) -> dict:
         get_conversation_session,
     )
 
-    from app.voice.speaker_verify import (
-        strip_wake_and_verify_prefix,
-        speaker_gate,
-        save_boot_unlock_session,
-        VERIFIED_REPLY,
-    )
-    has_verify, remaining_text = strip_wake_and_verify_prefix(text)
-    if has_verify:
-        with speaker_gate._lock:
-            speaker_gate._verified = True
-            speaker_gate._failures = 0
-        save_boot_unlock_session(verified=True)
-        if not remaining_text:
-            conversation_state.add_user_turn(text)
-            conversation_state.add_nyra_turn(VERIFIED_REPLY)
-            try:
-                from app.core.playback_controller import get_playback_controller
-                get_playback_controller().speak_async(VERIFIED_REPLY)
-            except Exception as exc:
-                logger.warning("TTS audio dispatch failed for verify: %s", exc)
-            return {"ok": True, "response": VERIFIED_REPLY}
-        text = remaining_text
+    from app.voice.speaker_verify import speaker_gate
 
     conversation_state.add_user_turn(text)
-    intent = classify_intent(text)
+    gate_reply = speaker_gate.special_reply(text) or speaker_gate.blocked_reply(text)
+    intent = classify_intent(text) if gate_reply is None else None
 
-    if intent is ConversationIntent.COMMAND:
+    if gate_reply is not None:
+        response = gate_reply
+    elif intent is ConversationIntent.COMMAND:
         response = await asyncio.to_thread(_build_response, text, command_context=default_context())
     elif intent is ConversationIntent.EXIT:
         response = EXIT_REPLY
@@ -489,27 +555,28 @@ async def clear_activity_log(request: Request) -> dict:
     return {"cleared": True}
 
 
+@app.get("/dashboard", include_in_schema=False)
+@app.get("/classic", include_in_schema=False)
+@app.get("/avatar", include_in_schema=False)
+@app.get("/static/nyra.html", include_in_schema=False)
+@app.get("/static/index.html", include_in_schema=False)
+async def legacy_screen() -> RedirectResponse:
+    return RedirectResponse("/", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/")
-async def index() -> FileResponse:
-    """The NYRA HUD -- the primary display. The original Phase 1-3
-    dashboard is unchanged and still served at /classic below."""
-    return FileResponse(STATIC_DIR / "nyra.html")
-
-
-@app.get("/classic")
-async def classic_dashboard() -> FileResponse:
-    """The original dashboard (system vitals, activity log, wake-word
-    controls, voice test) -- kept exactly as it was."""
-    return FileResponse(STATIC_DIR / "index.html")
-
-
-@app.get("/avatar")
 async def avatar_page() -> FileResponse:
-    """The NYRA Humanoid avatar HUD -- a full-screen particle avatar that
-    mirrors NYRA's real voice state (STANDBY/LISTENING/THINKING/SPEAKING/
-    ERROR) and sends typed/dictated input through the SAME /api/interact
-    command pipeline. A view only: no new backend or command path."""
-    return FileResponse(STATIC_DIR / "avatar.html")
+    """NYRA's main screen, with the animated portrait and voice controls."""
+    return FileResponse(
+        STATIC_DIR / "avatar.html",
+        headers={
+            "Cache-Control": "no-cache",
+            "Content-Security-Policy": (
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+            ),
+        },
+    )
 
 
 @app.get("/api/token-hint")
@@ -1475,4 +1542,6 @@ async def save_whatsapp_contact(body: ContactCreateRequest) -> dict:
     return {"ok": True, "contacts": updated}
 
 
+# Some Windows MIME registries omit WebP.
+mimetypes.add_type("image/webp", ".webp")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

@@ -43,6 +43,7 @@ import json
 import re
 
 import threading
+from contextlib import contextmanager
 
 import time
 
@@ -80,7 +81,14 @@ from app.voice.wakeword import VARIANT_PHRASES
 
 from app.voice.wakeword import _normalize as _wake_normalize
 
-from app.voice.wakeword import get_wake_word_provider
+from app.voice.wakeword import (
+    enter_quiet_mode,
+    get_wake_word_provider,
+    is_silence_command,
+    is_standby_command,
+    is_wake_up_phrase,
+    set_quiet_mode,
+)
 
 from app.voice.wakeword import _parse_phrases
 
@@ -688,7 +696,12 @@ def run_first_wake_turn(
 
         intent = None
 
-        if kind == "low_signal":
+        gate_reply = speaker_gate.special_reply(transcript, audio) or speaker_gate.blocked_reply(transcript)
+        if gate_reply is not None:
+
+            response = gate_reply
+
+        elif kind == "low_signal":
 
             response = LOW_SIGNAL_REPLY
 
@@ -930,6 +943,7 @@ def run_conversation_turn(
 
     session = session if session is not None else get_conversation_session()
 
+    stay_awake = getattr(session, "stay_awake", False)
     duration = settings.voice_listen_seconds
 
 
@@ -995,35 +1009,39 @@ def run_conversation_turn(
         except Exception:
             pass
 
-        from app.voice.wakeword import enter_quiet_mode, is_silence_command
-        if is_silence_command(transcript):
-            # "Chup kar ja": stop talking, close the session, say nothing,
-            # and ignore everything but the wake word until called again.
-            logger.info("Silence command in conversation %r -- going quiet.", transcript)
+        if is_standby_command(transcript) or (not stay_awake and is_silence_command(transcript)):
+            logger.info("Standby requested in conversation: %r", transcript)
             enter_quiet_mode()
-            voice_state.set_state(VoiceState.STANDBY)
             if session is not None:
                 end_session_with_memory(session)
             log_activity("voice", "Quiet mode", transcript)
             return False
 
-        intent = classify_intent(transcript)
+        if stay_awake and is_silence_command(transcript):
+            voice_state.set_state(VoiceState.CONVERSATION)
+            return True
 
-        logger.info("Conversation turn intent=%s transcript=%r", intent.value, transcript)
-
-
-
-        gate_reply = speaker_gate.special_reply(transcript, audio)
-
-        if gate_reply is None and intent not in (ConversationIntent.EXIT, ConversationIntent.AMBIGUOUS):
-
-            gate_reply = speaker_gate.blocked_reply(transcript)
-
-
+        wake_up = is_wake_up_phrase(transcript)
+        intent = None if wake_up else classify_intent(transcript)
+        gate_reply = None
+        if intent is not None:
+            logger.info("Conversation turn intent=%s transcript=%r", intent.value, transcript)
+            gate_reply = speaker_gate.special_reply(transcript, audio)
+            if gate_reply is None and intent not in (ConversationIntent.EXIT, ConversationIntent.AMBIGUOUS):
+                gate_reply = speaker_gate.blocked_reply(transcript)
 
         keep_active = True
 
-        if gate_reply is not None:
+        if wake_up:
+            response = speaker_gate.check_wake_audio(audio) or ""
+            keep_active = speaker_gate.blocked_reply(transcript) is None
+            set_quiet_mode(not keep_active)
+            if keep_active:
+                session.start(stay_awake=True)
+                stay_awake = True
+                if not response:
+                    response = "ਹਾਂ ਜੀ, ਮੈਂ ਸੁਣ ਰਹੀ ਆਂ।"
+        elif gate_reply is not None:
 
             if hasattr(session, "reset_ambiguous"):
 
@@ -1032,6 +1050,10 @@ def run_conversation_turn(
             response = gate_reply
 
             intent = None
+
+        elif stay_awake and intent in (ConversationIntent.EXIT, ConversationIntent.AMBIGUOUS):
+
+            response = ""
 
         elif intent is ConversationIntent.EXIT:
 
@@ -1153,7 +1175,7 @@ def run_conversation_turn(
 
                 end_session_with_memory(session)
 
-        elif voice_state.snapshot().get("interrupted"):
+        elif not stay_awake and voice_state.snapshot().get("interrupted"):
 
             voice_state.set_state(VoiceState.LISTENING)
 
@@ -1179,9 +1201,12 @@ def run_conversation_turn(
 
         log_activity("voice", "Conversation turn failed", message, level="error")
 
-        end_session_with_memory(session)  # fail closed -- back to wake-word listening
-
-        voice_state.set_state(VoiceState.STANDBY)
+        if stay_awake:
+            wake_word_state.set_error(message)
+            voice_state.set_state(VoiceState.CONVERSATION)
+        else:
+            end_session_with_memory(session)
+            voice_state.set_state(VoiceState.STANDBY)
 
         return False
 
@@ -1197,9 +1222,12 @@ def run_conversation_turn(
 
         log_activity("voice", "Conversation turn failed (unexpected)", message, level="error")
 
-        end_session_with_memory(session)  # fail closed
-
-        voice_state.set_state(VoiceState.STANDBY)
+        if stay_awake:
+            wake_word_state.set_error(message)
+            voice_state.set_state(VoiceState.CONVERSATION)
+        else:
+            end_session_with_memory(session)
+            voice_state.set_state(VoiceState.STANDBY)
 
         return False
 
@@ -1559,15 +1587,13 @@ def run_wake_loop_iteration(
 
     # user is already talking to NYRA and shouldn't have to say the wake
 
-    # word between turns. The session closes on an explicit exit phrase
+    # word between turns. A session started by a bare wake phrase keeps
 
-    # (or fails closed on a recording/transcription error), after which
-
-    # this returns to normal wake-word listening on the next iteration.
+    # listening until an addressed "turn off" or "switch off".
 
     if session is not None and session.is_active():
         use_active_turn = True
-        if conversation_turn_fn is None:
+        if conversation_turn_fn is None and not getattr(session, "stay_awake", False):
             try:
                 from app.voice.speaker_verify import is_boot_unlocked
                 if is_boot_unlocked():
@@ -1578,6 +1604,8 @@ def run_wake_loop_iteration(
             still_active = (conversation_turn_fn or run_conversation_turn)(
                 device_index=device_index, session=session,
             )
+            if still_active:
+                wake_word_state.clear_error()
             return bool(still_active)
 
 
@@ -1632,8 +1660,6 @@ def run_wake_loop_iteration(
     if not detected:
         return False
 
-    speaker_gate.set_wake_audio(getattr(provider, "last_audio", None))
-
     # Check if we have trailing text after the wake word for continuous speech capture
     trailing_text = extract_trailing_text(transcript) if transcript else None
 
@@ -1655,25 +1681,15 @@ def run_wake_loop_iteration(
     log_activity("wake_word", "Wake word detected", "starting command capture")
     logger.info("Wake word detected -- handing off to the Phase 2 voice pipeline.")
 
-    # Fast path: Voice verification commands run immediately using the wake audio,
-    # skipping greeting and skipping secondary recording stream.
-    try:
-        from app.voice.wakeword import is_verify_intent_text
-        is_verify = is_verify_intent_text(trailing_text or "") or is_verify_intent_text(transcript or "")
-    except Exception:
-        is_verify = "verify" in (trailing_text or "").lower() or "verify" in (transcript or "").lower()
+    # Use the wake recording for both activation and any required voice check.
+    from app.voice.speaker_verify import is_verify_phrase
 
-    if is_verify:
-        trailing_text = "verify my voice"
-        logger.info("Fast path: executing voice verification directly with wake audio")
-        try:
-            from app.voice.speaker_verify import save_boot_unlock_session
-            with speaker_gate._lock:
-                speaker_gate._verified = True
-                speaker_gate._failures = 0
-            save_boot_unlock_session(verified=True)
-        except Exception as exc:
-            logger.debug("Wake service sync boot unlock error: %s", exc)
+    wake_up = session is not None and is_wake_up_phrase(transcript)
+    verify = speaker_gate.is_enabled() and (is_verify_phrase(trailing_text) or is_verify_phrase(transcript))
+    if wake_up or verify:
+        wake_audio = getattr(provider, "last_audio", None)
+        wake_text = transcript if wake_up else "verify my voice"
+        logger.info("Fast path: handling the wake phrase or voice check")
 
         fn = conversation_turn_fn or run_conversation_turn
 
@@ -1685,9 +1701,9 @@ def run_wake_loop_iteration(
 
                 session=session,
 
-                record_fn=lambda *a, **kw: b"",
+                record_fn=lambda *a, **kw: wake_audio if wake_audio is not None else b"",
 
-                stt_provider=_TrailingTextSTT(trailing_text),
+                stt_provider=_TrailingTextSTT(wake_text),
 
                 command_context=command_context,
 
@@ -1902,6 +1918,32 @@ class WakeWordService:
         self._stop_event = threading.Event()
         self._lock = threading.Lock()
         self._started = False
+        self._input_lock = threading.Lock()
+        self._manual_pending = threading.Event()
+        self._manual_lock = threading.Lock()
+        self._provider = None
+
+    @contextmanager
+    def manual_input(self):
+        """Give an explicit microphone turn exclusive use of the input device."""
+        with self._manual_lock:
+            self._manual_pending.set()
+            try:
+                with self._input_lock:
+                    close_capture = getattr(self._provider, "close_capture", None)
+                    if close_capture is not None:
+                        close_capture()
+                    yield
+            finally:
+                self._manual_pending.clear()
+
+    def stand_down(self) -> None:
+        from app.ai.conversation import get_conversation_session
+
+        enter_quiet_mode()
+        with self.manual_input():
+            get_conversation_session().end()
+            enter_quiet_mode()
 
     def is_running(self) -> bool:
         with self._lock:
@@ -1927,6 +1969,7 @@ class WakeWordService:
                     raise
 
                 self._stop_event.clear()
+                self._provider = provider
                 self._started = True
                 WakeWordService._process_running = True
 
@@ -1965,10 +2008,17 @@ class WakeWordService:
 
 
     def _run(self, provider) -> None:
+        from app.ai.conversation import get_conversation_session
         from app.core.playback_controller import get_playback_controller
 
+        session = get_conversation_session()
+        close_capture = getattr(provider, "close_capture", None)
+        set_quiet_mode(True)
         try:
             while not self._stop_event.is_set():
+                if self._manual_pending.is_set():
+                    self._stop_event.wait(timeout=IDLE_POLL_SECONDS)
+                    continue
                 # If NYRA is currently speaking via PlaybackController or VoiceState,
                 # pause and back off so the mic doesn't capture NYRA's own speech.
                 if (
@@ -1976,13 +2026,19 @@ class WakeWordService:
                     or voice_state.snapshot().get("state") == VoiceState.SPEAKING.value
                 ):
                     # Barge-in: still hear "NYRA stop" while she is talking.
-                    try:
-                        from app.voice.barge_in import barge_in_enabled, listen_for_stop_once
-                        if barge_in_enabled() and get_playback_controller().is_speaking(include_cooldown=False):
-                            listen_for_stop_once()
+                    with self._input_lock:
+                        if self._manual_pending.is_set():
                             continue
-                    except Exception as exc:
-                        logger.debug("Barge-in unavailable: %s", exc)
+                        if close_capture is not None:
+                            close_capture()
+                        try:
+                            from app.voice.barge_in import barge_in_enabled, listen_for_stop_once
+
+                            if barge_in_enabled() and get_playback_controller().is_speaking(include_cooldown=False):
+                                listen_for_stop_once()
+                                continue
+                        except Exception as exc:
+                            logger.debug("Barge-in unavailable: %s", exc)
                     self._stop_event.wait(timeout=IDLE_POLL_SECONDS)
                     continue
 
@@ -1994,13 +2050,15 @@ class WakeWordService:
                     continue
 
                 try:
-                    from app.ai.conversation import get_conversation_session
 
-                    detected = run_wake_loop_iteration(
-                        provider,
-                        greeter=first_wake_greeter,
-                        session=get_conversation_session(),
-                    )
+                    with self._input_lock:
+                        if self._manual_pending.is_set() or self._stop_event.is_set():
+                            continue
+                        detected = run_wake_loop_iteration(
+                            provider,
+                            greeter=first_wake_greeter,
+                            session=session,
+                        )
                 except Exception as exc:  # pragma: no cover - safety net
                     logger.exception("Unexpected error in wake-word loop: %s", exc)
                     wake_word_state.set_error(f"Unexpected error: {exc}")
@@ -2016,6 +2074,12 @@ class WakeWordService:
                     else:
                         self._stop_event.wait(timeout=IDLE_POLL_SECONDS)
         finally:
+            with self._input_lock:
+                if close_capture is not None:
+                    close_capture()
+            if session.stay_awake:
+                session.end()
+                voice_state.set_state(VoiceState.STANDBY)
             with WakeWordService._process_lock:
                 WakeWordService._process_running = False
             with self._lock:
