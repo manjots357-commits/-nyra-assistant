@@ -31,7 +31,6 @@ _CHROME_CANDIDATE_PATHS = [
 SOCIAL_SHORTCUTS: dict[str, str] = {
     "whatsapp": "https://web.whatsapp.com/",
     "instagram": "https://www.instagram.com/cyber_singh.official/",
-    "instagram_canva": "https://www.instagram.com/canva_by_mr.writer/",
     "youtube_studio": "https://studio.youtube.com/",
     "youtube": "https://www.youtube.com/@cybersinghai",
     "gmail": "https://mail.google.com/",

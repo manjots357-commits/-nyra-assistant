@@ -1047,7 +1047,7 @@ WEBSITE_URL_MAP: dict[str, dict[str, str]] = {
         "spoken": "ਹਾਂਜੀ ਮਨਜੋਤ ਜੀ, ਫੇਸਬੁੱਕ ਖੋਲ੍ਹ ਦਿੱਤੀ ਹੈ।",
     },
     "instagram": {
-        "url": "https://www.instagram.com/cyber_singh.official/",
+        "url": "https://www.instagram.com/",
         "spoken": "ਹਾਂਜੀ ਮਨਜੋਤ ਜੀ, ਇੰਸਟਾਗ੍ਰਾਮ ਖੋਲ੍ਹ ਦਿੱਤਾ ਹੈ।",
     },
     "youtube": {
@@ -1128,6 +1128,10 @@ WEBSITE_ALIAS_MAP: dict[str, str] = {
     "cybersingh.in": "personal_website",
     "website cybersingh.in": "personal_website",
     "gmail": "gmail",
+    "email": "gmail",
+    "e-mail": "gmail",
+    "my email": "gmail",
+    "meri email": "gmail",
     "google": "google",
     "whatsapp web": "whatsapp",
     "whatsapp": "whatsapp",
@@ -2323,12 +2327,6 @@ def _handle_notebook_replit(match: "re.Match[str]", ctx: CommandContext) -> str:
     return format_replit_projects_punjabi()
 
 
-def _handle_open_instagram_accounts(match: "re.Match[str]", ctx: CommandContext) -> str:
-    from app.knowledge.accounts import open_instagram_accounts
-    open_instagram_accounts()
-    return "ਹਾਂਜੀ ਮਨਜੋਤ ਜੀ, ਤੁਹਾਡੇ ਦੋਵੇਂ Instagram ਅਕਾਊਂਟਸ (@cyber_singh.official ਅਤੇ @canva_by_mr.writer) ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਖੋਲ੍ਹ ਦਿੱਤੇ ਗਏ ਹਨ।"
-
-
 def _handle_list_laptop_folders(match: "re.Match[str]", ctx: CommandContext) -> str:
     from app.files.laptop_indexer import get_laptop_indexer
     return get_laptop_indexer().list_folders_and_projects_punjabi()
@@ -2862,18 +2860,6 @@ COMMAND_REGISTRY: list[Command] = [
         description='"kis account te kehri email lagi hai" — speaks the 6 master email accounts and their associated platforms.',
     ),
     Command(
-        name="open_instagram_accounts",
-        permission=PermissionLevel.LOW_RISK,
-        pattern=re.compile(
-            r"\binstagram\s+accounts?\s+kholo\b"
-            r"|\bopen\s+instagram\s+accounts?\b"
-            r"|\binstagram\s+profiles?\s+kholo\b",
-            re.IGNORECASE,
-        ),
-        handle=_handle_open_instagram_accounts,
-        description='"instagram accounts kholo" ? opens official Instagram profiles in browser.',
-    ),
-    Command(
         name="single_platform_account",
         permission=PermissionLevel.SAFE,
         pattern=re.compile(
@@ -2924,18 +2910,6 @@ COMMAND_REGISTRY: list[Command] = [
         ),
         handle=_handle_notebook_web_projects,
         description='"mere web projects dasso" — lists the 8 practical web projects and Notion portfolio.',
-    ),
-    Command(
-        name="open_instagram_accounts",
-        permission=PermissionLevel.LOW_RISK,
-        pattern=re.compile(
-            r"\binstagram\s+accounts?\s+kholo\b"
-            r"|\bopen\s+instagram\s+accounts?\b"
-            r"|\binstagram\s+profiles?\s+kholo\b",
-            re.IGNORECASE,
-        ),
-        handle=_handle_open_instagram_accounts,
-        description='"instagram accounts kholo" — opens official Instagram profiles in browser.',
     ),
     # --- NYRA Laptop File & Folder Indexer ---
     Command(
@@ -3472,12 +3446,12 @@ COMMAND_REGISTRY: list[Command] = [
         pattern=re.compile(
             # English named sites
             r"\b(?:open|launch|start)\s+(?:up\s+)?(?:the\s+)?(?:website\s+)?(?P<named_site>"
-            r"(?:facebook|fb|instagram|insta|gmail|google|whatsapp\s*(?:web)?|github|tradingview|trading\s+view|"
+            r"(?:facebook|fb|instagram|insta|gmail|google|(?:my\s+)?e-?mail|whatsapp\s*(?:web)?|github|tradingview|trading\s+view|"
             r"twitter|x|linkedin|behance|beacons|my\s+website|meri\s+website|my\s+portfolio|mera\s+portfolio|"
             r"portfolio|personal\s+website|cybersingh(?:\.in)?))\b"
             # Punjabi/Hinglish named sites (excluding those mapped to browser_navigate like google/github/gmail)
             r"|(?P<named_site_hi>"
-            r"(?:facebook|fb|instagram|insta|whatsapp\s*(?:web)?|tradingview|trading\s+view|"
+            r"(?:facebook|fb|instagram|insta|gmail|google|(?:meri\s+|my\s+)?e-?mail|whatsapp\s*(?:web)?|tradingview|trading\s+view|"
             r"twitter|x|linkedin|behance|beacons|my\s+website|meri\s+website|my\s+portfolio|mera\s+portfolio|"
             r"portfolio|personal\s+website|cybersingh(?:\.in)?))\s*(?:nu\s+)?(?:kholo|khol\s+de|khol|chalao|open\s+karo)\b"
             # Generic domain English

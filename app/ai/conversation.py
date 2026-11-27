@@ -693,6 +693,15 @@ def classify_response_behavior(
     return ResponseBehavior.CONVERSATIONAL_RESPONSE
 
 
+def _is_site_open_request(transcript: str) -> bool:
+    """'YouTube kholo' etc. must open the site, not read the saved accounts list."""
+    try:
+        from app.ai.os_router import is_open_request
+        return is_open_request(transcript)
+    except Exception:
+        return False
+
+
 def build_fast_local_reply(transcript: str, session: ConversationSession | None = None) -> str | None:
     """
     Fast-path (< 0.01s) local reply resolver for greetings, Cyber Singh,
@@ -789,7 +798,7 @@ def build_fast_local_reply(transcript: str, session: ConversationSession | None 
         "ids", "ਆਈਡੀਆਂ", "ਕਿੰਨੀਆਂ", "ਕਿੰਨੇ", "किन्नियां", "promptbase", "fiverr", "replit",
         "instagram", "insta", "ਇੰਸਟਾਗ੍ਰਾਮ", "ਇੰਸਟਾ", "facebook", "fb", "ਫੇਸਬੁੱਕ",
         "youtube", "yt", "ਯੂਟਿਊਬ", "github", "ਗਿੱਟਹੱਬ", "canva", "ਕੈਨਵਾ", "beacons", "ਬੀਕਨਜ਼",
-    )):
+    )) and not _is_site_open_request(transcript):
         from app.knowledge.accounts import answer_accounts_query
         session.active_topic = "social_media"
         return answer_accounts_query(transcript)

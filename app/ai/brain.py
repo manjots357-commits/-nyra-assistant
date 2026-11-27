@@ -215,6 +215,9 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
         )
     ):
         try:
+            from app.ai.os_router import is_open_request
+            if is_open_request(prompt):
+                raise LookupError("open request, not an accounts question")
             from app.knowledge.accounts import answer_accounts_query
             return answer_accounts_query(prompt)
         except Exception:
@@ -350,6 +353,9 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
         )
     ):
         try:
+            from app.ai.os_router import is_open_request
+            if is_open_request(prompt):
+                raise LookupError("open request, not an accounts question")
             from app.knowledge.accounts import answer_accounts_query
             return answer_accounts_query(prompt)
         except Exception:

@@ -136,7 +136,7 @@ def test_bug3_devanagari_total_social_media_ids():
 
     resp = matched_cmd.handle(matched_match, ctx)
     # A "how many" question gets a short per-platform count, not the full notebook dump.
-    assert "ਇੰਸਟਾਗ੍ਰਾਮ 2" in resp
+    assert "@cyber_singh.official" in resp
     assert "ਯੂਟਿਊਬ 3" in resp
     assert "manjots357@gmail.com" not in resp
 
@@ -146,7 +146,6 @@ def test_bug3_single_platform_queries():
     ig_reply = format_single_platform_punjabi("Instagram ਦੇ ਕਿਹੜੇ accounts ਹਨ?")
     assert ig_reply is not None
     assert "@cyber_singh.official" in ig_reply
-    assert "@canva_by_mr.writer" in ig_reply
 
     fb_reply = format_single_platform_punjabi("Facebook ਤੇ ਕਿੰਨੇ pages ਹਨ?")
     assert fb_reply is not None

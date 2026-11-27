@@ -162,7 +162,6 @@ def test_all_9_commands_registered_and_executable():
         "domain_renewal": "domain kadon renew hona",
         "notebook_web_projects": "mere web projects dasso",
         "notebook_replit": "replit accounts dasso",
-        "open_instagram_accounts": "instagram accounts kholo",
         "list_laptop_folders": "mere laptop ch kehre folders te projects ne",
         "open_laptop_item": "open folder Desktop",
         "social_media_upload": "instagram te post upload karo",

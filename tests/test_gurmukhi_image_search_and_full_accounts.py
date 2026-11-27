@@ -140,9 +140,7 @@ def test_full_master_accounts_summary_contents() -> None:
 
     # Both Instagram handles
     assert "@cyber_singh.official" in spoken
-    assert "@canva_by_mr.writer" in spoken
     assert "@cyber_singh.official" in md
-    assert "@canva_by_mr.writer" in md
 
     # All 3 YouTube Channels
     assert "Param World AI" in spoken

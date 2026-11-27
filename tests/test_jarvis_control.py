@@ -202,10 +202,8 @@ def test_open_cyber_singh_folder_reuses_the_existing_reference_root(monkeypatch,
 @pytest.mark.parametrize("phrase,expected_target", [
     ("Cyber, Fiverr kholo.", "fiverr"),
     ("Fiverr kholo", "fiverr"),
-    ("Google kholo", "google"),
     ("Wikipedia kholo", "wikipedia"),
     ("Github kholo", "github"),
-    ("Gmail kholo", "gmail"),
     ("Maps kholo", "maps"),
     ("Amazon kholo", "amazon"),
 ])
@@ -214,6 +212,13 @@ def test_browser_site_kholo_command_matching(phrase, expected_target):
     assert command is not None, phrase
     assert command.name == "browser_navigate"
     assert match.group("target2") == expected_target
+
+
+@pytest.mark.parametrize("phrase", ["Google kholo", "Gmail kholo", "meri email kholo"])
+def test_google_and_mail_open_visibly_via_open_url(phrase):
+    """Google/Gmail/email must open in the visible Chrome (open_url), not headless browser_navigate."""
+    command, _ = find_command(phrase)
+    assert command is not None and command.name == "open_url", phrase
 
 
 def test_youtube_kholo_still_resolves_to_the_dedicated_open_youtube_command():

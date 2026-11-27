@@ -230,6 +230,14 @@ def find_command(transcript: str, registry: list[Command] | None = None):
         m = command.match(transcript)
         if m:
             return command, m
+    if registry is None:
+        # Smart fallback: Punjabi/Punglish/garbled phrasing -> canonical
+        # command re-matched against the same allowlisted registry.
+        try:
+            from app.ai.os_router import route
+            return route(transcript, COMMAND_REGISTRY)
+        except Exception as exc:
+            logger.debug("os_router fallback error: %s", exc)
     return None, None
 
 

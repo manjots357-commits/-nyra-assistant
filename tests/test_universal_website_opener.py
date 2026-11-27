@@ -57,7 +57,7 @@ def fake_ctx(monkeypatch):
 def test_1_specific_target_urls_mapped(fake_ctx):
     expected_urls = {
         "personal_website": "https://cybersingh.in",
-        "instagram": "https://www.instagram.com/cyber_singh.official/",
+        "instagram": "https://www.instagram.com/",
         "youtube": "https://www.youtube.com/",
         "facebook": "https://www.facebook.com/",
         "gmail": "https://mail.google.com/",
@@ -91,8 +91,8 @@ def test_1_specific_target_urls_mapped(fake_ctx):
 @pytest.mark.parametrize("phrase,expected_url", [
     ("open Facebook", "https://www.facebook.com/"),
     ("launch Facebook", "https://www.facebook.com/"),
-    ("open Instagram", "https://www.instagram.com/cyber_singh.official/"),
-    ("start Instagram", "https://www.instagram.com/cyber_singh.official/"),
+    ("open Instagram", "https://www.instagram.com/"),
+    ("start Instagram", "https://www.instagram.com/"),
     ("open my website", "https://cybersingh.in"),
     ("open my portfolio", "https://cybersingh.in"),
     ("open website cybersingh.in", "https://cybersingh.in"),
@@ -125,9 +125,9 @@ def test_2_english_voice_triggers(phrase, expected_url, fake_ctx):
     ("Facebook open karo", "https://www.facebook.com/"),
     ("Facebook kholo", "https://www.facebook.com/"),
     ("Facebook chalao", "https://www.facebook.com/"),
-    ("Instagram kholo", "https://www.instagram.com/cyber_singh.official/"),
-    ("Instagram open karo", "https://www.instagram.com/cyber_singh.official/"),
-    ("Instagram chalao", "https://www.instagram.com/cyber_singh.official/"),
+    ("Instagram kholo", "https://www.instagram.com/"),
+    ("Instagram open karo", "https://www.instagram.com/"),
+    ("Instagram chalao", "https://www.instagram.com/"),
     ("meri website kholo", "https://cybersingh.in"),
     ("mera portfolio kholo", "https://cybersingh.in"),
     ("cybersingh.in kholo", "https://cybersingh.in"),

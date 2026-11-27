@@ -256,6 +256,15 @@ def open_url(url: str) -> None:
         raise LaunchError(f"Refusing to open non-http(s) URL: {url}")
 
     logger.info("Opening URL: %s", url)
+    # Prefer the user's real, visible Google Chrome (their active profile
+    # picks up the logged-in session). Never the headless automation browser.
+    chrome = _resolve_chrome_executable()
+    if chrome and Path(chrome).is_file():
+        try:
+            subprocess.Popen([chrome, url], shell=False)
+            return
+        except Exception as exc:
+            logger.warning("Chrome launch for %s failed (%s); falling back to default browser.", url, exc)
     try:
         opened = webbrowser.open(url)
     except Exception as exc:

@@ -22,7 +22,6 @@ from app.core.config import settings
 # Canonical Cyber Singh public web & social destinations
 DEFAULT_WEBSITE_URL = "https://cybersingh.in"
 DEFAULT_INSTAGRAM_URL = "https://www.instagram.com/cyber_singh.official/"
-DEFAULT_INSTAGRAM_CANVA_URL = "https://www.instagram.com/canva_by_mr.writer/"
 DEFAULT_YOUTUBE_CHANNEL_ID = "UC_CYBER_SINGH_OFFICIAL"
 DEFAULT_YOUTUBE_HANDLE = "@cybersinghai"
 
@@ -149,12 +148,6 @@ SOCIAL_MEDIA_CHANNELS: dict[str, Any] = {
             "name": "Cyber Singh Official",
             "url": DEFAULT_INSTAGRAM_URL,
             "purpose": "Futuristic AI sci-fi, cinematic universe, animations, high-tech creator brand",
-        },
-        {
-            "handle": "@canva_by_mr.writer",
-            "name": "Canva by Mr. Writer",
-            "url": DEFAULT_INSTAGRAM_CANVA_URL,
-            "purpose": "Canva design templates, typography, aesthetic quotes, digital writer assets",
         },
     ],
     "youtube": [
@@ -420,7 +413,7 @@ def format_full_master_accounts_summary_punjabi() -> str:
         "5. dailysmarttips0517@gmail.com — ਨਵਾਂ YouTube ਚੈਨਲ Daily Smart Tips ਅਤੇ ਨਵੀਂ ਸਮਰਪਿਤ ਜੀਮੇਲ। "
         "6. Gadgetgurugg95@gmail.com — Binance ਕ੍ਰਿਪਟੋ ਅਕਾਊਂਟ ਅਤੇ TradingView। "
         "ਸੋਸ਼ਲ ਮੀਡੀਆ ਹੈਂਡਲਜ਼ ਅਤੇ ਪਲੇਟਫਾਰਮਸ: "
-        "Instagram (ਇੰਸਟਾਗ੍ਰਾਮ, 2 Accounts): 1. @cyber_singh.official ਅਤੇ 2. @canva_by_mr.writer। "
+        "Instagram (ਇੰਸਟਾਗ੍ਰਾਮ): @cyber_singh.official। "
         "Facebook (ਫੇਸਬੁੱਕ): 1 ਮੁੱਖ ਪਰਸਨਲ ਅਕਾਊਂਟ ਅਤੇ 2 ਅਧਿਕਾਰਤ Pages (Cyber Singh Page ਅਤੇ Creator/Business Agency Page)। "
         "YouTube (ਯੂਟਿਊਬ, 3 Channels): 1. Param World AI, 2. Cyber Singh (@cybersinghai), ਅਤੇ 3. Daily Smart Tips। "
         "AI ਅਤੇ ਫ੍ਰੀਲਾਂਸਿੰਗ: Fiverr, PromptBase, GitHub, 3 Replit ਅਕਾਊਂਟਸ, Vercel, LinkedIn, Behance, Notion, AWS, JioTV ਮੀਡੀਆ, ਅਤੇ Binance। "
@@ -484,8 +477,7 @@ def _detect_platform(q: str, table: tuple[tuple[str, tuple[str, ...]], ...]) -> 
 def _short_platform_reply(key: str) -> str:
     if key == "instagram":
         return (
-            "ਤੁਹਾਡੇ Instagram ਦੇ 2 ਅਕਾਊਂਟ ਨੇ: "
-            "@cyber_singh.official ਤੇ @canva_by_mr.writer।"
+            "ਤੁਹਾਡਾ Instagram ਅਕਾਊਂਟ @cyber_singh.official ਹੈ।"
         )
     if key == "facebook":
         return (
@@ -530,7 +522,7 @@ def format_unknown_platform_punjabi(platform: str) -> str:
 def format_accounts_count_punjabi() -> str:
     """Short spoken count — NOT the full notebook dump."""
     return (
-        "ਮਨਜੋਤ ਸਿੰਘ ਜੀ, ਮੇਰੇ ਕੋਲ ਤੁਹਾਡੇ ਇਹ ਅਕਾਊਂਟ ਸੇਵ ਨੇ: ਇੰਸਟਾਗ੍ਰਾਮ 2 (@cyber_singh.official ਤੇ @canva_by_mr.writer), "
+        "ਮਨਜੋਤ ਸਿੰਘ ਜੀ, ਮੇਰੇ ਕੋਲ ਤੁਹਾਡੇ ਇਹ ਅਕਾਊਂਟ ਸੇਵ ਨੇ: ਇੰਸਟਾਗ੍ਰਾਮ (@cyber_singh.official), "
         "ਫੇਸਬੁੱਕ 1 ਪਰਸਨਲ ਤੇ 2 ਪੇਜ, ਯੂਟਿਊਬ 3 ਚੈਨਲ, ਨਾਲ X, Pinterest, LinkedIn, GitHub, Behance, Fiverr, PromptBase "
         "ਤੇ ਵੈੱਬਸਾਈਟ https://cybersingh.in। "
         "ਕਿਸੇ ਇੱਕ ਦਾ ਨਾਮ ਲਓ, ਮੈਂ ਉਹੀ ਦੱਸਾਂਗੀ। ਜੇ ਕੋਈ ਗਲਤ ਜਾਂ ਮਿਸਿੰਗ ਹੈ ਤਾਂ ਮੈਨੂੰ ਦੱਸ ਦਿਓ।"
@@ -594,9 +586,8 @@ def build_full_accounts_markdown() -> str:
         "   - **Services**: Binance Account, TradingView\n\n"
         "---\n\n"
         "#### 📱 Official Social Media Channels & Handles\n"
-        "- **Instagram (2 Accounts)**:\n"
+        "- **Instagram**:\n"
         "  - `@cyber_singh.official` (Cyber Singh Official — AI Sci-Fi Universe, Cinematic 3D)\n"
-        "  - `@canva_by_mr.writer` (Canva by Mr. Writer — Templates, Typography & Quotes)\n"
         "- **Facebook (1 Main Profile + 2 Official Pages)**:\n"
         "  - `Manjot Singh` Personal Profile\n"
         "  - `Cyber Singh Official Page`\n"
@@ -683,17 +674,3 @@ def format_replit_projects_punjabi() -> str:
         "2. cybersinghai0506@gmail.com ਵਿੱਚ '3D Website Saloon / Rook Saloon' ਹੈ। "
         "3. manjot8503@gmail.com ਵਿੱਚ 'Pending Cyber Portfolio' ਹੈ।"
     )
-
-
-def open_instagram_accounts() -> list[str]:
-    """Opens both Instagram accounts in the default browser."""
-    urls = [
-        DEFAULT_INSTAGRAM_URL,
-        DEFAULT_INSTAGRAM_CANVA_URL,
-    ]
-    for u in urls:
-        try:
-            webbrowser.open(u)
-        except Exception:
-            pass
-    return urls

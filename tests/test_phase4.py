@@ -334,6 +334,7 @@ def test_open_application_never_uses_shell_true(monkeypatch):
 
 def test_open_url_only_ever_calls_webbrowser_open(monkeypatch):
     calls = []
+    monkeypatch.setattr(launcher, "_resolve_chrome_executable", lambda: None)
     monkeypatch.setattr(webbrowser, "open", lambda url: calls.append(url) or True)
     launcher.open_url("example.com")
     assert calls == ["https://example.com"]
@@ -345,6 +346,7 @@ def test_open_url_rejects_empty_url():
 
 
 def test_open_url_raises_when_no_browser_handler_available(monkeypatch):
+    monkeypatch.setattr(launcher, "_resolve_chrome_executable", lambda: None)
     monkeypatch.setattr(webbrowser, "open", lambda url: False)
     with pytest.raises(launcher.LaunchError):
         launcher.open_url("example.com")
