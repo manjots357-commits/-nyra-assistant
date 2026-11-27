@@ -681,10 +681,11 @@ def _handle_email_draft(match: "re.Match[str]", ctx: CommandContext) -> str:
         handle=_send,
         description=f"Send email to {to}: {subject}",
     )
+    from app.google.drafting import remember_draft
     from app.security.confirmation import PendingConfirmation, audit_log_entry, get_confirmation_store
-    previous = get_confirmation_store().set(
-        PendingConfirmation(command=send_cmd, match=None, context=ctx, transcript=f"draft to {to}: {topic}")
-    )
+    pending = PendingConfirmation(command=send_cmd, match=None, context=ctx, transcript=f"draft to {to}: {topic}")
+    remember_draft(pending.id, to, subject, body)
+    previous = get_confirmation_store().set(pending)
     if previous is not None:
         audit_log_entry(previous.command.name, previous.command.permission,
                         confirmed=False, result="superseded", detail=previous.transcript)
@@ -706,12 +707,12 @@ def _handle_email_search(match: "re.Match[str]", ctx: CommandContext) -> str:
     return search_emails(query)
 
 
-def _handle_daily_briefing(match: "re.Match[str]", ctx: CommandContext) -> str:
 def _handle_capabilities_intro(match: "re.Match[str]", ctx: CommandContext) -> str:
     from app.ai.conversation import CAPABILITIES_REPLY
     return CAPABILITIES_REPLY
 
 
+def _handle_daily_briefing(match: "re.Match[str]", ctx: CommandContext) -> str:
     from app.google.briefing import daily_briefing
     return daily_briefing()
 
@@ -2639,7 +2640,6 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_telegram_status,
         description='"telegram status", "telegram ki haal" — checks if the Telegram bot is running.',
     ),
-    # --- Daily briefing (unread email + tasks + notes, spoken summary) ---
     # --- Capability self-introduction ---
     Command(
         name="capabilities_intro",
@@ -2656,6 +2656,7 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_capabilities_intro,
         description='"tusi mere layi ki ki kar sakde ho", "what can you do for me", "introduce yourself" - spoken Punjabi overview of NYRA abilities.',
     ),
+    # --- Daily briefing (unread email + tasks + notes, spoken summary) ---
     Command(
         name="daily_briefing",
         permission=PermissionLevel.SAFE,

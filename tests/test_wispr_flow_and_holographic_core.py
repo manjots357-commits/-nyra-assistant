@@ -32,29 +32,20 @@ def _read_hud_html() -> str:
 def test_holographic_core_has_no_rectangular_image_and_pure_svg_vector():
     html = _read_hud_html()
 
-    # 1. Must NOT contain rectangular nyra_ai_core.png image in reactorOrb
-    assert '<img src="/static/nyra_ai_core.png"' not in html, (
-        "Rectangular screenshot image must not be used inside reactor core"
-    )
-
-    # 2. Must contain circular vector holographic core elements
-    assert 'class="reactor-art-bg"' in html
-    assert 'core-visual-svg' in html
-    assert 'inner-pulse-core' in html
-    assert 'reactor-rings-svg' in html
-
-    # Exactly one reactorOrb container
+    # Orb is drawn on a canvas -- no rectangular screenshot / static image
+    assert '<img src="/static/nyra_ai_core.png"' not in html
+    assert "<img" not in html
+    assert 'id="orbCanvas"' in html
     assert html.count('id="reactorOrb"') == 1
 
 
 def test_chat_drawer_closed_by_default_on_startup():
     html = _read_hud_html()
 
-    # Drawer must be closed by default (no 'open' class in initial HTML)
-    drawer_match = re.search(r'<div\s+class="([^"]*hud-drawer[^"]*)"\s+id="chatDrawer"', html)
-    assert drawer_match is not None, "chatDrawer element must exist"
-    classes = drawer_match.group(1).split()
-    assert "open" not in classes, "chatDrawer must be closed by default on startup"
+    # Settings drawer must be closed by default (no 'open' class in initial HTML)
+    drawer_match = re.search(r'<aside\s+class="([^"]*drawer[^"]*)"\s+id="settingsDrawer"', html)
+    assert drawer_match is not None, "settingsDrawer element must exist"
+    assert "open" not in drawer_match.group(1).split(), "settings drawer must be closed on startup"
 
 
 def test_wispr_flow_is_removed_from_nyra_views():

@@ -185,11 +185,12 @@ def test_orb_colour_follows_real_backend_state_only():
 
     html = (Path(__file__).resolve().parents[1] / "app" / "dashboard" / "static" / "nyra.html").read_text(encoding="utf-8")
     script = html.split("<script>")[1].split("</script>")[0]
-    assert 'id="nyraOrb"' in html
-    assert "renderOrb(state, data.not_understood === true)" in script
-    for mood, colour in (("listen", "#2ee88f"), ("speak", "#2f7dff"), ("error", "#ff3b5c")):
-        assert f'.orb[data-mood="{mood}"]{{--c:{colour};}}' in html
+    assert 'id="reactorOrb"' in html
+    assert "Orb.setMood(Orb.moodFor(state, data.not_understood === true))" in script
     assert 'if (state === "LISTENING") return "listen";' in script
     assert 'if (state === "SPEAKING") return "speak";' in script
-    assert "Math.random" not in script and "setTimeout(renderOrb" not in script
-    assert "body.hidden-tab .orb .spin" in html  # paused when the tab is hidden
+    assert 'if (state === "ERROR") return "error";' in script
+    assert "Math.random" not in script
+    assert "body.hidden-tab" in html  # paused when the tab is hidden
+
+

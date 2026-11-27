@@ -1,0 +1,1841 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NYRA — AI ASSISTANT</title>
+<style>
+  /* Dashboard layout and component styles. Shared presentation lives in nyra-armor.css. */
+  :root {
+    --bg-dark: #0b0b0e;
+    --bg-grad-1: #171417;
+    --bg-grad-2: #21171c;
+    --accent: #ff5263;
+    --accent-light: #ffb1ba;
+    --accent-strong: #bf3046;
+    --accent-dim: #6e293a;
+    --accent-border: rgba(255, 82, 99, 0.45);
+    --accent-border-faint: rgba(255, 82, 99, 0.18);
+    --glass-bg: rgba(21, 19, 23, 0.62);
+    --glass-bg-hover: rgba(33, 22, 29, 0.78);
+    --glass-card: rgba(22, 19, 24, 0.72);
+    --text-white: #f4f1f0;
+    --text-accent: #e7c3c8;
+    --text-dim: #b4a9ab;
+    --text-faint: #837479;
+    --ok: #73dfae;
+    --warn: #ffb703;
+    --err: #ff6a72;
+    --font: "Rajdhani", "Orbitron", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-display: "Orbitron", "Rajdhani", -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: "Cascadia Code", ui-monospace, "SF Mono", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; width: 100%; }
+  body {
+    background: var(--bg-dark);
+    color: var(--text-white);
+    font-family: var(--font);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    position: relative;
+  }
+
+  /* ---------------------- Cyber Backdrop & Mesh ---------------------- */
+  .hud-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 70% 60% at 50% 50%, rgba(196, 49, 72, 0.12), transparent 70%),
+      radial-gradient(circle 35% at 20% 20%, rgba(255, 82, 99, 0.08), transparent 70%),
+      radial-gradient(circle 40% at 80% 80%, rgba(121, 43, 60, 0.06), transparent 70%),
+      linear-gradient(180deg, #0b0b0e 0%, #1b1218 50%, #080809 100%);
+  }
+  .hud-backdrop::before {
+    content: "";
+    position: absolute;
+    inset: -20%;
+    background-image:
+      linear-gradient(rgba(255, 82, 99, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 82, 99, 0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: radial-gradient(circle at 50% 50%, black 40%, transparent 80%);
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, black 40%, transparent 80%);
+  }
+  .hud-backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle 500px at 50% 50%, rgba(255, 82, 99, 0.08), transparent 70%);
+    pointer-events: none;
+  }
+  body.hidden-tab .hud-backdrop::after,
+  body.hidden-tab .spin,
+  body.hidden-tab .core-ring,
+  body.hidden-tab .waveform i {
+    animation-play-state:paused;
+  }
+  /* State cues: listening, thinking, speaking, idle */
+  body[data-state="LISTENING"] .reactor-rings-svg, body[data-state="listening"] .reactor-rings-svg { filter: drop-shadow(0 0 30px #ff5263); }
+  body[data-state="THINKING"] .reactor-rings-svg, body[data-state="thinking"] .reactor-rings-svg { filter: drop-shadow(0 0 30px #ff9a78); }
+  body[data-state="SPEAKING"] .reactor-art-bg, body[data-state="speaking"] .reactor-art-bg { animation: speak-pulse 0.9s ease-in-out infinite alternate; }
+  body[data-state="STANDBY"] .reactor-art-bg, body[data-state="idle"] .reactor-art-bg { filter: drop-shadow(0 0 40px rgba(255, 82, 99, 0.45)); }
+
+  /* ---------------------- 3-Column Cyber Layout ---------------------- */
+  .hud-container {
+    position: relative;
+    z-index: 1;
+    width: 100vw;
+    height: 100vh;
+    padding: 24px 32px;
+    display: grid;
+    grid-template-columns: 360px 1fr 380px;
+    gap: 28px;
+    align-items: stretch;
+    box-sizing: border-box;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  /* ---------------------- Shared Glassmorphic Cards ---------------------- */
+  .cyber-card {
+    background: var(--glass-card);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--accent-border);
+    border-radius: 20px;
+    box-shadow: 0 8px 32px rgba(7, 5, 7, 0.65), inset 0 0 16px rgba(255, 82, 99, 0.06);
+    position: relative;
+    transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .cyber-card:hover {
+    border-color: rgba(255, 82, 99, 0.75);
+    box-shadow: 0 12px 40px rgba(10, 5, 9, 0.8), inset 0 0 20px rgba(255, 82, 99, 0.14);
+  }
+
+  /* ---------------------- COLUMN 1: LEFT ---------------------- */
+  .col-left {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    gap: 20px;
+  }
+
+  /* Branding Header */
+  .brand-header {
+    padding-left: 4px;
+  }
+  .brand-title {
+    font-family: var(--font-display);
+    font-size: 58px;
+    font-weight: 900;
+    letter-spacing: 4px;
+    color: #ffffff;
+    text-shadow: 0 0 12px rgba(255, 82, 99, 0.8), 0 0 32px rgba(255, 82, 99, 0.5);
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .brand-title span.tri {
+    display: inline-block;
+    color: var(--accent);
+    font-size: 38px;
+    filter: drop-shadow(0 0 10px var(--accent));
+  }
+  .brand-sub {
+    font-family: var(--font-display);
+    font-size: 15px;
+    letter-spacing: 11px;
+    color: var(--accent-light);
+    margin-top: 6px;
+    font-weight: 700;
+    text-shadow: 0 0 8px rgba(255, 82, 99, 0.6);
+  }
+
+  /* Nav Stack */
+  .nav-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .nav-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    background: var(--glass-card);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--accent-border-faint);
+    border-radius: 18px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+  }
+  .nav-row:hover {
+    border-color: var(--accent);
+    background: var(--glass-bg-hover);
+    transform: translateX(4px);
+    box-shadow: 0 4px 24px rgba(255, 82, 99, 0.2), inset 0 0 12px rgba(255, 82, 99, 0.1);
+  }
+  .nav-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .nav-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: rgba(255, 82, 99, 0.08);
+    border: 1px solid rgba(255, 82, 99, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent-light);
+    box-shadow: inset 0 0 10px rgba(255, 82, 99, 0.2);
+  }
+  .nav-icon svg { width: 22px; height: 22px; }
+  .nav-text b {
+    display: block;
+    font-size: 16px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: 0.5px;
+  }
+  .nav-text span {
+    display: block;
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+  .nav-chevron {
+    color: var(--accent-light);
+    font-size: 20px;
+    font-weight: 700;
+    opacity: 0.8;
+    transition: transform 0.2s ease;
+  }
+  .nav-row:hover .nav-chevron {
+    transform: translateX(3px);
+    opacity: 1;
+    color: var(--accent);
+  }
+
+  /* Bottom Voice Card */
+  .voice-card {
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border-radius: 20px;
+    cursor: pointer;
+  }
+  .waveform {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 38px;
+    width: 68px;
+    flex-shrink: 0;
+  }
+  .waveform i {
+    flex: 1;
+    background: linear-gradient(180deg, var(--accent), var(--accent-strong));
+    border-radius: 3px;
+    height: 20%;
+    animation: wave-pulse 1.4s ease-in-out infinite;
+    box-shadow: 0 0 6px rgba(255, 82, 99, 0.6);
+  }
+  .waveform i:nth-child(1) { animation-delay: 0.1s; height: 35%; }
+  .waveform i:nth-child(2) { animation-delay: 0.4s; height: 75%; }
+  .waveform i:nth-child(3) { animation-delay: 0.2s; height: 95%; }
+  .waveform i:nth-child(4) { animation-delay: 0.6s; height: 60%; }
+  .waveform i:nth-child(5) { animation-delay: 0.3s; height: 40%; }
+  @keyframes wave-pulse {
+    0%, 100% { transform: scaleY(0.3); }
+    50% { transform: scaleY(1); }
+  }
+  .voice-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .voice-text b {
+    display: block;
+    font-size: 14px;
+    color: #ffffff;
+    font-weight: 700;
+  }
+  .voice-text p {
+    font-size: 12px;
+    color: var(--text-accent);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .voice-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent), 0 0 24px var(--accent-light);
+    animation: glow-pulse 2s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+  @keyframes glow-pulse {
+    0%, 100% { transform: scale(0.9); opacity: 0.7; }
+    50% { transform: scale(1.15); opacity: 1; }
+  }
+
+  /* ---------------------- COLUMN 2: CENTER (AI CORE REACTOR) ---------------------- */
+  .col-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    height: 100%;
+    gap: 12px;
+  }
+
+  .core-reactor-container {
+    position: relative;
+    width: 440px;
+    height: 440px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  /* Pure Circular SVG + CSS Holographic Reactor Core */
+  .reactor-art-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    filter: drop-shadow(0 0 35px rgba(255, 82, 99, 0.55));
+    transition: transform 0.4s ease, filter 0.4s ease;
+  }
+  .core-reactor-container:hover .reactor-art-bg {
+    filter: drop-shadow(0 0 60px rgba(255, 82, 99, 0.85));
+    transform: scale(1.02);
+  }
+  .core-visual-svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .inner-pulse-core {
+    animation: core-harmonic-pulse 2.2s ease-in-out infinite alternate;
+    transform-origin: 200px 200px;
+  }
+  @keyframes core-harmonic-pulse {
+    0% { transform: scale(0.92); opacity: 0.85; filter: drop-shadow(0 0 16px #ff5263); }
+    100% { transform: scale(1.08); opacity: 1; filter: drop-shadow(0 0 38px #ff5263); }
+  }
+
+  /* Interactive Multi-Layer SVG Cybernetic Rings */
+  .reactor-rings-svg {
+    position: absolute;
+    inset: -30px;
+    width: calc(100% + 60px);
+    height: calc(100% + 60px);
+    pointer-events: none;
+  }
+  .spin-cw {
+    transform-origin: 290px 290px;
+    animation: rot-cw 26s linear infinite;
+  }
+  .spin-ccw {
+    transform-origin: 290px 290px;
+    animation: rot-ccw 18s linear infinite;
+  }
+  .spin-slow {
+    transform-origin: 290px 290px;
+    animation: rot-cw 48s linear infinite;
+  }
+  @keyframes rot-cw { 100% { transform: rotate(360deg); } }
+  @keyframes rot-ccw { 100% { transform: rotate(-360deg); } }
+
+  /* Reactive State-Based Core Effects */
+  body[data-state="LISTENING"] .reactor-rings-svg {
+    filter: drop-shadow(0 0 30px #ff5263);
+  }
+  body[data-state="LISTENING"] .spin-cw {
+    animation-duration: 8s;
+  }
+  body[data-state="SPEAKING"] .reactor-art-bg {
+    animation: speak-pulse 0.9s ease-in-out infinite alternate;
+  }
+  @keyframes speak-pulse {
+    0% { transform: scale(0.98); filter: drop-shadow(0 0 40px rgba(255, 82, 99, 0.5)); }
+    100% { transform: scale(1.03); filter: drop-shadow(0 0 80px rgba(255, 82, 99, 0.9)); }
+  }
+
+  .core-status-badge {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 18px;
+    background: rgba(18, 13, 17, 0.85);
+    border: 1px solid var(--accent-border);
+    border-radius: 999px;
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: var(--accent-light);
+    box-shadow: 0 0 20px rgba(255, 82, 99, 0.2);
+  }
+  .core-status-badge .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 8px var(--ok);
+  }
+
+  /* ---------------------- COLUMN 3: RIGHT ---------------------- */
+  .col-right {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    gap: 16px;
+  }
+
+  /* Top Card: AI MODEL */
+  .card-model {
+    padding: 18px 22px;
+  }
+  .model-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+  .model-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .model-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: rgba(255, 82, 99, 0.1);
+    border: 1px solid var(--accent-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    box-shadow: inset 0 0 12px rgba(255, 82, 99, 0.25);
+  }
+  .model-icon svg { width: 26px; height: 26px; }
+  .model-meta span.sub {
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--accent-light);
+    font-weight: 700;
+  }
+  .model-meta h3 {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: 1px;
+    margin: 2px 0;
+  }
+  .model-meta p {
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    font-weight: 600;
+  }
+  /* Glowing switch toggle */
+  .model-pills {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  .model-pill {
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(255, 82, 99, 0.06);
+    border: 1px solid rgba(255, 82, 99, 0.3);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--text-accent);
+  }
+
+  /* Middle Status Card: AVAILABLE 24/7 */
+  .card-available {
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .avail-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .avail-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(255, 82, 99, 0.08);
+    border: 1px solid rgba(255, 82, 99, 0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent-light);
+  }
+  .avail-meta b {
+    display: block;
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: 0.5px;
+  }
+  .avail-meta span {
+    display: block;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .avail-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .online-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ok);
+    letter-spacing: 1px;
+  }
+  .online-indicator .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 10px var(--ok);
+    animation: glow-pulse 1.8s infinite;
+  }
+  .lock-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 82, 99, 0.08);
+    border: 1px solid rgba(255, 82, 99, 0.25);
+    color: var(--accent-light);
+  }
+  .lock-badge.verified {
+    border-color: rgba(115, 223, 174, 0.4);
+    color: var(--ok);
+  }
+
+  /* Bottom Card: CAPABILITIES GRID */
+  .card-capabilities {
+    padding: 16px 20px;
+  }
+  .cap-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    letter-spacing: 2px;
+    font-weight: 700;
+    color: var(--accent-light);
+    margin-bottom: 12px;
+  }
+  .cap-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .cap-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(255, 82, 99, 0.04);
+    border: 1px solid rgba(255, 82, 99, 0.15);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-white);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .cap-item:hover {
+    background: rgba(255, 82, 99, 0.14);
+    border-color: var(--accent);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(255, 82, 99, 0.2);
+  }
+  .cap-item svg {
+    width: 16px;
+    height: 16px;
+    color: var(--accent-light);
+    flex-shrink: 0;
+  }
+
+  /* Primary CTA Button & Subtitle */
+  .cta-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+  }
+  .cta-button {
+    width: 100%;
+    padding: 16px 24px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #ffbfc5 0%, #ff8191 50%, #ffffff 100%);
+    border: none;
+    color: #261018;
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    box-shadow: 0 0 24px rgba(255, 82, 99, 0.8), 0 4px 20px rgba(0, 0, 0, 0.4);
+    transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .cta-button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 38px rgba(255, 82, 99, 1), 0 8px 30px rgba(0, 0, 0, 0.6);
+  }
+  .cta-button svg { width: 18px; height: 18px; stroke-width: 2.5; }
+
+  /* ---------------------- Slide-Out Glassmorphic Console Drawer ---------------------- */
+  .hud-drawer {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    bottom: 20px;
+    width: 480px;
+    background: rgba(18, 14, 18, 0.94);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid var(--accent-border);
+    border-radius: 24px;
+    box-shadow: -8px 0 48px rgba(6, 4, 6, 0.9), 0 0 32px rgba(255, 82, 99, 0.25);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    padding: 24px;
+    gap: 16px;
+    transform: translateX(110%);
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .hud-drawer.open {
+    transform: translateX(0);
+  }
+  .drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--accent-border-faint);
+    padding-bottom: 12px;
+  }
+  .drawer-head h3 {
+    font-family: var(--font-display);
+    font-size: 18px;
+    letter-spacing: 1.5px;
+    color: var(--accent-light);
+  }
+  .drawer-close {
+    background: rgba(255, 82, 99, 0.1);
+    border: 1px solid var(--accent-border);
+    color: var(--accent-light);
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .convo-body {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-right: 4px;
+  }
+  .convo-body::-webkit-scrollbar { width: 5px; }
+  .convo-body::-webkit-scrollbar-track { background: rgba(255, 82, 99, 0.05); }
+  .convo-body::-webkit-scrollbar-thumb { background: var(--accent-border); border-radius: 4px; }
+
+  .turn {
+    display: flex;
+    gap: 12px;
+    max-width: 90%;
+  }
+  .turn.user { align-self: flex-end; flex-direction: row-reverse; }
+  .turn.nyra { align-self: flex-start; }
+  .turn .av {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--glass-card);
+    border: 1px solid var(--accent-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 12px;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .turn .body {
+    background: rgba(32, 21, 29, 0.7);
+    border: 1px solid var(--accent-border-faint);
+    border-radius: 14px;
+    padding: 10px 14px;
+  }
+  .turn.user .body {
+    background: rgba(196, 49, 72, 0.18);
+    border-color: rgba(255, 82, 99, 0.4);
+  }
+  .turn .who {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+    gap: 10px;
+  }
+  .turn .what {
+    font-size: 14px;
+    line-height: 1.4;
+    color: #ffffff;
+    word-break: break-word;
+  }
+
+  .composer {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    background: rgba(21, 17, 21, 0.85);
+    border: 1px solid var(--accent-border);
+    border-radius: 999px;
+    padding: 6px 12px;
+  }
+  .composer input {
+    flex: 1;
+    background: none;
+    border: none;
+    color: #ffffff;
+    font-size: 14px;
+    outline: none;
+    padding: 6px 4px;
+  }
+  .composer button.send {
+    background: var(--accent);
+    border: none;
+    color: #0b0b0e;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .notice {
+    display: none;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(255, 183, 3, 0.12);
+    border: 1px solid var(--warn);
+    font-size: 12px;
+  }
+  .notice.show { display: block; }
+  .notice b { display: block; color: var(--warn); margin-bottom: 2px; }
+
+  .checklist {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 140px;
+    overflow-y: auto;
+    border-top: 1px solid var(--accent-border-faint);
+    padding-top: 8px;
+  }
+  .checkrow {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .checkrow.ok .checkstate { color: var(--ok); }
+  .checkrow.warn .checkstate { color: var(--warn); }
+
+  .quick-bar {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .qbtn {
+    padding: 4px 10px;
+    background: rgba(255, 82, 99, 0.08);
+    border: 1px solid rgba(255, 82, 99, 0.25);
+    border-radius: 8px;
+    font-size: 11px;
+    color: var(--text-accent);
+    cursor: pointer;
+  }
+  .qbtn:hover { background: rgba(255, 82, 99, 0.2); }
+
+  /* Login Overlay */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 9, 13, 0.95);
+    backdrop-filter: blur(20px);
+    z-index: 999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .overlay[hidden] { display: none; }
+  .login-box {
+    background: var(--glass-card);
+    border: 1px solid var(--accent-border);
+    padding: 32px;
+    border-radius: 20px;
+    width: 360px;
+    text-align: center;
+  }
+  .login-box h3 {
+    font-family: var(--font-display);
+    font-size: 28px;
+    letter-spacing: 2px;
+    color: var(--accent-light);
+    margin-bottom: 8px;
+  }
+  .login-box input {
+    width: 100%;
+    padding: 10px;
+    margin: 14px 0;
+    background: rgba(255, 82, 99, 0.05);
+    border: 1px solid var(--accent-border);
+    border-radius: 10px;
+    color: #ffffff;
+  }
+  .login-box button {
+    width: 100%;
+    padding: 10px;
+    background: var(--accent);
+    border: none;
+    border-radius: 10px;
+    color: #0b0b0e;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  /* Laptop Files & WhatsApp Modal */
+  .files-modal-backdrop {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(9, 7, 10, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .files-modal-card {
+    background: rgba(18, 14, 18, 0.96);
+    border: 1px solid var(--accent-border);
+    border-radius: 20px;
+    width: 760px;
+    max-width: 95vw;
+    max-height: 85vh;
+    box-shadow: 0 0 40px rgba(255, 82, 99, 0.25), 0 20px 60px rgba(0, 0, 0, 0.8);
+    display: flex;
+    flex-direction: column;
+    padding: 20px 24px;
+    gap: 14px;
+    box-sizing: border-box;
+  }
+  .files-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--accent-border-faint);
+    padding-bottom: 12px;
+  }
+  .file-cat-pill {
+    background: rgba(255, 82, 99, 0.06);
+    border: 1px solid rgba(255, 82, 99, 0.2);
+    color: var(--text-dim);
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .file-cat-pill.active, .file-cat-pill:hover {
+    background: rgba(255, 82, 99, 0.2);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  .file-res-row {
+    background: rgba(255, 82, 99, 0.03);
+    border: 1px solid rgba(255, 82, 99, 0.12);
+    border-radius: 10px;
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    transition: background 0.2s ease;
+  }
+  .file-res-row:hover {
+    background: rgba(255, 82, 99, 0.08);
+    border-color: rgba(255, 82, 99, 0.35);
+  }
+</style>
+<link rel="stylesheet" href="/static/nyra-armor.css">
+</head>
+<body class="armor-hud" data-state="STANDBY">
+<div class="hud-backdrop"></div>
+
+<div class="hud-container">
+
+  <!-- ======================== COLUMN 1: LEFT ======================== -->
+  <aside class="col-left">
+    <!-- Top Branding Header -->
+    <header class="brand-header">
+      <h1 class="brand-title">NYRA <span class="tri" aria-hidden="true">▲</span></h1>
+      <div class="brand-sub">AI ASSISTANT</div>
+    </header>
+
+    <!-- Dashboard navigation -->
+    <nav class="nav-stack">
+      <div class="nav-row" role="button" tabindex="0" id="btnSmartChat">
+        <div class="nav-left">
+          <div class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+          </div>
+          <div class="nav-text">
+            <b>Smart Chat</b>
+            <span>Get instant answers</span>
+          </div>
+        </div>
+        <div class="nav-chevron">&gt;</div>
+      </div>
+
+      <div class="nav-row" role="button" tabindex="0" id="btnCreateContent" data-nav="social-agent" data-prefill="episode ">
+        <div class="nav-left">
+          <div class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="2" x2="12" y2="6"></line>
+              <line x1="12" y1="18" x2="12" y2="22"></line>
+              <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+              <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+              <line x1="2" y1="12" x2="6" y2="12"></line>
+              <line x1="18" y1="12" x2="22" y2="12"></line>
+              <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+              <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+            </svg>
+          </div>
+          <div class="nav-text">
+            <b>Create Content</b>
+            <span>Ideas, designs &amp; more</span>
+          </div>
+        </div>
+        <div class="nav-chevron">&gt;</div>
+      </div>
+
+      <div class="nav-row" role="button" tabindex="0" id="btnAutomateTasks" data-nav="social-agent" data-cmd="open social media agent">
+        <div class="nav-left">
+          <div class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </div>
+          <div class="nav-text">
+            <b>Automate Tasks</b>
+            <span>Save time with AI</span>
+          </div>
+        </div>
+        <div class="nav-chevron">&gt;</div>
+      </div>
+
+      <div class="nav-row" role="button" tabindex="0" id="btnPersonalSupport" data-cmd="meri website kholo">
+        <div class="nav-left">
+          <div class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+          </div>
+          <div class="nav-text">
+            <b>Personalized Support</b>
+            <span>Open your website</span>
+          </div>
+        </div>
+        <div class="nav-chevron">&gt;</div>
+      </div>
+
+      <div class="nav-row" role="button" tabindex="0" id="btnOpenFilesWhatsApp">
+        <div class="nav-left">
+          <div class="nav-icon" style="border-color: rgba(37, 211, 102, 0.4); background: rgba(37, 211, 102, 0.08); color: #25d366;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+            </svg>
+          </div>
+          <div class="nav-text">
+            <b>Laptop Files &amp; WhatsApp</b>
+            <span>Find &amp; send images instantly</span>
+          </div>
+        </div>
+        <div class="nav-chevron" style="color: #25d366;">&gt;</div>
+      </div>
+    </nav>
+
+    <!-- Bottom Voice Card -->
+    <div class="cyber-card voice-card" id="voiceCardTrigger">
+      <div class="waveform">
+        <i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="voice-text">
+        <b>Voice check</b>
+        <p id="voiceLiveText">Test the microphone</p>
+      </div>
+      <div class="voice-dot" id="voicePulseDot"></div>
+    </div>
+  </aside>
+
+  <!-- ======================== COLUMN 2: CENTER (AI CORE REACTOR) ======================== -->
+  <main class="col-center">
+    <div class="core-reactor-container" id="reactorOrb" role="button" tabindex="0" aria-label="Open NYRA command console">
+      <!-- Pure Holographic AI Core Reactor (Circular Vector Art) -->
+      <div class="reactor-art-bg">
+        <svg class="core-visual-svg" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="reactorGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ff5263" stop-opacity="0.85" />
+              <stop offset="35%" stop-color="#a11230" stop-opacity="0.4" />
+              <stop offset="70%" stop-color="#230e17" stop-opacity="0.6" />
+              <stop offset="100%" stop-color="#0b0b0e" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="plasmaCenter" cx="50%" cy="50%" r="45%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+              <stop offset="30%" stop-color="#ff5263" stop-opacity="0.9" />
+              <stop offset="70%" stop-color="#781431" stop-opacity="0.6" />
+              <stop offset="100%" stop-color="#1d0a12" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#ff5263" stop-opacity="0.9" />
+              <stop offset="50%" stop-color="#bf3046" stop-opacity="0.2" />
+              <stop offset="100%" stop-color="#ff5263" stop-opacity="0.8" />
+            </linearGradient>
+            <filter id="coreGlowFilter" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <!-- Outer Atmospheric Sphere -->
+          <circle cx="200" cy="200" r="185" fill="url(#reactorGlow)" />
+          
+          <!-- Outer Compass & Degree Marks -->
+          <circle cx="200" cy="200" r="175" fill="none" stroke="rgba(255, 82, 99, 0.25)" stroke-width="1.5" stroke-dasharray="2 8" />
+          <circle cx="200" cy="200" r="162" fill="none" stroke="rgba(255, 82, 99, 0.4)" stroke-width="2" stroke-dasharray="16 24 4 24" />
+          
+          <!-- Rotating Arc Telemetry Ring 1 -->
+          <circle class="spin-cw" cx="200" cy="200" r="142" fill="none" stroke="url(#ringGrad)" stroke-width="3" stroke-dasharray="80 35 15 35" filter="url(#coreGlowFilter)" />
+          
+          <!-- Counter-Rotating Segmented Telemetry Ring 2 -->
+          <circle class="spin-ccw" cx="200" cy="200" r="120" fill="none" stroke="#ff5263" stroke-width="2" stroke-dasharray="45 25 10 25" opacity="0.75" />
+          
+          <!-- Inner Precision Grid Ring -->
+          <circle cx="200" cy="200" r="95" fill="rgba(255, 82, 99, 0.04)" stroke="rgba(255, 82, 99, 0.5)" stroke-width="1.5" stroke-dasharray="6 6" />
+
+          <!-- Telemetry Cardinal Ticks -->
+          <line x1="200" y1="15" x2="200" y2="40" stroke="#ff5263" stroke-width="2" opacity="0.8" />
+          <line x1="200" y1="360" x2="200" y2="385" stroke="#ff5263" stroke-width="2" opacity="0.8" />
+          <line x1="15" y1="200" x2="40" y2="200" stroke="#ff5263" stroke-width="2" opacity="0.8" />
+          <line x1="360" y1="200" x2="385" y2="200" stroke="#ff5263" stroke-width="2" opacity="0.8" />
+
+          <!-- Center Pulsing Harmonic AI Core -->
+          <circle class="inner-pulse-core" cx="200" cy="200" r="68" fill="url(#plasmaCenter)" filter="url(#coreGlowFilter)" />
+          <circle cx="200" cy="200" r="32" fill="#ffffff" opacity="0.9" filter="url(#coreGlowFilter)" />
+          
+          <!-- Geometric Center Aperture Nodes -->
+          <polygon class="spin-slow" points="200,165 230,218 170,218" fill="none" stroke="#ff5263" stroke-width="1.5" opacity="0.7" />
+          <polygon class="spin-ccw" points="200,235 170,182 230,182" fill="none" stroke="rgba(255, 82, 99, 0.5)" stroke-width="1.5" />
+        </svg>
+      </div>
+
+      <!-- Concentric animated SVG HUD rings overlay -->
+      <svg class="reactor-rings-svg" viewBox="0 0 580 580" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="accentArc" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ff5263" stop-opacity="0.9" />
+            <stop offset="100%" stop-color="#bf3046" stop-opacity="0.1" />
+          </linearGradient>
+        </defs>
+
+        <!-- Outer dashed telemetry ring -->
+        <circle class="spin-cw" cx="290" cy="290" r="270" fill="none" stroke="rgba(255, 82, 99, 0.45)" stroke-width="2" stroke-dasharray="14 18 4 18" />
+        <circle class="spin-ccw" cx="290" cy="290" r="255" fill="none" stroke="rgba(255, 82, 99, 0.25)" stroke-width="1.5" stroke-dasharray="80 20 10 20" />
+        <circle class="spin-slow" cx="290" cy="290" r="235" fill="none" stroke="url(#accentArc)" stroke-width="2.5" stroke-dasharray="120 40 30 40" />
+
+        <!-- Segmented Inner Brackets -->
+        <g class="spin-ccw">
+          <path d="M 120 290 A 170 170 0 0 1 460 290" fill="none" stroke="#ff5263" stroke-width="2" stroke-dasharray="30 15" opacity="0.6" />
+          <path d="M 120 290 A 170 170 0 0 0 460 290" fill="none" stroke="#ff5263" stroke-width="2" stroke-dasharray="30 15" opacity="0.6" />
+        </g>
+      </svg>
+      <img class="armor-core-image" src="/static/nyra-armored-core.webp" alt="" draggable="false">
+    </div>
+
+    <div class="core-controls">
+      <div class="core-status-badge">
+        <span class="dot"></span>
+        <span id="coreStateText">STANDBY</span>
+      </div>
+      <a class="avatar-link" href="/avatar">Avatar view <span aria-hidden="true">↗</span></a>
+    </div>
+
+  </main>
+
+  <!-- ======================== COLUMN 3: RIGHT ======================== -->
+  <aside class="col-right">
+    <!-- Top Card: AI MODEL -->
+    <div class="cyber-card card-model">
+      <div class="model-header">
+        <div class="model-left">
+          <div class="model-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a7 7 0 0 0-7 7c0 2.38 1.19 4.47 3 5.74V17a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-2.26c1.81-1.27 3-3.36 3-5.74a7 7 0 0 0-7-7z"></path>
+              <line x1="9" y1="21" x2="15" y2="21"></line>
+            </svg>
+          </div>
+          <div class="model-meta">
+            <span class="sub">AI MODEL</span>
+            <h3>NYRA</h3>
+            <p>MULTI-MODAL AI ASSISTANT</p>
+          </div>
+        </div>
+      </div>
+      <div class="model-pills">
+        <span class="model-pill">GPT-4o / GEMINI</span>
+        <span class="model-pill">VISION</span>
+        <span class="model-pill">VOICE</span>
+        <span class="model-pill">MULTI-MODAL</span>
+      </div>
+    </div>
+
+    <!-- Connection and voice lock status -->
+    <div class="cyber-card card-available">
+      <div class="avail-left">
+        <div class="avail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+        </div>
+        <div class="avail-meta">
+          <b>Connection</b>
+          <span>Local dashboard</span>
+        </div>
+      </div>
+      <div class="avail-status">
+        <div class="online-indicator disconnected" id="connectionState">
+          <span class="dot"></span><span id="connectionLabel">CONNECTING</span>
+        </div>
+        <div class="lock-badge" id="voiceLockDisplay">Checking voice lock</div>
+      </div>
+    </div>
+
+    <!-- Bottom Card: CAPABILITIES GRID -->
+    <div class="cyber-card card-capabilities">
+      <div class="cap-title">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7"></rect>
+          <rect x="14" y="3" width="7" height="7"></rect>
+          <rect x="14" y="14" width="7" height="7"></rect>
+          <rect x="3" y="14" width="7" height="7"></rect>
+        </svg>
+        CAPABILITIES
+      </div>
+      <div class="cap-grid">
+        <div class="cap-item" data-cmd="open chrome">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+          Text &amp; Voice Chat
+        </div>
+        <div class="cap-item" data-cmd="open downloads">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          Task Automation
+        </div>
+        <div class="cap-item" data-cmd="watch screen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+          Image Generation
+        </div>
+        <div class="cap-item" data-cmd="open facebook">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+          Browser Assistance
+        </div>
+        <div class="cap-item" data-cmd="davinci kholo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+          Content Creation
+        </div>
+        <div class="cap-item" data-cmd="open downloads">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+          File Support
+        </div>
+        <div class="cap-item" data-cmd="meri website kholo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+          Research &amp; Analysis
+        </div>
+        <div class="cap-item" data-cmd="brightness kini aa">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+          Multi-Language
+        </div>
+      </div>
+    </div>
+
+    <!-- Primary CTA Button -->
+    <div class="cta-section">
+      <button class="cta-button" id="btnStartChat">
+        START CHAT WITH NYRA
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+          <polyline points="12 5 19 12 12 19"></polyline>
+        </svg>
+      </button>
+    </div>
+  </aside>
+
+</div>
+
+<!-- ======================== INTERACTIVE HUD COMMAND DRAWER ======================== -->
+<div class="hud-drawer" id="chatDrawer">
+  <div class="drawer-head">
+    <h3>NYRA COMMAND CONSOLE</h3>
+    <button class="drawer-close" id="btnCloseDrawer">&times;</button>
+  </div>
+
+  <div class="quick-bar">
+    <button class="qbtn" data-cmd="open chrome">Chrome</button>
+    <button class="qbtn" data-cmd="open youtube">YouTube</button>
+    <button class="qbtn" data-cmd="open downloads">Downloads</button>
+    <button class="qbtn" data-cmd="davinci kholo">DaVinci</button>
+    <button class="qbtn" data-prefill="episode " id="newEpisodeBtn">New Episode</button>
+    <button class="qbtn" data-nav="social-agent">Social Agent</button>
+    <button class="qbtn" data-nav="classic">Classic HUD</button>
+  </div>
+
+  <div class="convo-body" id="convo">
+    <div class="turn nyra">
+      <div class="av">N</div>
+      <div class="body">
+        <div class="who"><b>NYRA</b><span>Just now</span></div>
+        <div class="what">Type a command or use your microphone.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notice" id="notice">
+    <b id="noticeTitle">Confirmation required — nothing has run</b>
+    <span id="noticeBody">BLOCKED: Command requires your confirmation</span>
+  </div>
+
+  <div class="activity" id="activityRow" style="display:none;">
+    <b id="activityTitle">Idle</b>
+    <span id="activitySub">Waiting for your command…</span>
+  </div>
+
+  <div class="composer">
+    <input id="composerInput" type="text" placeholder="Type command (e.g. 'Facebook open karo')…" autocomplete="off" />
+    <button class="send" id="sendBtn" type="button" title="Send">➤</button>
+  </div>
+
+  <div class="checklist" id="checkList"></div>
+</div>
+
+<!-- ======================== LAPTOP FILES & WHATSAPP SENDER MODAL ======================== -->
+<div id="filesWhatsAppModal" class="files-modal-backdrop" style="display:none;">
+  <div class="files-modal-card">
+    <div class="files-modal-head">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span style="font-size:24px;">📁</span>
+        <div>
+          <h3 style="font-family:var(--font-display); font-size:18px; color:var(--accent-light); margin:0;">LAPTOP MEDIA FINDER &amp; WHATSAPP SENDER</h3>
+          <span style="font-size:12px; color:var(--text-dim);">Find any file/image on your PC and send via WhatsApp Web in Google Chrome</span>
+        </div>
+      </div>
+      <button type="button" id="closeFilesModalBtn" class="drawer-close">&times;</button>
+    </div>
+
+    <!-- Active / Last Found Media Strip -->
+    <div id="lastFoundMediaStrip" style="background:rgba(255, 82, 99, 0.06); border:1px solid rgba(255, 82, 99, 0.25); border-radius:14px; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+      <div style="display:flex; align-items:center; gap:12px; min-width:0;">
+        <span style="font-size:24px;">🖼️</span>
+        <div style="min-width:0;">
+          <div style="font-size:11px; color:var(--accent); font-weight:700; letter-spacing:1px;">LAST FOUND MEDIA (READY FOR 'ਇਹ ਇਮੇਜ')</div>
+          <div id="lastFoundFileName" style="font-size:13.5px; font-weight:600; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">No image selected yet — search below or say 'find image'</div>
+          <div id="lastFoundFilePath" style="font-size:11px; color:var(--text-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>
+        </div>
+      </div>
+      <button type="button" id="quickSendLastFoundBtn" style="background:#25d366; color:#261018; border:none; padding:8px 14px; border-radius:8px; font-weight:700; font-size:12px; cursor:pointer; display:flex; align-items:center; gap:6px; flex-shrink:0;">
+        📱 Send to WhatsApp
+      </button>
+    </div>
+
+    <!-- Search Controls -->
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <div style="flex:1; min-width:240px; position:relative;">
+        <input type="text" id="laptopFileSearchInput" placeholder="Type filename, image, project, or keyword (e.g. Cyber Singh, photo, invoice)..." style="width:100%; box-sizing:border-box; padding:10px 14px; background:rgba(19, 16, 19, 0.85); border:1px solid var(--accent-border); border-radius:10px; color:#fff; font-size:13.5px; outline:none;">
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;" id="categoryFilterPills">
+        <button type="button" class="file-cat-pill active" data-cat="">All</button>
+        <button type="button" class="file-cat-pill" data-cat="image">🖼️ Images</button>
+        <button type="button" class="file-cat-pill" data-cat="video">🎬 Videos</button>
+        <button type="button" class="file-cat-pill" data-cat="document">📄 Docs</button>
+        <button type="button" class="file-cat-pill" data-cat="code">💻 Code</button>
+        <button type="button" class="file-cat-pill" data-cat="folder">📁 Folders</button>
+      </div>
+    </div>
+
+    <!-- Results List -->
+    <div id="fileSearchResultsList" style="flex:1; overflow-y:auto; max-height:280px; display:flex; flex-direction:column; gap:8px; padding-right:4px;">
+      <div style="text-align:center; padding:32px; color:var(--text-dim); font-size:13px;">Type a search query above to browse files and images across your laptop.</div>
+    </div>
+
+    <!-- Quick WhatsApp Contact / Direct Send Strip -->
+    <div style="border-top:1px solid var(--accent-border-faint); padding-top:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:280px;">
+        <label style="font-size:12px; color:var(--accent); font-weight:700;">WHATSAPP RECIPIENT:</label>
+        <select id="whatsappContactSelect" style="background:#131013; border:1px solid var(--accent-border); color:#fff; border-radius:8px; padding:6px 10px; font-size:12.5px; outline:none;">
+          <option value="Param">Param (919876543210)</option>
+          <option value="Manjot">Manjot</option>
+          <option value="Self">Self</option>
+          <option value="Home">Home</option>
+          <option value="Client">Client</option>
+        </select>
+        <input type="text" id="whatsappDirectPhone" placeholder="Or enter 10-digit number" style="width:160px; background:#131013; border:1px solid var(--accent-border); color:#fff; border-radius:8px; padding:6px 10px; font-size:12.5px; outline:none;">
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="openWhatsAppWebOnlyBtn" style="background:rgba(37,211,102,0.15); border:1px solid #25d366; color:#25d366; padding:8px 14px; border-radius:8px; font-weight:700; font-size:12px; cursor:pointer;">
+          🌐 Open WhatsApp Web
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================== LOGIN OVERLAY ======================== -->
+<div class="overlay" id="login" hidden>
+  <div class="login-box">
+    <h3>NYRA</h3>
+    <p style="font-size: 13px; color: var(--text-dim); margin-bottom: 12px;">
+      Enter the dashboard token to connect.<br />It is printed in NYRA's console at startup.
+    </p>
+    <input id="tokenInput" type="password" placeholder="Dashboard token" autocomplete="off" />
+    <button id="connectBtn" type="button">Connect</button>
+    <div id="loginErr" style="color: var(--err); font-size: 12px; margin-top: 8px;"></div>
+  </div>
+</div>
+
+<!-- ======================== HUD SCRIPT ======================== -->
+<script>
+"use strict";
+/* ------------------------------------------------------------------
+   Real Backend Telemetry Integration:
+   GET /api/status, GET /api/conversation, POST /api/command
+   Zero simulated timers or fake state transitions.
+   ------------------------------------------------------------------ */
+const POLL_MS = 1000;
+let TOKEN = "";
+let timer = null;
+let lastTurnCount = -1;
+
+const $ = (id) => document.getElementById(id);
+
+async function api(path, opts = {}) {
+  opts.headers = Object.assign({}, opts.headers, { Authorization: "Bearer " + TOKEN });
+  const res = await fetch(path, opts);
+  if (res.status === 401) {
+    stop();
+    $("login").removeAttribute("hidden");
+    $("loginErr").textContent = "Token rejected.";
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) throw new Error("http " + res.status);
+  return res.json();
+}
+
+function connect() {
+  const val = $("tokenInput").value.trim();
+  if (!val) { $("loginErr").textContent = "Token required."; return; }
+  TOKEN = val;
+  $("loginErr").textContent = "";
+  refresh().then(() => {
+    $("login").setAttribute("hidden", "");
+    start();
+  }).catch(() => {});
+}
+
+function start() { if (!timer) timer = setInterval(refresh, POLL_MS); }
+function stop() { if (timer) { clearInterval(timer); timer = null; } }
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    document.body.classList.add("hidden-tab");
+    stop();
+  } else {
+    document.body.classList.remove("hidden-tab");
+    if (TOKEN) { refresh(); start(); }
+  }
+});
+
+function fmtTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function renderConversation(convo) {
+  const turns = (convo && convo.turns) || [];
+  if (turns.length === lastTurnCount) return;
+  lastTurnCount = turns.length;
+  const box = $("convo");
+  if (!turns.length) return;
+
+  const frag = document.createDocumentFragment();
+  for (const t of turns) {
+    const isNyra = t.role === "nyra";
+    const row = document.createElement("div");
+    row.className = "turn " + (isNyra ? "nyra" : "user");
+    const av = document.createElement("div");
+    av.className = "av";
+    av.textContent = isNyra ? "N" : "M";
+    const body = document.createElement("div");
+    body.className = "body";
+    const who = document.createElement("div");
+    who.className = "who";
+    const b = document.createElement("b");
+    b.textContent = isNyra ? "NYRA" : "Manjot";
+    const span = document.createElement("span");
+    span.textContent = fmtTime(t.at);
+    who.appendChild(b);
+    who.appendChild(span);
+    const what = document.createElement("div");
+    what.className = "what";
+    what.textContent = t.text; // Text only -- never innerHTML
+    body.appendChild(who);
+    body.appendChild(what);
+    row.appendChild(av);
+    row.appendChild(body);
+    frag.appendChild(row);
+
+    // Update bottom voice card live text with latest response
+    if (isNyra && t.text) {
+      $("voiceLiveText").textContent = t.text;
+    }
+  }
+  box.innerHTML = "";
+  box.appendChild(frag);
+  box.scrollTop = box.scrollHeight;
+}
+
+function renderActivity(convo){
+  const status = (convo && convo.task_status) || "";
+  const task = (convo && convo.active_task) || "";
+  const row = $("activityRow");
+  row.className = "activity";
+  if (!task && !status){
+    $("activityTitle").textContent = "Idle"; $("activitySub").textContent = "Waiting for your command…";
+  } else if (status === "RUNNING"){
+    row.classList.add("running");
+    $("activityTitle").textContent = task; $("activitySub").textContent = "Running…";
+  } else if (status === "DONE"){
+    row.classList.add("ok");
+    $("activityTitle").textContent = task; $("activitySub").textContent = convo.task_detail || "Completed and verified";
+  } else if (status === "BLOCKED"){
+    row.classList.add("warn");
+    $("activityTitle").textContent = task; $("activitySub").textContent = "Needs your confirmation";
+  } else if (status === "FAILED"){
+    row.classList.add("err");
+    $("activityTitle").textContent = task; $("activitySub").textContent = convo.task_detail || "Failed";
+  } else {
+    $("activityTitle").textContent = task || "Idle"; $("activitySub").textContent = "";
+  }
+
+  const notice = $("notice");
+  const blocked = (convo && convo.blocked_reason) || "";
+  if (blocked){
+    notice.className = "notice show";
+    $("noticeTitle").textContent = "Confirmation required — nothing has run";
+    $("noticeBody").textContent = blocked;
+  } else if (status === "FAILED" && convo.task_detail){
+    notice.className = "notice show err";
+    $("noticeTitle").textContent = "Action blocked / failed";
+    $("noticeBody").textContent = convo.task_detail;
+  } else {
+    notice.className = "notice";
+  }
+}
+
+function renderChecks(checks) {
+  const list = $("checkList");
+  list.innerHTML = "";
+  for (const c of (checks || [])) {
+    const row = document.createElement("div");
+    row.className = "checkrow " + (c.ok ? "ok" : "warn");
+    row.innerHTML = `<span class="lbl">• ${c.label}</span><span class="checkstate">${c.state}</span>`;
+    list.appendChild(row);
+  }
+}
+
+async function refresh() {
+  let data;
+  try {
+    data = await api("/api/status");
+  } catch (err) {
+    $("connectionLabel").textContent = err.message === "unauthorized" ? "SIGN IN" : "DISCONNECTED";
+    $("connectionState").classList.add("disconnected");
+    $("coreStateText").textContent = $("connectionLabel").textContent;
+    throw err;
+  }
+
+  const state = data.ai_status || "STANDBY";
+  document.body.dataset.state = state;
+  $("coreStateText").textContent = state === "CONVERSATION" ? "AWAKE" : state;
+  $("connectionLabel").textContent = "ONLINE";
+  $("connectionState").classList.remove("disconnected");
+
+  if (data.microphone === "ACTIVE") {
+    $("voicePulseDot").style.background = "#73dfae";
+  } else {
+    $("voicePulseDot").style.background = "#ff5263";
+  }
+
+  // Voice lock badge in right middle card
+  if (data.speaker_verified) {
+    $("voiceLockDisplay").textContent = "● Voice Verified: Manjot Singh";
+    $("voiceLockDisplay").className = "lock-badge verified";
+  } else {
+    $("voiceLockDisplay").textContent = "● Voice Lock: Locked";
+    $("voiceLockDisplay").className = "lock-badge";
+  }
+
+  renderChecks(data.checks);
+  renderConversation(data.conversation || {});
+  renderActivity(data.conversation || {});
+}
+
+async function sendCommand(text) {
+  text = (text || "").trim();
+  if (!text) return;
+  $("sendBtn").disabled = true;
+  try {
+    await api("/api/command", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    lastTurnCount = -1;
+    await refresh();
+  } catch (e) {
+    /* surfaced by api() */
+  } finally {
+    $("sendBtn").disabled = false;
+  }
+}
+
+// Drawer Controls
+function openDrawer() { $("chatDrawer").classList.add("open"); $("composerInput").focus(); }
+function closeDrawer() { $("chatDrawer").classList.remove("open"); }
+
+$("btnStartChat").addEventListener("click", openDrawer);
+$("btnSmartChat").addEventListener("click", openDrawer);
+$("reactorOrb").addEventListener("click", openDrawer);
+$("btnCloseDrawer").addEventListener("click", closeDrawer);
+
+$("btnCreateContent").addEventListener("click", () => {
+  window.location.href = "/social-agent";
+});
+
+$("voiceCardTrigger").addEventListener("click", async () => {
+  try {
+    await api("/api/voice/test", { method: "POST" });
+    await refresh();
+  } catch (e) {
+    openDrawer();
+  }
+});
+
+$("connectBtn").addEventListener("click", connect);
+$("tokenInput").addEventListener("keydown", (e) => { if (e.key === "Enter") connect(); });
+
+$("sendBtn").addEventListener("click", () => {
+  const v = $("composerInput").value;
+  $("composerInput").value = "";
+  sendCommand(v);
+});
+$("composerInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    const v = $("composerInput").value;
+    $("composerInput").value = "";
+    sendCommand(v);
+  }
+});
+
+document.querySelectorAll('.nav-row[role="button"], #reactorOrb').forEach((control) => {
+  control.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      control.click();
+    }
+  });
+});
+
+document.querySelectorAll("[data-cmd]").forEach((el) => {
+  el.addEventListener("click", () => {
+    if (el.dataset.nav === "social-agent") {
+      window.location.href = "/social-agent";
+      return;
+    }
+    sendCommand(el.dataset.cmd);
+    openDrawer();
+  });
+});
+
+document.querySelectorAll("[data-nav='social-agent']").forEach((el) => {
+  el.addEventListener("click", () => { window.location.href = "/social-agent"; });
+});
+
+document.querySelectorAll("[data-nav='classic']").forEach((el) => {
+  el.addEventListener("click", () => { window.location.href = "/classic"; });
+});
+
+$("newEpisodeBtn").addEventListener("click", () => {
+  const input = $("composerInput");
+  input.value = "episode ";
+  input.focus();
+});
+
+// ==================== LAPTOP FILES & WHATSAPP SENDER ====================
+let activeFileCategory = "";
+let searchDebounceTimer = null;
+
+async function refreshLastFoundMedia() {
+  try {
+    const res = await fetch("/api/files/last-found");
+    if (!res.ok) return;
+    const data = await res.json();
+    const item = data.last_found_image || data.last_found_file;
+    if (item && item.name) {
+      $("lastFoundFileName").textContent = item.name + " (" + (item.category || "file") + ")";
+      $("lastFoundFilePath").textContent = item.path || "";
+      $("quickSendLastFoundBtn").style.display = "flex";
+    } else {
+      $("lastFoundFileName").textContent = "No image selected yet — search below or say 'find image'";
+      $("lastFoundFilePath").textContent = "";
+    }
+  } catch (e) {
+    console.debug("Failed to refresh last found media:", e);
+  }
+}
+
+async function loadContactsDropdown() {
+  try {
+    const res = await fetch("/api/contacts");
+    if (!res.ok) return;
+    const data = await res.json();
+    const contacts = data.contacts || {};
+    const sel = $("whatsappContactSelect");
+    sel.innerHTML = Object.entries(contacts)
+      .map(([name, phone]) => `<option value="${name}">${name} (${phone})</option>`)
+      .join("");
+  } catch (e) {
+    console.debug("Failed to load contacts:", e);
+  }
+}
+
+function openFilesModal() {
+  $("filesWhatsAppModal").style.display = "flex";
+  refreshLastFoundMedia();
+  loadContactsDropdown();
+  $("laptopFileSearchInput").focus();
+}
+
+function closeFilesModal() {
+  $("filesWhatsAppModal").style.display = "none";
+}
+
+$("btnOpenFilesWhatsApp").addEventListener("click", openFilesModal);
+$("closeFilesModalBtn").addEventListener("click", closeFilesModal);
+
+$("filesWhatsAppModal").addEventListener("click", (e) => {
+  if (e.target === $("filesWhatsAppModal")) closeFilesModal();
+});
+
+document.querySelectorAll("#categoryFilterPills .file-cat-pill").forEach((pill) => {
+  pill.addEventListener("click", () => {
+    document.querySelectorAll("#categoryFilterPills .file-cat-pill").forEach((p) => p.classList.remove("active"));
+    pill.classList.add("active");
+    activeFileCategory = pill.dataset.cat || "";
+    performFileSearch();
+  });
+});
+
+async function performFileSearch() {
+  const q = $("laptopFileSearchInput").value.trim();
+  const list = $("fileSearchResultsList");
+  list.innerHTML = `<div style="text-align:center; padding:20px; color:var(--accent);">🔍 Searching laptop index...</div>`;
+  try {
+    const url = `/api/files/search?q=${encodeURIComponent(q)}&category=${encodeURIComponent(activeFileCategory)}&limit=25`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("Search failed");
+    const data = await res.json();
+    const results = data.results || [];
+    if (!results.length) {
+      list.innerHTML = `<div style="text-align:center; padding:32px; color:var(--text-dim); font-size:13px;">No files found matching '${q}'.</div>`;
+      return;
+    }
+    list.innerHTML = results.map((r) => {
+      const icon = r.category === "image" ? "🖼️" : (r.category === "video" ? "🎬" : (r.category === "folder" ? "📁" : "📄"));
+      const sizeStr = r.size_bytes ? ` • ${(r.size_bytes / 1024).toFixed(1)} KB` : "";
+      return `
+        <div class="file-res-row">
+          <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+            <span style="font-size:20px;">${icon}</span>
+            <div style="min-width:0;">
+              <div style="font-size:13px; font-weight:600; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${r.name}</div>
+              <div style="font-size:11px; color:var(--text-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${r.full_path}${sizeStr}</div>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+            <button type="button" class="btn-open-file" data-path="${r.full_path}" style="background:rgba(255, 82, 99, 0.1); border:1px solid var(--accent-border); color:var(--accent-light); padding:5px 10px; border-radius:6px; font-size:11.5px; cursor:pointer;">👁️ Open</button>
+            <button type="button" class="btn-send-whatsapp" data-path="${r.full_path}" style="background:#25d366; color:#261018; border:none; padding:5px 10px; border-radius:6px; font-weight:700; font-size:11.5px; cursor:pointer;">📱 Send</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    list.querySelectorAll(".btn-open-file").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const path = b.dataset.path;
+        await fetch("/api/files/open", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path }),
+        });
+        refreshLastFoundMedia();
+      });
+    });
+
+    list.querySelectorAll(".btn-send-whatsapp").forEach((b) => {
+      b.addEventListener("click", () => {
+        sendTargetFileToWhatsApp(b.dataset.path);
+      });
+    });
+  } catch (err) {
+    list.innerHTML = `<div style="text-align:center; padding:20px; color:var(--err);">Search error: ${err.message}</div>`;
+  }
+}
+
+$("laptopFileSearchInput").addEventListener("input", () => {
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(performFileSearch, 300);
+});
+
+async function sendTargetFileToWhatsApp(filePath) {
+  const direct = $("whatsappDirectPhone").value.trim();
+  const select = $("whatsappContactSelect").value;
+  const recipient = direct || select || "Param";
+
+  const btn = $("quickSendLastFoundBtn");
+  const origText = btn.textContent;
+  btn.textContent = "⏳ Sending...";
+  btn.disabled = true;
+
+  try {
+    const res = await fetch("/api/whatsapp/send-file", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        phone_or_name: recipient,
+        file_path: filePath,
+        auto_paste: true,
+      }),
+    });
+    const data = await res.json();
+    alert("✅ " + (data.message || "WhatsApp opened & image copied to clipboard!"));
+    refreshLastFoundMedia();
+  } catch (err) {
+    alert("❌ Error: " + err.message);
+  } finally {
+    btn.textContent = origText;
+    btn.disabled = false;
+  }
+}
+
+$("quickSendLastFoundBtn").addEventListener("click", () => {
+  const path = $("lastFoundFilePath").textContent;
+  sendTargetFileToWhatsApp(path || "this");
+});
+
+$("openWhatsAppWebOnlyBtn").addEventListener("click", () => {
+  sendCommand("whatsapp kholo");
+});
+
+// Auto-connect with local token if available
+fetch("/api/token-hint").then(() => {
+  // Initial refresh attempt
+  refresh().then(() => start()).catch(() => {
+    $("login").removeAttribute("hidden");
+  });
+});
+</script>
+</body>
+</html>

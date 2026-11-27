@@ -526,6 +526,29 @@ async def wakeword_stop(request: Request) -> dict:
     return {"ok": True, "wake": wake_word_state.snapshot()}
 
 
+@app.get("/api/confirmation/pending")
+async def confirmation_pending(request: Request) -> dict:
+    """Read-only: the action awaiting a yes/no (e.g. a drafted email), so the
+    HUD can show a preview card. Resolving still goes through the normal
+    "yes"/"no" command pipeline (POST /api/command) -- nothing new can send."""
+    _check_token(request)
+    from app.google.drafting import get_draft_preview
+    from app.security.confirmation import PENDING_CONFIRMATION_TTL_SECONDS, get_confirmation_store
+
+    pending = get_confirmation_store().get()
+    if pending is None:
+        return {"pending": False}
+    import time as _time
+    return {
+        "pending": True,
+        "id": pending.id,
+        "command": getattr(pending.command, "name", ""),
+        "description": getattr(pending.command, "description", ""),
+        "email": get_draft_preview(pending.id),
+        "expires_in": max(0, int(PENDING_CONFIRMATION_TTL_SECONDS - (_time.monotonic() - pending.created_at))),
+    }
+
+
 @app.get("/api/commands")
 async def commands_list(request: Request) -> dict:
     """The REAL, currently-registered command list (name, description,
@@ -564,9 +587,9 @@ async def legacy_screen() -> RedirectResponse:
     return RedirectResponse("/", headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/")
+@app.get("/avatar-classic", include_in_schema=False)
 async def avatar_page() -> FileResponse:
-    """NYRA's main screen, with the animated portrait and voice controls."""
+    """The previous main screen (animated portrait), kept reachable."""
     return FileResponse(
         STATIC_DIR / "avatar.html",
         headers={
@@ -574,6 +597,22 @@ async def avatar_page() -> FileResponse:
             "Content-Security-Policy": (
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                 "img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+            ),
+        },
+    )
+
+
+@app.get("/")
+@app.get("/nyra", include_in_schema=False)
+async def nyra_glass_page() -> FileResponse:
+    """NYRA's main screen: glassmorphism orb UI (static/nyra.html). Inline script/style, same-origin only."""
+    return FileResponse(
+        STATIC_DIR / "nyra.html",
+        headers={
+            "Cache-Control": "no-cache",
+            "Content-Security-Policy": (
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
             ),
         },
     )

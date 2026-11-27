@@ -380,7 +380,8 @@ def test_conversation_can_be_cleared():
 
 def test_root_is_the_only_nyra_view():
     client = TestClient(app)
-    avatar = client.get("/")
+    assert 'id="reactorOrb"' in client.get("/").text
+    avatar = client.get("/avatar-classic")
     assert avatar.status_code == 200
     assert 'id="speechPose"' in avatar.text
     assert 'href="/dashboard"' not in avatar.text
@@ -556,55 +557,31 @@ def test_hud_needs_no_build_step():
 # NYRA dashboard layout tests
 # =====================================================================
 
-def test_hud_three_column_cybernetic_layout():
+def test_hud_glass_orb_layout():
+    """Redesigned glassmorphism layout: orb centrepiece, transcript card, quick
+    pills, pending-email card, diagnostics moved into a settings drawer."""
     html = _hud()
-    # 3 columns
-    assert "col-left" in html
-    assert "col-center" in html
-    assert "col-right" in html
-
-    # Column 1 Branding & Nav
-    assert "brand-title" in html
-    assert "AI ASSISTANT" in html
-    assert "Smart Chat" in html
-    assert "Create Content" in html
-    assert "Automate Tasks" in html
-    assert "Personalized Support" in html
-    assert "voice-card" in html
-    assert "waveform" in html
-
-    # Column 2 Holographic AI Core
-    assert "core-reactor-container" in html
-    assert "reactor-art-bg" in html
-    assert "reactor-rings-svg" in html
-
-    # Column 3 AI Model, Status, Capabilities & CTA
-    assert "card-model" in html
-    assert "AI MODEL" in html
-    assert "GPT-4o / GEMINI" in html
-    assert "card-available" in html
-    assert 'id="connectionState"' in html
-    assert 'id="voiceLockDisplay"' in html
-    assert "card-capabilities" in html
-    assert "CAPABILITIES" in html
-    assert "START CHAT WITH NYRA" in html
-    assert 'href="/avatar"' in html
-    assert 'src="/static/nyra-armored-core.webp"' in html
+    assert 'id="reactorOrb"' in html and 'id="orbCanvas"' in html
+    assert 'id="btnSettings"' in html and 'id="settingsDrawer"' in html
+    assert 'id="checkList"' in html.split('id="settingsDrawer"')[1]  # diagnostics live in the drawer
+    assert 'id="convo"' in html and 'id="composerInput"' in html
+    assert 'id="pillBriefing"' in html and 'id="pillDraftEmail"' in html
+    for pid in ("pendingCard", "btnConfirmYes", "btnConfirmNo"):
+        assert f'id="{pid}"' in html
+    assert 'id="connectionState"' in html and 'id="voiceLockDisplay"' in html
+    assert "nyra-armored-core" not in html and "nyra_ai_core" not in html  # no static cyborg image
 
 
-def test_hud_all_capabilities_present_and_functional():
+def test_hud_keeps_voice_and_files_controls():
     html = _hud()
-    for cap in (
-        "Text &amp; Voice Chat",
-        "Task Automation",
-        "Image Generation",
-        "Browser Assistance",
-        "Content Creation",
-        "File Support",
-        "Research &amp; Analysis",
-        "Multi-Language",
-    ):
-        assert cap in html
+    for hook in ("wakeBtn", "voiceTestBtn", "stopSpeakBtn", "standbyBtn", "soundBtn",
+                 "btnOpenFilesWhatsApp", "filesWhatsAppModal", "tokenInput", "connectBtn"):
+        assert f'id="{hook}"' in html
+    for endpoint in ("/api/status", "/api/command", "/api/wakeword/", "/api/voice/test",
+                     "/api/voice/interrupt", "/api/voice/standby", "/api/voice/sound-check",
+                     "/api/avatar/speech", "/api/confirmation/pending", "/api/files/search",
+                     "/api/whatsapp/send-file"):
+        assert endpoint in html
 
 
 def test_status_surfaces_voice_lock_and_boot_status():
@@ -622,8 +599,8 @@ def test_holographic_console_preferences_are_token_authenticated_and_allowlisted
 
     monkeypatch.setattr(hud, "_settings", {**hud._defaults, "effect": None, "effect_id": 0})
     client = TestClient(app)
-    assert "script-src 'self'" in client.get("/").headers["content-security-policy"]
-    assert "/static/avatar-hud.js" in client.get("/").text
+    assert "script-src 'self'" in client.get("/avatar-classic").headers["content-security-policy"]
+    assert "/static/avatar-hud.js" in client.get("/avatar-classic").text
     route = "/api/avatar/preferences"
     assert client.post(route, json={"theme": "red"}).status_code == 401
     assert client.post(route, headers=_auth(), json={"theme": "url(https://example.invalid)"}).status_code == 422

@@ -21,6 +21,20 @@ _SYSTEM = (
 )
 
 
+# Preview of the draft awaiting a spoken/clicked "yes" (read-only; the dashboard's
+# Pending Email card shows it). Keyed by the PendingConfirmation id; latest only.
+_DRAFT_PREVIEW: dict = {}
+
+
+def remember_draft(pending_id: str, to: str, subject: str, body: str) -> None:
+    _DRAFT_PREVIEW.clear()
+    _DRAFT_PREVIEW[pending_id] = {"to": to, "subject": subject, "body": body}
+
+
+def get_draft_preview(pending_id: str) -> dict | None:
+    return _DRAFT_PREVIEW.get(pending_id)
+
+
 def parse_draft(text: str, topic: str) -> tuple[str, str]:
     m = re.search(r"SUBJECT:\s*(.+?)\s*\n+\s*BODY:\s*(.+)", text, re.S | re.I)
     if m:

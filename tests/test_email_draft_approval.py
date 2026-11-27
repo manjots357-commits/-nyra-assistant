@@ -56,3 +56,36 @@ def test_draft_failure_creates_no_pending(monkeypatch, _clean):
 def test_parse_draft():
     assert drafting.parse_draft("SUBJECT: Hi\nBODY: Body text", "t") == ("Hi", "Body text")
     assert drafting.parse_draft("just text", "topic") == ("topic", "just text")
+
+
+# ---- dashboard Pending Email card (read-only endpoint) ----
+
+def _client():
+    from fastapi.testclient import TestClient
+    from app.core.config import settings
+    from app.dashboard.server import app
+    return TestClient(app), {"Authorization": f"Bearer {settings.dashboard_token}"}
+
+
+def test_pending_endpoint_requires_token():
+    client, _ = _client()
+    assert client.get("/api/confirmation/pending").status_code == 401
+
+
+def test_pending_endpoint_shows_draft_then_clears_after_no(_clean):
+    client, auth = _client()
+    assert client.get("/api/confirmation/pending", headers=auth).json() == {"pending": False}
+    execute_command("email draft kar boss@x.com about leave number 5", speak=False)
+    body = client.get("/api/confirmation/pending", headers=auth).json()
+    assert body["pending"] is True and body["id"]
+    assert body["email"] == {"to": "boss@x.com", "subject": "Leave request", "body": "Hi, I need leave.\nRegards, Manjot"}
+    assert 0 < body["expires_in"] <= 120
+    assert _clean == []  # viewing the card never sends
+    resolve_pending_confirmation(False)
+    assert client.get("/api/confirmation/pending", headers=auth).json() == {"pending": False}
+
+
+def test_nyra_glass_page_served():
+    client, _ = _client()
+    r = client.get("/")
+    assert r.status_code == 200 and client.get("/nyra").status_code == 200 and 'id="reactorOrb"' in r.text

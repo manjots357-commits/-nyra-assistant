@@ -178,25 +178,13 @@ def test_hud_html_has_no_duplicate_elements_or_overlapping_cores():
     assert hud_path.is_file(), "nyra.html must exist in static dir"
     content = hud_path.read_text(encoding="utf-8")
 
-    # 1. Exactly ONE reactor core orb container
+    # Exactly ONE orb container and ONE canvas; no static core artwork
     assert content.count('id="reactorOrb"') == 1
-    assert content.count('class="reactor-art-bg"') == 1
+    assert content.count('id="orbCanvas"') == 1
+    assert "nyra_ai_core" not in content and "nyra-armored-core" not in content
 
-    # 2. Backdrop must NOT duplicate the nyra_ai_core.png background image
-    # (only the central reactorOrb should display the reactor artwork)
-    backdrop_after = re.search(r"\.hud-backdrop::after\s*\{([^}]+)\}", content)
-    assert backdrop_after is not None, "hud-backdrop::after rule must exist"
-    assert "nyra_ai_core" not in backdrop_after.group(1), (
-        "Backdrop ::after must NOT contain duplicate nyra_ai_core background image"
-    )
-
-    # 3. Exactly ONE brand-header
-    assert content.count('class="brand-header"') == 1
-
-    # 4. Exactly ONE interactive command drawer
-    assert content.count('id="chatDrawer"') == 1
-
-    # 5. Zero duplicate element IDs
+    # Zero duplicate element IDs
     ids = re.findall(r'id="([^"]+)"', content)
-    duplicate_ids = [item for item in set(ids) if ids.count(item) > 1]
-    assert duplicate_ids == [], f"Found duplicate IDs in nyra.html: {duplicate_ids}"
+    assert len(ids) == len(set(ids)), f"duplicate ids: {[i for i in set(ids) if ids.count(i) > 1]}"
+
+
