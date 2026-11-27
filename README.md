@@ -210,21 +210,3 @@ Optional integrations use the local environment already read by NYRA:
 The dashboard uses the configured NYRA brain providers. For Claude, use the
 [Anthropic-supported API authentication](https://code.claude.com/docs/en/legal-and-compliance).
 
-### GTA 6 campaign Short
-
-Say **NYRA, next video** or type **nxt video** in the console. NYRA checks the
-campaign sources listed in the GTA 6 clipper config, records three minutes to TS,
-and uses visible motion and brightness to shortlist a 25-second window. It saves
-the original recording, the contact sheet, a 1080 x 1920 MP4, a 1280 x 720
-thumbnail from the MP4, and upload/campaign notes in `GTA 6/Campaign Shorts`.
-
-Review the contact sheet and the final cut for the correct creator, GTA VI
-marathon footage, commercials, background music and an accurate hook. The
-motion detector ranks candidates for review. Use the official campaign brief
-linked in each draft to check approved sources, YouTube eligibility, audience
-and the submission clock. You publish and submit the public link manually.
-Record actual approved views and payout separately from public views.
-
-Sources checked for the YouTube workflow include [Reach's Lacy brief](https://reachclipping.com/LACYGTA),
-[Clix brief](https://reachclipping.com/ClixGTA), and [YourRAGE brief](https://reachclipping.com/yourRAGE).
-[Lauren Hamden's listed Reach brief](https://reachclipping.com/Sisters) is for Instagram Reels.

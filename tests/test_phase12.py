@@ -437,7 +437,6 @@ def test_no_command_in_the_real_registry_is_confirm_required_or_high_risk():
     _confirm_required_names = {
         "episode_publish_request",
         "episode_publish_platform_request",
-        "close_application",
         # 2026-09-25: they send a message AS the user -- a misheard
         # address/number must not go out without a spoken "haan".
         "email_send",

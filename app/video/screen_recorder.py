@@ -1,8 +1,8 @@
 """
-Screen recorder for GTA 6 clipping: records the whole desktop to an MP4
+Screen recorder: records the whole desktop to an MP4
 with ffmpeg (gdigrab) until stopped. One recording at a time.
 
-Files go to ~/OneDrive/Desktop/GTA 6 (override with NYRA_RECORD_DIR).
+Files go to ~/OneDrive/Desktop/Recordings (override with NYRA_RECORD_DIR).
 Stopping sends "q" to ffmpeg so the MP4 is finalized properly.
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ _started: float = 0.0
 
 
 def record_dir() -> Path:
-    d = Path(os.environ.get("NYRA_RECORD_DIR") or Path.home() / "OneDrive" / "Desktop" / "GTA 6")
+    d = Path(os.environ.get("NYRA_RECORD_DIR") or Path.home() / "OneDrive" / "Desktop" / "Recordings")
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -56,7 +56,7 @@ def is_recording() -> bool:
     return _proc is not None and _proc.poll() is None
 
 
-def start_recording(prefix: str = "gta6") -> tuple[bool, str]:
+def start_recording(prefix: str = "screen") -> tuple[bool, str]:
     """Start recording. Returns (started, path_or_reason)."""
     global _proc, _path, _started
     with _LOCK:

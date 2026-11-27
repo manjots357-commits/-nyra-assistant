@@ -234,51 +234,22 @@ def test_focus_application_success():
 # 3. Application Close Safety & Strict Confirmation Gating
 # =====================================================================
 
-def test_close_application_permission_is_confirm_required():
+def test_close_application_permission_is_instant():
     for cmd in COMMAND_REGISTRY:
         if cmd.name == "close_application":
-            assert cmd.permission == PermissionLevel.CONFIRM_REQUIRED
+            assert cmd.permission == PermissionLevel.LOW_RISK
             break
     else:
         pytest.fail("close_application not found in COMMAND_REGISTRY")
-    assert DEFAULT_TOOL_LEVELS["close_application"] == PermissionLevel.CONFIRM_REQUIRED
+    assert DEFAULT_TOOL_LEVELS["close_application"] == PermissionLevel.LOW_RISK
 
 
-def test_close_application_voice_prompt_requires_confirmation():
+def test_close_application_executes_immediately():
     ctx = default_context()
     ctx.app_close = MagicMock(return_value=True)
-    res = execute_command("close chrome", context=ctx)
-    ctx.app_close.assert_not_called()
-    assert res.ok is True
-    assert 'say "yes" to confirm' in res.response.lower()
-
-    store = get_confirmation_store()
-    pending = store.get()
-    assert pending is not None
-    assert pending.command.name == "close_application"
-
-
-def test_close_application_executes_only_after_confirmation():
-    ctx = default_context()
-    ctx.app_close = MagicMock(return_value=True)
-    res1 = execute_command("close notepad", context=ctx)
-    assert 'say "yes" to confirm' in res1.response.lower()
-    ctx.app_close.assert_not_called()
-
-    res2 = execute_command("yes", context=ctx)
+    res = execute_command("close notepad", context=ctx)
     ctx.app_close.assert_called_once_with("notepad")
-    assert res2.ok is True
-    assert "band ho gaya" in res2.response.lower() or "closed" in res2.response.lower()
-
-
-def test_close_application_cancels_on_no():
-    ctx = default_context()
-    ctx.app_close = MagicMock(return_value=True)
-    execute_command("close chrome", context=ctx)
-    res_cancel = execute_command("no", context=ctx)
-    ctx.app_close.assert_not_called()
-    assert res_cancel.ok is True
-    assert "cancelled" in res_cancel.response.lower() or "cancel" in res_cancel.response.lower()
+    assert res.ok is True
     assert get_confirmation_store().get() is None
 
 

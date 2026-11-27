@@ -132,6 +132,7 @@ INFORMATIONAL_COMMANDS = frozenset({
     "telegram_stop",
     "telegram_status",
     "daily_briefing",
+    "capabilities_intro",
     "email_inbox",
     "email_count",
     "email_search",
@@ -140,12 +141,8 @@ INFORMATIONAL_COMMANDS = frozenset({
     "drive_list",
     "drive_search",
     "drive_storage",
-    "stream_record_start",
-    "gta6_clip",
-    "gta6_next_video",
     "screen_record_start",
     "screen_record_stop",
-    "gta6_info",
     "google_status",
     # Phase 6: 3D Second Brain
     "brain_show", "brain_status",
@@ -210,9 +207,12 @@ TIRED_EMPATHY_REPLY = (
     "Tussi aaram karo Manjot. Kam taan hunda rahuga, thodi der rest kar lavo ya koi refreshing music sun lo."
 )
 CAPABILITIES_REPLY = (
-    "Main NYRA haan, tuhadi personal AI assistant. Main tuhade computer tasks kar sakdi haan, "
-    "apps te browser open kar sakdi haan, questions de answer de sakdi haan, te tuhade naal "
-    "natural conversation kar sakdi haan."
+    "ਮੈਂ ਨਾਇਰਾ ਆਂ, ਤੁਹਾਡੀ ਪਰਸਨਲ AI। ਮੈਂ ਚਾਰ ਵੱਡੇ ਕੰਮ ਕਰਦੀ ਆਂ। "
+    "ਇੱਕ, ਪੂਰਾ Windows 11 ਲੈਪਟਾਪ ਕੰਟਰੋਲ: ਐਪਸ ਖੋਲ੍ਹਣੀਆਂ ਤੇ ਬੰਦ ਕਰਨੀਆਂ, ਫਾਈਲਾਂ ਤੇ ਫੋਲਡਰ ਸੰਭਾਲਣੇ, "
+    "ਸਿਸਟਮ ਸੈਟਿੰਗਾਂ, ਸਕਰੀਨਸ਼ਾਟ, ਤੇ VS Code ਅਤੇ Chrome ਚਲਾਉਣਾ। "
+    "ਦੋ, ਬ੍ਰਾਊਜ਼ਰ ਤੇ ਵੈੱਬ ਆਟੋਮੇਸ਼ਨ: ਸਰਚ, ਸਾਈਟਾਂ ਖੋਲ੍ਹਣੀਆਂ ਤੇ ਪੇਜ ਚਲਾਉਣੇ। "
+    "ਤਿੰਨ, ਬੋਲ ਕੇ ਡੇਲੀ ਬ੍ਰੀਫਿੰਗ: ਨਾ-ਪੜ੍ਹੀਆਂ Gmail, ਟਾਸਕ ਤੇ ਨੋਟਸ। "
+    "ਚਾਰ, ਈਮੇਲ ਡਰਾਫਟ ਤੇ ਭੇਜਣਾ, ਪਰ ਭੇਜਣ ਤੋਂ ਪਹਿਲਾਂ ਤੁਹਾਡੀ ਹਾਂ ਜ਼ਰੂਰ ਪੁੱਛਦੀ ਆਂ।"
 )
 
 # Extended topic follow-up responses ("hor dasso" / "tell me more")
@@ -758,7 +758,7 @@ def build_fast_local_reply(transcript: str, session: ConversationSession | None 
         session.active_topic = "capabilities"
         return CAPABILITY_CONFIRM_APP_REPLY
 
-    if any(p in normalized for p in ("tu ki kar sakdi", "what can you do", "ki kar sakde ho", "apne baare dasso", "tuhadi capabilities", "tuhada naam", "tera naam", "who are you")):
+    if any(p in normalized for p in ("tu ki kar sakdi", "tu ki kar sakdi aa", "tusi mere layi ki ki", "mere layi ki ki kar", "introduce yourself", "tell me about yourself", "what can you do", "ki kar sakde ho", "apne baare dasso", "tuhadi capabilities", "tuhada naam", "tera naam", "who are you")):
         session.active_topic = "capabilities"
         return CAPABILITIES_REPLY
 

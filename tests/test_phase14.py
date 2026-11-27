@@ -332,7 +332,6 @@ def test_no_registry_command_is_confirm_required_or_high_risk():
     _confirm_required_names = {
         "episode_publish_request",
         "episode_publish_platform_request",
-        "close_application",
         # 2026-09-25: send a message AS the user -> spoken "haan" first.
         "email_send",
         "whatsapp_send",

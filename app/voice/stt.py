@@ -59,8 +59,8 @@ class STTProvider(ABC):
 
 # Vocabulary hint for command/conversation transcription (not the wake loop).
 COMMAND_STT_PROMPT = (
-    "Naira, GTA 6, Lacy, SypherPK, Bichouu, Lucky Latvian, clip, short, Twitch, "
-    "YouTube, 32 second, 33 second, video bana ke do"
+    "NYRA, Cyber, Chrome, VS Code, YouTube, Gmail, WhatsApp, volume, brightness, "
+    "screenshot, daily briefing, email draft, Punjabi, Punglish"
 )
 
 
@@ -140,7 +140,7 @@ class LocalWhisperSTT(STTProvider):
     def transcribe(self, audio: "np.ndarray", initial_prompt: str | None = None) -> str:
         model = self._get_model()
         # None -> wake-word bias; "" (command/conversation capture) -> the
-        # command vocabulary, so names like Lacy/SypherPK survive Whisper.
+        # command vocabulary, so app and product names survive Whisper.
         prompt = initial_prompt if initial_prompt is not None else "NYRA, Cyber."
         whisper_prompt = prompt if prompt else COMMAND_STT_PROMPT
         wake_options = {"without_timestamps": True, "hotwords": "NYRA wake up, Naira wake up"} if self._wake else {}
@@ -280,7 +280,7 @@ GEMINI_STT_PROMPT = (
     "on WhatsApp, e.g. 'nyra ki haal aa', 'chrome khol de', 'youtube te gaana laa'.\n"
     "- Keep English words, app names, website names and numbers in English.\n"
     "- Write the assistant's name as NYRA and the wake word as Cyber.\n"
-    "- Names he often says: GTA 6, Lacy, SypherPK, Bichouu, Lucky Latvian, Twitch, YouTube, clip, short.\n"
+    "- Words he often says: NYRA, Chrome, VS Code, YouTube, Gmail, WhatsApp, volume, brightness, screenshot, briefing, email, draft.\n"
     "- Do NOT translate. Do NOT answer the question. Do NOT add anything.\n"
     f"- If there is no clear human speech, output exactly {GEMINI_STT_EMPTY_MARKER}"
 )
