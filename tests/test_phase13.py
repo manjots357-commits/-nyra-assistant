@@ -157,6 +157,10 @@ def test_optional_capability_checks_report_ok_on_this_real_machine(check_name):
     """This machine has every optional dependency installed (verified
     directly, live, earlier in this project) -- confirms the checks
     correctly report that, not just that they run without error."""
+    import sys
+
+    if check_name == "Desktop notifications (pywin32)" and sys.platform != "win32":
+        pytest.skip("pywin32 exists only on Windows")
     from app.core.startup import run_preflight_checks
 
     report = run_preflight_checks()

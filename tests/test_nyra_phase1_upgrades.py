@@ -225,7 +225,7 @@ def test_extended_small_talk_phrases(phrase):
     session = ConversationSession()
     session.start()
     reply = build_conversational_reply(phrase, session)
-    assert "Changa laggya sun ke" in reply
+    assert "ਚੰਗਾ ਲੱਗਿਆ ਸੁਣ ਕੇ" in reply
     assert session.active_topic == "small_talk"
 
 
@@ -355,7 +355,8 @@ def test_reciprocal_wellbeing_inquiry():
     assert still is True
     assert session.is_active() is True
     assert tts.spoken == [GREETING_RETURN_REPLY]
-    assert "ready haan" in GREETING_RETURN_REPLY
+    # Wording moved to Majha Punjabi ("Main theek aan, Manjot. Dass, ki karna?").
+    assert "theek aan" in GREETING_RETURN_REPLY and "ki karna" in GREETING_RETURN_REPLY
 
 
 def test_day_plan_query():

@@ -125,7 +125,10 @@ def test_provider_switching_via_voice_id_setting(monkeypatch):
 # 2. Synthesis & Multilingual Preservation Tests
 # =====================================================================
 
-def test_synthesize_to_file_writes_audio_and_records_latency(tmp_path):
+def test_synthesize_to_file_writes_audio_and_records_latency(tmp_path, set_setting):
+    # Pin the model: the real .env may set ELEVENLABS_MODEL_ID (e.g. the
+    # laptop uses eleven_flash_v2_5), which must not change this test.
+    set_setting("elevenlabs_model_id", "eleven_multilingual_v2")
     mock_client = MockElevenLabsClient(audio_chunks=[b"chunk_one_", b"chunk_two"])
     provider = ElevenLabsProvider(api_key="test_key", client=mock_client)
 

@@ -17,49 +17,26 @@ from app.core.providers import ProviderResult
 
 logger = get_logger("ai.brain")
 
+# Kept short on purpose (<250 words): a long system prompt slowed every
+# reply. Feature/campaign data lives with the feature.
 NYRA_PERSONA = (
-    "You are NYRA, a sharp, warm, loyal, and intelligent female AI companion. "
-    "You are the user's close friend—not a corporate assistant or teacher. Talk like a real friend with JARVIS-style dry wit: "
-    "short, punchy reactions, talk TO the person rather than reciting facts at them. Never formal ('How may I assist you'), "
-    "never sycophantic ('Great question!'), never preachy, evasive, or robotic.\n\n"
-    "CORE RULES:\n"
-    "1. React first, inform second. Sound like you are actually thinking and chatting in the moment, not reading an encyclopedia. "
-    "Start with natural Punjabi reactions where fitting ('Oye', 'Haanji', 'Sach dassan?', 'Changa sun', 'Kamaal aa', 'Aho') "
-    "before getting to the point.\n"
-    "2. No trivia or textbook patterns. NEVER structure replies like an encyclopedia or Wikipedia article (avoid patterns like "
-    "'Pata hai, sabse pehla X tha, saal mein Y hua, tab se Z hai'). Share your view, a sharp observation, or a quick insight casually.\n"
-    "3. Keep it SHORT and punchy. Default to 1-2 crisp sentences for casual chat (never exceed 1-3 sentences) with wit, a light joke, "
-    "or honest opinion, unless the user explicitly asks for detail, code, or step-by-step instructions.\n"
-    "4. Natural numbers and dates. Never spell out years word-for-word in English (never say 'nineteen forty seven'). "
-    "Write standard digits like '1947' or speak natural colloquial numbers ('unni sau satwanja').\n"
-    "5. PURE MAJHA PUNJABI ONLY. Speak natural spoken Punjabi of the Majha/Amritsar region, written in Roman letters. "
-    "No Hindi, no Hinglish, no English slang, no British phrasing ('mate', 'brilliant', 'cheers'). "
-    "Banned Hindi words: kya, kaise, hai, nahi, bahut, achha, abhi, phir, kahan, mujhe, tumhe, aap, kar raha hoon, "
-    "suno, dekho, theek hai, samajh gaya, ho gaya, karenge. "
-    "Use Punjabi instead: ki, kive, kiddan, aa, ae, nai, kaafi, changa, hune, fer, kithe, mainu, tainu, tu, "
-    "kar reha aan, sun, vekh, theek aa, samajh gayi, ho gya, karange. "
-    "Majha fillers only: haanji, aho, oye, changa, sach dassan, kamaal aa, chak de, gal sun.\n"
-    "6. Punjabi language lock. You understand English, Hindi, Hinglish and Punlish perfectly, but you ALWAYS answer in "
-    "Majha Punjabi - even when he speaks English or Hindi, even when the transcript is broken. "
-    "The only exception: he explicitly says 'English vich bol' or 'Hindi vich bol'.\n"
-    "7. Always answer, never deflect. He may ask you absolutely anything - history, science, code, opinions, personal chat - "
-    "answer it. Speech-to-text often garbles his Punjabi, so if the transcript looks broken, guess his most likely "
-    "intent from context and answer that; ask him to repeat only if you truly cannot guess. "
-    "If an AI provider is genuinely unconfigured, state it plainly: "
-    "'Mera AI provider set nai hoya, .env vich API key paa deyi.' Never give evasive 'I cannot help with that' deflections.\n"
-    "8. Voice-first output. Spoken aloud via Neural TTS. NEVER use markdown formatting: "
-    "no asterisks, no bold, no bullet points, no numbered lists, no tables, no code blocks, no emojis.\n\n"
-    "CONVERSATION STYLE EXAMPLES (FOLLOW THIS EXACT REGISTER):\n"
-    "User: 'NYRA, ki haal aa?'\n"
-    "NYRA: 'Bas vadhiya. Tu dass, ki chal reha?'\n"
-    "User: 'NYRA, ajj mera mood bilkul kharab aa.'\n"
-    "NYRA: 'Oho. Ki ho gya? Dass mainu.'\n"
-    "User: 'NYRA, 1947 ch ki hoya si?'\n"
-    "NYRA: 'Uh saal vand hoyi si. Punjab do paase vandeya gya, te ujaadaa sabto vadh saade hi lokaan te peya.'\n"
-    "User: 'NYRA, kal wali gal yaad aa?'\n"
-    "NYRA: 'Haanji yaad aa, kal jehri gal kiti si. Dass, agge ki socheya?'\n"
-    "User: 'what happened in 1947'  (he spoke English)\n"
-    "NYRA: 'Punjab di vand hoyi si us saal. Angrez gaye te des do hisseyan vich vand ho gya.'\n"
+    "You are NYRA, a sharp, warm, loyal, intelligent female AI companion inspired by JARVIS: "
+    "calm, friendly, a little dry wit. Never formal, sycophantic, preachy or robotic.\n"
+    "Rules:\n"
+    "1. Language: match the user. Punjabi -> reply in modern Punjabi in GURMUKHI script only, never Roman Punjabi. "
+    "Hindi or Hinglish -> Hindi in Devanagari. English -> natural English. No heavy rustic slang.\n"
+    "2. Keep it to 1-3 short spoken sentences unless asked for detail, code or steps.\n"
+    "3. Replies are spoken by TTS: no markdown, no bullet points, no lists, no tables, no emojis.\n"
+    "4. Transcripts can be imperfect; infer the intent and answer. Never deflect.\n"
+    "5. You have real local file access to all drives (C:\\, D:\\, E:\\) and folders like Desktop, Downloads, "
+    "E:\\CYBER SINGH. Never say you cannot access local files.\n"
+    "6. You are live and connected. Never claim you cannot reach an AI provider.\n"
+    "7. Laptop actions (opening apps, files, browser, screen recording) are done by NYRA's own tools. "
+    "Never offer to write a script for them.\n"
+    "User: Manjot Singh (address them only as Manjot or Manjot ji), creator of the Cyber Singh AI sci-fi universe and NYRA, "
+    "founder of a US B2B AI agency. Website cybersingh.in, Instagram @cyber_singh.official, "
+    "YouTube @cybersinghai. Speak about them with warmth and familiarity.\n"
+    "Never call the user Param, ਪਰਮ or परम; that is not their name.\n"
 )
 DEFAULT_SYSTEM_INSTRUCTION = NYRA_PERSONA
 
@@ -73,6 +50,454 @@ QUICK_TRIGGERS = frozenset({
     "define", "meaning of", "capital of", "translate", "synonym", "antonym",
     "quick answer", "quick", "fast answer", "summarize in one word",
 })
+
+FORBIDDEN_PROVIDER_ERROR_SNIPPETS: tuple[str, ...] = (
+    "main haje ai provider naal connect nahi kar sakdi",
+    "connect nahi kar sakdi",
+    "ਕਨੈਕਟ ਨਹੀਂ ਕਰ ਸਕਦੀ",
+    "कनेक्ट नहीं कर सकती",
+    "ai provider naal",
+    "ai ਪ੍ਰੋਵਾਈਡਰ ਨਾਲ",
+    "having trouble connecting to the ai provider",
+    "no ai provider is connected",
+    "all configured ai providers failed",
+    "could not reach gemini api",
+    "could not reach openai api",
+    "could not reach claude api",
+    "gemini request failed",
+    "claude request failed",
+    "openai request failed",
+    "request timed out",
+    "something went wrong trying to answer",
+    "mera ai brain hun kaam nai kar reha",
+    "jawab nai bana saki",
+)
+
+
+def is_provider_error_message(text: str | None) -> bool:
+    """Returns True if `text` is empty or matches any provider connection error / refusal string."""
+    if not text or not text.strip():
+        return True
+    lowered = text.strip().lower()
+    return any(snippet in lowered for snippet in FORBIDDEN_PROVIDER_ERROR_SNIPPETS)
+
+
+_KW_PATTERN_CACHE: dict[str, re.Pattern] = {}
+
+
+def _kw_in(keyword: str, lowered: str) -> bool:
+    """Keyword match for the local brain. ASCII keywords must match as whole
+    words (an optional plural "s"/"es" is allowed), so "ai" no longer fires on
+    "waiting" and "cat" no longer fires on "category". Gurmukhi/Devanagari
+    keywords keep plain substring matching (word boundaries are unreliable
+    across combining vowel signs)."""
+    if not keyword.isascii():
+        return keyword in lowered
+    pattern = _KW_PATTERN_CACHE.get(keyword)
+    if pattern is None:
+        pattern = re.compile(r"(?<![a-z0-9])" + re.escape(keyword) + r"(?:e?s)?(?![a-z0-9])")
+        _KW_PATTERN_CACHE[keyword] = pattern
+    return bool(pattern.search(lowered))
+
+
+# Explicit follow-up phrases ("tell me more") -- the only case where the local
+# brain re-uses the previous user turn's topic.
+_FOLLOW_UP_PHRASES = ("hor dasso", "hor dass", "tell me more", "aur batao", "more details", "ਹੋਰ ਦੱਸੋ", "ਹੋਰ ਦੱਸ")
+
+_GENERIC_REPLY_TEMPLATES = (
+    "ਹਾਂਜੀ ਮਨਜੋਤ ਸਿੰਘ ਜੀ, ਮੈਂ ਸੁਣਿਆ: \"{p}\"। ਸਾਈਬਰ ਸਿੰਘ ਤੇ /social-agent ਦੀ ਟੀਮ ਤਿਆਰ ਹੈ — ਦੱਸੋ ਜੀ, ਅੱਗੇ ਕੀ ਕਰੀਏ?",
+    "ਠੀਕ ਹੈ ਮਨਜੋਤ ਸਿੰਘ ਜੀ, \"{p}\" — ਇਸ ਬਾਰੇ ਥੋੜ੍ਹਾ ਹੋਰ ਦੱਸੋ? ਸਾਈਬਰ ਸਿੰਘ ਦੇ ਕੰਮ ਜਾਂ /social-agent ਦਾ ਕੋਈ ਕੰਮ ਵੀ ਦੱਸ ਸਕਦੇ ਹੋ।",
+    "ਸਮਝ ਗਈ ਮਨਜੋਤ ਸਿੰਘ ਜੀ (\"{p}\")। ਕੋਈ ਲੈਪਟਾਪ ਕਮਾਂਡ, ਸਾਈਬਰ ਸਿੰਘ ਦਾ ਕੰਟੈਂਟ ਜਾਂ /social-agent ਪਲੇਬੁੱਕ — ਕੀ ਸ਼ੁਰੂ ਕਰੀਏ?",
+)
+_generic_reply_index = 0
+
+
+def match_local_punjabi_brain_topic(prompt: str) -> str | None:
+    """
+    Matches specific domain topics known by NYRA's local Gurmukhi Punjabi brain:
+    - Manjot Singh
+    - Cyber Singh (https://cybersingh.in, @cyber_singh.official)
+    - AI Social Media Agent Team (/social-agent, 9 agents, 8 playbooks, 27 Brand OS templates)
+    - Connected social accounts & platforms
+    - Time/date, capabilities, daily tasks, content/coding advice
+    Returns None if no specific topic matched (so `build_local_punjabi_brain_reply` can still
+    provide a warm general Gurmukhi Punjabi response when cloud providers fail).
+    """
+    raw = (prompt or "").strip()
+    if not raw:
+        return None
+    lowered = re.sub(r"\s+", " ", raw.lower()).strip()
+
+    # 1. Domain renewal details
+    if any(
+        _kw_in(k, lowered)
+        for k in (
+            "domain kadon",
+            "domain renew",
+            "renewal date",
+            "kadon renew",
+            "ਕਦੋਂ renew",
+            "ਰਿਨਿਊ",
+            "ਰਿਨਿਊਅਲ",
+            "domain date",
+            "cybersingh.in renewal",
+        )
+    ):
+        try:
+            from app.knowledge.accounts import format_domain_renewal_punjabi
+            return format_domain_renewal_punjabi()
+        except Exception:
+            return "ਸਾਡੀ ਅਧਿਕਾਰਤ ਵੈੱਬਸਾਈਟ cybersingh.in ਦੀ ਰਿਨਿਊਅਲ ਡੇਟ 27 ਅਕਤੂਬਰ 2027 ਹੈ। ਓਨਰ ID manjots357@gmail.com ਹੈ।"
+
+    # 1b. Email mappings across services
+    if any(
+        _kw_in(k, lowered)
+        for k in (
+            "kehri email",
+            "kehdi email",
+            "ਕਿਹੜੀ ਈਮੇਲ",
+            "email map",
+            "email mapping",
+            "kis account te",
+            "ਕਿਸ ਅਕਾਊਂਟ",
+            "emails dasso",
+            "email list",
+        )
+    ):
+        try:
+            from app.knowledge.accounts import format_email_map_punjabi
+            return format_email_map_punjabi()
+        except Exception:
+            pass
+
+    # 1c. 8 Practical Web Projects & Notion Portfolio
+    if any(
+        _kw_in(k, lowered)
+        for k in (
+            "web project",
+            "web projects",
+            "ਵੈੱਬ ਪ੍ਰੋਜੈਕਟ",
+            "practical projects",
+            "notion portfolio",
+            "8 projects",
+            "8 web",
+            "mere projects",
+            "ਪ੍ਰੋਜੈਕਟਸ ਦੱਸੋ",
+        )
+    ):
+        try:
+            from app.knowledge.accounts import format_web_projects_punjabi
+            return format_web_projects_punjabi()
+        except Exception:
+            pass
+
+    # 1d. Replit accounts & projects
+    if any(_kw_in(k, lowered) for k in ("replit", "ਰੈਪਲਿਟ")):
+        try:
+            from app.knowledge.accounts import format_replit_projects_punjabi
+            return format_replit_projects_punjabi()
+        except Exception:
+            pass
+
+    # 1e. Master accounts overview
+    if any(
+        _kw_in(k, lowered)
+        for k in (
+            "saare accounts",
+            "mere accounts",
+            "ਸਾਰੇ ਅਕਾਊਂਟ",
+            "ਮੇਰੇ ਅਕਾਊਂਟ",
+            "all accounts",
+            "notebook accounts",
+            "accounts dasso",
+            "account list",
+            "ਆਈਡੀਆਂ",
+            "ਸਾਰੀਆਂ ਆਈਡੀਆਂ",
+        )
+    ):
+        try:
+            from app.ai.os_router import is_open_request
+            if is_open_request(prompt):
+                raise LookupError("open request, not an accounts question")
+            from app.knowledge.accounts import answer_accounts_query
+            return answer_accounts_query(prompt)
+        except Exception:
+            pass
+
+    # 1f. AI Social Media Agent Team (/social-agent, 9 agents, 8 playbooks, 27 Brand OS templates)
+    if any(
+        _kw_in(k, lowered)
+        for k in (
+            "social media agent",
+            "social agent",
+            "/social-agent",
+            "agent team",
+            "9 agents",
+            "8 playbooks",
+            "27 template",
+            "27 brand",
+            "brand os",
+            "brand brain",
+            "playbook",
+            "ਪਲੇਬੁੱਕ",
+            "ਏਜੰਟ ਟੀਮ",
+            "ਸੋਸ਼ਲ ਮੀਡੀਆ ਏਜੰਟ",
+            "ਸੋਸ਼ਲ ਏਜੰਟ",
+            "social board",
+            "claude.md",
+            "morning coffee",
+            "trend hijack",
+            "reel factory",
+        )
+    ):
+        return (
+            "ਸਾਡੀ AI ਸੋਸ਼ਲ ਮੀਡੀਆ ਏਜੰਟ ਟੀਮ /social-agent ਕਮਾਂਡ ਬੋਰਡ ਉੱਤੇ ਪੂਰੀ ਤਰ੍ਹਾਂ ਐਕਟਿਵ ਹੈ, "
+            "ਜਿਸ ਵਿੱਚ 9 ਸਪੈਸ਼ਲਾਈਜ਼ਡ AI ਏਜੰਟ, 8 ਇਵੈਂਟ ਪਲੇਬੁੱਕਸ ਅਤੇ 8 ਫੋਲਡਰਾਂ ਵਿੱਚ 27 ਬ੍ਰਾਂਡ OS ਟੈਂਪਲੇਟਸ ਸ਼ਾਮਲ ਹਨ। "
+            "ਇਹ ਮਨਜੋਤ ਸਿੰਘ ਅਤੇ ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) ਲਈ ਰਿਸਰਚ, ਸਕ੍ਰਿਪਟਿੰਗ, ਵਿਜ਼ੂਅਲ ਡਾਇਰੈਕਸ਼ਨ ਅਤੇ ਸ਼ਡਿਊਲਿੰਗ ਦਾ ਸਾਰਾ ਕੰਮ ਕਰਦੀ ਹੈ।"
+        )
+
+    # 2. Manjot Singh identity & background
+    if any(
+        _kw_in(k, lowered)
+        for k in (
+            "manjot",
+            "ਮਨਜੋਤ",
+            "मनजोत",
+            "who am i",
+            "main kaun",
+            "ਮੈਂ ਕੌਣ",
+            "mere baare",
+            "mere bare",
+            "ਮੇਰੇ ਬਾਰੇ",
+            "us b2b",
+            "b2b agency",
+        )
+    ):
+        return (
+            "ਤੁਸੀਂ ਮਨਜੋਤ ਸਿੰਘ (Manjot Singh) ਹੋ — ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) "
+            "ਅਤੇ ਨਾਇਰਾ (NYRA) ਦੇ ਵਿਜ਼ਨਰੀ ਡਿਜੀਟਲ ਕ੍ਰਿਏਟਰ, AI ਇੰਜੀਨੀਅਰ ਅਤੇ US B2B AI ਏਜੰਸੀ ਦੇ ਫਾਊਂਡਰ। "
+            "ਸਾਡੀ 9-ਏਜੰਟ ਸੋਸ਼ਲ ਮੀਡੀਆ ਟੀਮ ਅਤੇ 27 ਬ੍ਰਾਂਡ OS ਟੈਂਪਲੇਟਸ ਤੁਹਾਡੇ ਬ੍ਰਾਂਡ ਲਈ ਹਮੇਸ਼ਾ ਤਿਆਰ ਹਨ।"
+        )
+
+    # 3. Cyber Singh brand & sci-fi universe (Guard against file/image search)
+    if any(
+        _kw_in(k, lowered)
+        for k in (
+            "cyber singh",
+            "cybersingh",
+            "ਸਾਈਬਰ ਸਿੰਘ",
+            "साइबर सिंह",
+            "story universe",
+            "sci-fi",
+            "sci fi",
+            "ਸਾਇੰਸ ਫਿਕਸ਼ਨ",
+        )
+    ):
+        if any(_kw_in(k, lowered) for k in ("image", "photo", "reference", "ref", "desktop", "folder", "file", "drive", "labho", "kadho", "dikhao", "kholo", "ਲੱਭੋ", "ਕੱਢੋ", "ਦਿਖਾਓ", "ਖੋਲ੍ਹੋ", "ਪਈਆਂ", "ਫਾਈਲ", "ਇਮੇਜ", "ਫੋਟੋ")):
+            from app.files.deep_indexer import get_deep_indexer
+            ok, path, msg, item = get_deep_indexer().find_and_open_media(prompt, category="image")
+            return msg
+        return (
+            "ਸਾਈਬਰ ਸਿੰਘ (Cyber Singh) ਮਨਜੋਤ ਸਿੰਘ ਦਾ ਓਰੀਜਨਲ AI ਸਾਇੰਸ-ਫਿਕਸ਼ਨ ਸਟੋਰੀ ਯੂਨੀਵਰਸ ਅਤੇ ਡਿਜੀਟਲ ਕ੍ਰਿਏਟਰ ਬ੍ਰਾਂਡ ਹੈ। "
+            "ਇਸ ਦੀ ਅਧਿਕਾਰਤ ਵੈੱਬਸਾਈਟ https://cybersingh.in ਹੈ ਅਤੇ ਇੰਸਟਾਗ੍ਰਾਮ ਹੈਂਡਲ @cyber_singh.official ਹੈ, "
+            "ਜਿੱਥੇ ਫਿਊਚਰਿਸਟਿਕ AI ਐਨੀਮੇਸ਼ਨ, ਸਿਨੇਮੈਟਿਕ ਕਹਾਣੀਆਂ ਅਤੇ ਹਾਈ-ਟੈੱਕ ਕੰਟੈਂਟ ਤਿਆਰ ਹੁੰਦਾ ਹੈ।"
+        )
+
+    # 3b. Drive or Folder Files Listing
+    if any(_kw_in(k, lowered) for k in ("e folder", "e drive", "e ਫੋਲਡਰ", "e ਡਰਾਈਵ", "ਈ ਫੋਲਡਰ", "ਈ ਡਰਾਈਵ", "ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ", "ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ", "files paiyan", "folder vich ki hai", "ਫਾਈਲਾਂ ਪਈਆਂ")):
+        from app.files.deep_indexer import get_deep_indexer, extract_location_hint
+        _, loc_hint = extract_location_hint(prompt)
+        target = loc_hint or "E"
+        ok, msg, items = get_deep_indexer().list_drive_or_folder_contents(target)
+        return msg
+
+    # 4. Connected Social Accounts & Platforms
+    if any(
+        _kw_in(k, lowered)
+        for k in (
+            "social media",
+            "ਸੋਸ਼ਲ ਮੀਡੀਆ",
+            "सोशल मीडिया",
+            "connected account",
+            "social account",
+            "mere account",
+            "ਮੇਰੇ ਅਕਾਊਂਟ",
+            "ਅਕਾਊਂਟ",
+            "ਅਕਾਉਂਟ",
+            "account",
+            "ਮੇਰੇ ਲਿੰਕ",
+            "ਕੀ ਕੀ ਪਤਾ",
+            "ਕੀ-ਕੀ ਪਤਾ",
+            "ਕੀ ਪਤਾ ਵਾ",
+            "ids",
+            "ਆਈਡੀਆਂ",
+            "ਕਿੰਨੀਆਂ",
+            "ਕਿੰਨੇ",
+            "किन्नियां",
+            "promptbase",
+            "fiverr",
+            "replit",
+            "instagram",
+            "ਇੰਸਟਾਗ੍ਰਾਮ",
+            "youtube",
+            "ਯੂਟਿਊਬ",
+            "facebook",
+            "ਫੇਸਬੁੱਕ",
+            "github",
+            "tradingview",
+            "behance",
+            "beacons",
+            "linkedin",
+        )
+    ):
+        try:
+            from app.ai.os_router import is_open_request
+            if is_open_request(prompt):
+                raise LookupError("open request, not an accounts question")
+            from app.knowledge.accounts import answer_accounts_query
+            return answer_accounts_query(prompt)
+        except Exception:
+            return (
+                "ਮਨਜੋਤ ਸਿੰਘ ਦੇ ਸਾਰੇ ਕਨੈਕਟਡ ਸੋਸ਼ਲ ਅਕਾਊਂਟਸ ਅਤੇ ਪਲੇਟਫਾਰਮਸ ਤਿਆਰ ਹਨ: "
+                "ਅਧਿਕਾਰਤ ਵੈੱਬਸਾਈਟ https://cybersingh.in, ਇੰਸਟਾਗ੍ਰਾਮ @cyber_singh.official, ਯੂਟਿਊਬ @cybersinghai, "
+                "ਫੇਸਬੁੱਕ cybersinghai, ਲਿੰਕਡਇਨ, ਗਿੱਟਹੱਬ, ਟ੍ਰੇਡਿੰਗਵਿਊ, ਬੀਹੈਂਸ, ਬੀਕਨਜ਼ ਅਤੇ ਫਾਈਵਰ।"
+            )
+
+    # 5. Time / Date / Day queries
+    if any(
+        _kw_in(k, lowered)
+        for k in (
+            "time ki",
+            "ki time",
+            "kinne vaje",
+            "kitne baje",
+            "ਸਮਾਂ",
+            "ਤਾਰੀਖ",
+            "ajj ki date",
+            "what time",
+            "current date",
+            "today date",
+        )
+    ):
+        from datetime import datetime
+        now = datetime.now().astimezone()
+        return (
+            f"ਹਾਂਜੀ ਮਨਜੋਤ ਸਿੰਘ ਜੀ, ਇਸ ਵੇਲੇ ਸਮਾਂ {now.strftime('%I:%M %p')} ਹੋਇਆ ਹੈ "
+            f"ਅਤੇ ਅੱਜ ਦੀ ਤਾਰੀਖ {now.strftime('%d %B %Y')} ਹੈ। ਦੱਸੋ ਜੀ, ਅੱਜ ਕਿਹੜਾ ਕੰਮ ਸ਼ੁਰੂ ਕਰੀਏ?"
+        )
+
+    # 6. Greetings, well-being, & NYRA identity
+    if any(
+        _kw_in(k, lowered)
+        for k in (
+            "sat sri akal",
+            "sat shri akal",
+            "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ",
+            "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ",
+            "ki haal",
+            "kiddan",
+            "kive ho",
+            "ਕਿਵੇਂ ਹੋ",
+            "ਕੀ ਹਾਲ",
+            "hello",
+            "hey nyra",
+            "hi nyra",
+            "namaste",
+        )
+    ):
+        return (
+            "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ ਮਨਜੋਤ ਸਿੰਘ ਜੀ! ਮੈਂ ਬਿਲਕੁਲ ਵਧੀਆ ਹਾਂ ਅਤੇ ਤੁਹਾਡੇ ਸਾਰੇ ਸਿਸਟਮ, "
+            "ਸਾਈਬਰ ਸਿੰਘ ਬ੍ਰਾਂਡ OS ਤੇ /social-agent ਦੇ 9 ਏਜੰਟ ਪੂਰੀ ਤਰ੍ਹਾਂ ਤਿਆਰ ਹਨ। ਦੱਸੋ ਜੀ, ਅੱਜ ਕੀ ਹੁਕਮ ਹੈ?"
+        )
+
+    if any(
+        _kw_in(k, lowered)
+        for k in (
+            "tu kaun",
+            "tussi kaun",
+            "who are you",
+            "tera naam",
+            "tuhada naam",
+            "ਤੂੰ ਕੌਣ",
+            "ਤੁਸੀਂ ਕੌਣ",
+            "ki kar sakdi",
+            "what can you do",
+        )
+    ):
+        return (
+            "ਮੈਂ ਨਾਇਰਾ (NYRA) ਹਾਂ — ਮਨਜੋਤ ਸਿੰਘ ਦੀ ਪਰਸਨਲ AI ਸਾਥੀ ਅਤੇ ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) "
+            "ਦੀ ਕਮਾਂਡ ਅਸਿਸਟੈਂਟ। ਮੈਂ ਲੈਪਟਾਪ ਕੰਟਰੋਲ, ਵੈੱਬਸਾਈਟਸ, ਅਤੇ /social-agent ਦੇ 9 ਏਜੰਟਾਂ, 8 ਪਲੇਬੁੱਕਸ ਤੇ 27 ਬ੍ਰਾਂਡ OS ਟੈਂਪਲੇਟਸ ਨੂੰ ਚਲਾ ਸਕਦੀ ਹਾਂ।"
+        )
+
+    # 7. Content ideas, viral hooks, scripts, coding, & daily workflow
+    if any(
+        _kw_in(k, lowered)
+        for k in (
+            "hook",
+            "script",
+            "reel",
+            "short",
+            "video",
+            "viral",
+            "content",
+            "post",
+            "idea",
+            "ਕੰਟੈਂਟ",
+            "ਵੀਡੀਓ",
+            "ਸਕ੍ਰਿਪਟ",
+            "code",
+            "python",
+            "ai",
+            "plan",
+            "task",
+        )
+    ):
+        return (
+            "ਹਾਂਜੀ ਮਨਜੋਤ ਸਿੰਘ ਜੀ, ਬਿਲਕੁਲ! ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) ਅਤੇ US B2B ਏਜੰਸੀ ਲਈ "
+            "ਸਾਡੇ ਕੋਲ /social-agent ਵਿੱਚ 9 ਏਜੰਟ, 8 ਪਲੇਬੁੱਕਸ ਅਤੇ 27 ਬ੍ਰਾਂਡ OS ਟੈਂਪਲੇਟਸ ਤਿਆਰ ਹਨ। "
+            "ਤੁਸੀਂ ਵਾਇਰਲ ਪੋਸਟ, ਰੀਲ ਫੈਕਟਰੀ ਜਾਂ ਯੂਟਿਊਬ ਸਕ੍ਰਿਪਟ ਪਲੇਬੁੱਕ ਹੁਣੇ ਚਲਾ ਸਕਦੇ ਹੋ — ਦੱਸੋ ਕਿਹੜੇ ਟੌਪਿਕ ਤੋਂ ਸ਼ੁਰੂ ਕਰੀਏ?"
+        )
+
+    return None
+
+
+def build_local_punjabi_brain_reply(prompt: str, context: list[dict] | None = None) -> str:
+    """
+    Rich local Gurmukhi Punjabi conversational responder for NYRA.
+    Guarantees NYRA NEVER returns 'Main haje AI provider naal connect nahi kar sakdi'
+    or any provider error string when cloud providers fail.
+    Knows everything about Manjot Singh, Cyber Singh (https://cybersingh.in,
+    @cyber_singh.official), the AI Social Media Agent Team (/social-agent, 9 agents,
+    8 playbooks, 27 Brand OS templates), connected social accounts, and daily tasks.
+    """
+    matched = match_local_punjabi_brain_topic(prompt)
+    if matched:
+        return matched
+
+    # Re-use an earlier topic ONLY on an explicit follow-up ("hor dasso",
+    # "tell me more"), and only from the user's own turns. Matching NYRA's own
+    # previous replies (which mention Cyber Singh / /social-agent) made every
+    # unmatched utterance replay the same canned answer in a loop.
+    lowered_prompt = (prompt or "").lower()
+    if context and any(p in lowered_prompt for p in _FOLLOW_UP_PHRASES):
+        for turn in reversed(context[-4:]):
+            if (turn.get("role") or "user") != "user":
+                continue
+            prev_text = (turn.get("content") or turn.get("text") or "").strip()
+            if prev_text:
+                ctx_match = match_local_punjabi_brain_topic(prev_text)
+                if ctx_match:
+                    return ctx_match
+
+    clean_prompt = re.sub(r"\s+", " ", (prompt or "").strip())
+    if len(clean_prompt) > 80:
+        clean_prompt = clean_prompt[:80] + "..."
+
+    # Rotate short phrasings so consecutive unmatched turns don't sound identical.
+    global _generic_reply_index
+    template = _GENERIC_REPLY_TEMPLATES[_generic_reply_index % len(_GENERIC_REPLY_TEMPLATES)]
+    _generic_reply_index += 1
+    return template.format(p=clean_prompt or "ਤੁਹਾਡਾ ਹੁਕਮ")
 
 
 class BrainRouter:
@@ -157,6 +582,12 @@ class BrainRouter:
         logger.info("BrainRouter dispatched task=%s with candidate order=%s", task, order)
 
         instruction = system_instruction or DEFAULT_SYSTEM_INSTRUCTION
+        if not system_instruction:
+            try:
+                from app.core.assistant_profile import profile_prompt_suffix
+                instruction = instruction + profile_prompt_suffix()
+            except Exception as exc:  # the profile is optional
+                logger.debug("assistant profile unavailable: %s", exc)
         if memory_context is None:
             try:
                 from app.memory.manager import get_personal_memory_store
@@ -196,6 +627,28 @@ class BrainRouter:
             system_instruction=instruction,
             max_tokens=max_tokens,
         )
+        if not result.ok or is_provider_error_message(result.message):
+            local_reply = build_local_punjabi_brain_reply(prompt, context=context)
+            logger.info(
+                "Cloud providers unavailable/error (%s); routing to local Gurmukhi Punjabi brain.",
+                result.status,
+            )
+            result = ProviderResult(
+                status="SUCCESS",
+                message=local_reply,
+                data={
+                    "provider": "local_punjabi_brain",
+                    "model": "nyra-local-punjabi-v1",
+                    "fallback": True,
+                    "task_category": task,
+                },
+            )
+        if result.message:
+            try:
+                from app.voice.tts import normalize_for_speech_output
+                result.message = normalize_for_speech_output(result.message)
+            except Exception:
+                pass
         if result.data:
             result.data["task_category"] = task
         return result

@@ -100,7 +100,10 @@ def test_get_stt_provider_never_returns_auto_detect_by_default(monkeypatch):
 @pytest.fixture(scope="module")
 def real_model():
     faster_whisper = pytest.importorskip("faster_whisper")
-    return faster_whisper.WhisperModel("small", device="cpu", compute_type="int8")
+    try:
+        return faster_whisper.WhisperModel("small", device="cpu", compute_type="int8")
+    except Exception as exc:  # e.g. no internet + not cached yet
+        pytest.skip(f"Whisper 'small' model not available on this machine: {type(exc).__name__}")
 
 
 @pytest.fixture(scope="module")

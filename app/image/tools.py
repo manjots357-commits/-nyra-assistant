@@ -167,11 +167,7 @@ class ImageGenerator:
 
 class NullImageGenerator(ImageGenerator):
     """
-    The only provider implementation that exists right now. Never
-    writes a file, never fabricates an image -- reports exactly why it
-    can't run: either no IMAGE_API_KEY is configured at all, or
-    (configured or not) a real image-generation client isn't
-    implemented in this build yet.
+    Reports missing credentials or an unsupported provider without creating a file.
     """
 
     def is_configured(self) -> bool:
@@ -203,7 +199,69 @@ class NullImageGenerator(ImageGenerator):
         )
 
 
+class GeminiImageGenerator(ImageGenerator):
+    """Opt-in Gemini adapter. Only the requested text leaves the machine."""
+
+    def is_configured(self) -> bool:
+        return bool(settings.image_api_key.strip())
+
+    def generate_image(
+        self,
+        prompt: str,
+        negative_prompt: str,
+        output_path: Path,
+        reference_image_paths: "list | None" = None,
+    ) -> ProviderResult:
+        import base64
+
+        import httpx
+
+        if not self.is_configured():
+            return ProviderResult(
+                status="PROVIDER_NOT_CONFIGURED",
+                message="Set the image provider's credentials locally to generate images.",
+            )
+        if reference_image_paths:
+            return ProviderResult(
+                status="REFERENCE_NOT_SUPPORTED",
+                message="This image provider is configured for text prompts. Scene reference files stay on this PC.",
+            )
+        text = prompt[:4000].strip()
+        if not text:
+            return ProviderResult(status="ERROR", message="Describe the image you want to make.")
+        if negative_prompt:
+            text += "\nAvoid: " + negative_prompt[:1200]
+        try:
+            response = httpx.post(
+                "https://generativelanguage.googleapis.com/v1beta/interactions",
+                headers={"x-goog-api-key": settings.image_api_key, "Api-Revision": "2026-05-20"},
+                json={
+                    "model": "gemini-nano-banana-2.1",
+                    "store": False,
+                    "input": text,
+                    "response_format": {"type": "image", "image_size": "1K"},
+                },
+                timeout=45.0,
+            )
+            response.raise_for_status()
+            parts = [
+                item for step in response.json()["steps"] if step.get("type") == "model_output"
+                for item in step.get("content", []) if item.get("type") == "image"
+            ]
+            encoded = parts[-1]["data"]
+            if not isinstance(encoded, str) or len(encoded) > 16 * 1024 * 1024:
+                raise ValueError("Invalid image response.")
+            output_path.write_bytes(base64.b64decode(encoded, validate=True))
+            if verify_generated_image(output_path) is not None:
+                return ProviderResult(status="ERROR", message="The image provider did not return a usable image.")
+        except (httpx.HTTPError, OSError, ValueError, TypeError, IndexError, KeyError):
+            return ProviderResult(status="ERROR", message="Gemini did not return an image. Check the configured provider and try again.")
+        return ProviderResult(status="SUCCESS", message="Image generated.", data={"image_path": str(output_path)})
+
+
 def get_image_provider() -> ImageGenerator:
+    if settings.image_provider.strip().lower() == "gemini":
+        return GeminiImageGenerator()
     return NullImageGenerator()
 
 

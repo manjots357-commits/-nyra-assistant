@@ -232,3 +232,76 @@ def chunk_text_for_speech(
         max_chunk_chars=max_chunk_chars,
     )
     return chunker.chunk_text(text)
+
+
+def clean_text_for_speech(text: str, max_chars: int = 1100) -> str:
+    """
+    Sanitizes AI/Command output into natural spoken text:
+    - If the response contains a spoken summary followed by a Markdown table or section
+      (e.g., summary\n\n### or summary\n\n|), returns the conversational summary (up to max_chars)!
+    - Strips markdown formatting tokens: headers (#), bold/italic (*, _), table pipes (|), code fences.
+    - Preserves numbered items (1. api, 2. BUILDER CRUSOR...) and folder/account names intact.
+    - Allows full spoken responses up to 900-1200 characters (~6-10 sentences) so NYRA reads
+      out full listings without premature sentence truncation.
+    """
+    if not text:
+        return ""
+
+    raw = text.strip()
+
+    # 1. If text has a leading summary before markdown tables or cards
+    m_split = re.split(r"\n\s*(?:#{1,6}\s+|\|---|\|[^\n]+\|)", raw, maxsplit=1)
+    if len(m_split) > 1 and len(m_split[0].strip()) >= 15:
+        candidate = m_split[0].strip()
+        candidate = re.sub(r"[*_~`#]", "", candidate)
+        candidate = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", candidate)
+        candidate = re.sub(r"https?://[^\s<>]+", "", candidate)
+        candidate = re.sub(r"\s+", " ", candidate).strip()
+        if len(candidate) > max_chars:
+            sentences = re.split(r"(?<=[.!?\u0964:])\s+", candidate)
+            out_s = []
+            cur_l = 0
+            for s in sentences:
+                s_strip = s.strip()
+                if not s_strip:
+                    continue
+                if cur_l + len(s_strip) > max_chars and out_s:
+                    break
+                out_s.append(s_strip)
+                cur_l += len(s_strip)
+            if out_s:
+                candidate = " ".join(out_s)
+            else:
+                candidate = candidate[:max_chars].rsplit(" ", 1)[0] + "..."
+        if candidate:
+            return candidate
+
+    # 2. General markdown strip
+    cleaned = re.sub(r"```[^\n]*\n.*?```", "", raw, flags=re.DOTALL)
+    cleaned = re.sub(r"\|[^\n]*\|", "", cleaned)  # remove table rows
+    cleaned = re.sub(r"^#{1,6}\s+", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"^\s*[-*+]\s+", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"[*_~`]", "", cleaned)
+    cleaned = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", cleaned)
+    cleaned = re.sub(r"https?://[^\s<>]+", "", cleaned)
+    cleaned = re.sub(r"\n\s*\n+", "\n", cleaned).strip()
+
+    # 3. Only if longer than max_chars (1100), trim at sentence boundaries
+    if len(cleaned) > max_chars:
+        sentences = re.split(r"(?<=[.!?\u0964])\s+", cleaned)
+        out_sentences = []
+        cur_len = 0
+        for s in sentences:
+            s_strip = s.strip()
+            if not s_strip:
+                continue
+            if cur_len + len(s_strip) > max_chars and out_sentences:
+                break
+            out_sentences.append(s_strip)
+            cur_len += len(s_strip)
+        if out_sentences:
+            cleaned = " ".join(out_sentences)
+        else:
+            cleaned = cleaned[:max_chars].rsplit(" ", 1)[0] + "..."
+
+    return re.sub(r"\s+", " ", cleaned).strip()

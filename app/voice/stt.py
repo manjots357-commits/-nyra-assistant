@@ -14,6 +14,8 @@ be added later (e.g. STT_PROVIDER=cloud) without touching call sites.
 """
 from __future__ import annotations
 
+import re
+import time
 import threading
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
@@ -55,6 +57,33 @@ class STTProvider(ABC):
         """Return the transcribed text (may be empty string)."""
 
 
+# Vocabulary hint for command/conversation transcription (not the wake loop).
+COMMAND_STT_PROMPT = (
+    "NYRA, Chrome, VS Code, YouTube, Gmail, WhatsApp, volume, brightness, "
+    "screenshot, daily briefing, email draft, Punjabi, Punglish, C drive, D drive, "
+    "E drive, Desktop, Downloads, Documents, folder kholo, install, uninstall, delete"
+)
+
+# Common STT mishearings normalized immediately after transcription so downstream
+# routing (Gemini agent, os_router, regex commands) always sees the real app name.
+_STT_TRANSCRIPT_FIXES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(r"\b(?:versus|v\.?\s*s\.?|we\s+s|vi\s+es)\s+code\b|\bvscode\b", re.IGNORECASE),
+        "VS Code",
+    ),
+)
+
+
+def normalize_stt_transcript(text: str) -> str:
+    """Normalize common STT mishearings (e.g. 'versus code' / 'vs code' -> 'VS Code')."""
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return ""
+    for pattern, replacement in _STT_TRANSCRIPT_FIXES:
+        cleaned = pattern.sub(replacement, cleaned)
+    return cleaned
+
+
 class LocalWhisperSTT(STTProvider):
     """faster-whisper, loaded once and reused across calls."""
 
@@ -90,7 +119,8 @@ class LocalWhisperSTT(STTProvider):
     # language; auto-detect is no longer reachable as a *default*.
     DEFAULT_LANGUAGE = "en"
 
-    def __init__(self, model_size: str | None = None, language: str | None = None):
+    def __init__(self, model_size: str | None = None, language: str | None = None, *, wake: bool = False):
+        self._wake = wake
         self.model_size = model_size or settings.stt_model_size
         self.language = (
             language if language is not None
@@ -129,8 +159,14 @@ class LocalWhisperSTT(STTProvider):
 
     def transcribe(self, audio: "np.ndarray", initial_prompt: str | None = None) -> str:
         model = self._get_model()
+        # None -> wake-word bias; "" (command/conversation capture) -> the
+        # command vocabulary, so app and product names survive Whisper.
         prompt = initial_prompt if initial_prompt is not None else "NYRA, Cyber."
-        whisper_prompt = prompt if prompt else None
+        whisper_prompt = prompt if prompt else COMMAND_STT_PROMPT
+        wake_options = {"without_timestamps": True, "hotwords": "NYRA wake up, Naira wake up"} if self._wake else {}
+        if self._wake and initial_prompt is None:
+            # Avoid priming the decoder to output the unrelated phrase "NYRA, Cyber."
+            whisper_prompt = None
         # Diagnostic-only audio stats (item 9: never the transcript text
         # or any secret) -- duration/sample count are safe, numeric
         # facts about the clip, useful for telling "no real speech
@@ -156,17 +192,25 @@ class LocalWhisperSTT(STTProvider):
                 language=self.language,
                 task="transcribe",
                 vad_filter=True,
+                beam_size=1,
+                # One greedy pass. Without this, a segment failing the
+                # log-prob/compression thresholds is re-decoded at 5 more
+                # temperatures (often a hallucination loop) -- 11-23s on a
+                # 3-5s clip in the live log. Segments are filtered below.
+                temperature=0.0,
                 initial_prompt=whisper_prompt,
                 condition_on_previous_text=False,
                 no_speech_threshold=NO_SPEECH_PROB_MAX,
                 log_prob_threshold=AVG_LOGPROB_MIN,
                 compression_ratio_threshold=COMPRESSION_RATIO_MAX,
+                **wake_options,
             )
             logger.debug(
                 "STT detected_language=%r language_probability=%r (requested language=%r)",
                 getattr(info, "language", None), getattr(info, "language_probability", None), self.language,
             )
             kept: list[str] = []
+            fallback_kept: list[str] = []
             dropped = 0
             for seg in segments:
                 # Defensive getattr: real faster-whisper Segment objects
@@ -174,7 +218,17 @@ class LocalWhisperSTT(STTProvider):
                 # (and any future STT-adjacent fake) may not -- treat
                 # "no confidence data available" as "keep it" rather than
                 # raising, so this never becomes a new failure mode.
+                seg_text = (getattr(seg, "text", "") or "").strip()
                 no_speech_prob = getattr(seg, "no_speech_prob", None)
+                avg_logprob = getattr(seg, "avg_logprob", None)
+                compression_ratio = getattr(seg, "compression_ratio", None)
+                if (
+                    seg_text
+                    and (no_speech_prob is None or no_speech_prob <= 0.85)
+                    and (avg_logprob is None or avg_logprob >= -1.65)
+                    and (compression_ratio is None or compression_ratio <= COMPRESSION_RATIO_MAX)
+                ):
+                    fallback_kept.append(seg_text)
                 if no_speech_prob is not None and no_speech_prob > NO_SPEECH_PROB_MAX:
                     logger.debug(
                         "Dropping low-confidence segment (no_speech_prob=%.2f > %.2f): %r",
@@ -182,7 +236,6 @@ class LocalWhisperSTT(STTProvider):
                     )
                     dropped += 1
                     continue
-                avg_logprob = getattr(seg, "avg_logprob", None)
                 if avg_logprob is not None and avg_logprob < AVG_LOGPROB_MIN:
                     logger.debug(
                         "Dropping low-confidence segment (avg_logprob=%.2f < %.2f): %r",
@@ -190,7 +243,6 @@ class LocalWhisperSTT(STTProvider):
                     )
                     dropped += 1
                     continue
-                compression_ratio = getattr(seg, "compression_ratio", None)
                 if compression_ratio is not None and compression_ratio > COMPRESSION_RATIO_MAX:
                     logger.debug(
                         "Dropping repetitive/hallucinated segment (compression_ratio=%.2f > %.2f): %r",
@@ -198,8 +250,23 @@ class LocalWhisperSTT(STTProvider):
                     )
                     dropped += 1
                     continue
-                kept.append(seg.text.strip())
-            text = " ".join(kept).strip()
+                kept.append(seg_text)
+            if not kept and fallback_kept and rms >= 0.015:
+                try:
+                    from app.voice.speaker_verify import is_boot_unlocked
+                    if is_boot_unlocked():
+                        kept = fallback_kept
+                        logger.info(
+                            "Boot-unlocked STT recovered Punjabi/Hinglish segment (rms=%.4f): %r",
+                            rms, " ".join(kept),
+                        )
+                except Exception:
+                    pass
+            text = normalize_stt_transcript(" ".join(kept).strip())
+            # Suppress repetitive hallucination loops (e.g. "very, very, very, very...")
+            if re.search(r"\b(\w+)(?:[,\s]+)\1(?:[,\s]+)\1(?:[,\s]+)\1\b", text, re.IGNORECASE):
+                logger.info("Dropping hallucinated repetitive transcript: %r", text)
+                return ""
             logger.debug(
                 "STT result: kept_segments=%d dropped_segments=%d final_transcript=%r",
                 len(kept), dropped, text,
@@ -222,16 +289,34 @@ class LocalWhisperSTT(STTProvider):
 # provider is used instead so NYRA never goes deaf.
 GEMINI_STT_EMPTY_MARKER = "<EMPTY>"
 GEMINI_STT_MIN_RMS = 0.002
-GEMINI_STT_TIMEOUT_SECONDS = 15.0
+GEMINI_STT_TIMEOUT_SECONDS = 4.5  # live replies take 2.5-4.9s; past that, Whisper (~1s) is faster
+
+# After a Gemini STT failure (quota 429, 5xx, network), skip the cloud for
+# this long and transcribe locally straight away, instead of paying the
+# failed round trip again on every utterance (the main cause of slow replies).
+GEMINI_STT_COOLDOWN_SECONDS = 120.0
+_gemini_stt_skip_until = 0.0
 GEMINI_STT_PROMPT = (
-    "Transcribe this audio exactly as spoken. The speaker is talking to his "
-    "voice assistant, whose name is NYRA (wake word: Cyber). He speaks mostly "
-    "Punjabi, sometimes mixed with Hindi or English.\n"
+    "Transcribe this audio strictly and ONLY as spoken. The speaker is talking to their "
+    "voice assistant named NYRA to control a Windows 11 laptop. They speak mostly Majha "
+    "Punjabi, mixed with Hindi and English tech words.\n"
     "Rules:\n"
     "- Write ONLY in Roman script (Latin letters), the way Punjabi is typed "
-    "on WhatsApp, e.g. 'nyra ki haal aa', 'chrome khol de', 'youtube te gaana laa'.\n"
-    "- Keep English words, app names, website names and numbers in English.\n"
-    "- Write the assistant's name as NYRA and the wake word as Cyber.\n"
+    "on WhatsApp, e.g. 'nyra ki haal aa', 'chrome khol de', 'D drive kholo', "
+    "'downloads folder kholo', 'youtube te gaana laa'. Never use Gurmukhi or Devanagari.\n"
+    "- Transcribe ONLY words actually spoken in the audio. NEVER prepend, invent, or guess "
+    "extra words or wake words that were not spoken.\n"
+    "- Write the assistant's name as NYRA only when the speaker actually says it.\n"
+    "- Keep English words, app names, website names, file/folder names and numbers in English.\n"
+    "- Single drive letters stay as ONE capital letter followed by 'drive': 'C drive', "
+    "'D drive', 'E drive' (never 'see drive', 'the drive', 'di drive', 'ee drive').\n"
+    "- Windows folders: Desktop, Downloads, Documents, Pictures, Music, Videos, "
+    "Program Files, Recycle Bin, Control Panel, Task Manager, Settings, File Explorer.\n"
+    "- Apps: Chrome, VS Code (never 'versus code'), Notepad, Calculator, Word, Excel, "
+    "PowerPoint, Spotify, WhatsApp, Telegram, VLC, Zoom, Discord, OBS, Edge, Terminal, winget.\n"
+    "- Action words: kholo, khol de, band karo, chala, search, play, delete, rename, "
+    "copy, move, install, uninstall, volume, brightness, screenshot, lock, shutdown, restart.\n"
+    "- Other words often said: YouTube, Gmail, Google, briefing, email, draft, haan, nahi, yes, no.\n"
     "- Do NOT translate. Do NOT answer the question. Do NOT add anything.\n"
     f"- If there is no clear human speech, output exactly {GEMINI_STT_EMPTY_MARKER}"
 )
@@ -270,7 +355,7 @@ class GeminiSTT(STTProvider):
             model
             or (getattr(settings, "gemini_stt_model", "") or "").strip()
             or settings.gemini_model
-            or "gemini-2.5-flash"
+            or "gemini-3.5-flash-lite"
         )
         self.timeout = timeout if timeout is not None else min(
             float(getattr(settings, "ai_timeout_seconds", GEMINI_STT_TIMEOUT_SECONDS) or GEMINI_STT_TIMEOUT_SECONDS),
@@ -285,6 +370,9 @@ class GeminiSTT(STTProvider):
 
     def _fallback_transcribe(self, audio, initial_prompt, reason: str) -> str:
         logger.warning("Gemini STT unavailable (%s); using local Whisper instead.", reason)
+        global _gemini_stt_skip_until
+        if reason.startswith(("HTTP", "network")):
+            _gemini_stt_skip_until = __import__("time").monotonic() + GEMINI_STT_COOLDOWN_SECONDS
         fb = self._get_fallback()
         try:
             return fb.transcribe(audio, initial_prompt=initial_prompt)
@@ -318,6 +406,8 @@ class GeminiSTT(STTProvider):
 
         if not self.api_key:
             return self._fallback_transcribe(audio, initial_prompt, "GEMINI_API_KEY not set")
+        if _time.monotonic() < _gemini_stt_skip_until:
+            return self._fallback_transcribe(audio, initial_prompt, "cooldown after recent failure")
 
         import httpx
 
@@ -363,8 +453,41 @@ class GeminiSTT(STTProvider):
         text = text.strip().strip('"').strip()
         if not text or GEMINI_STT_EMPTY_MARKER in text:
             text = ""
+        else:
+            text = normalize_stt_transcript(text)
         logger.info("Gemini STT (%s) in %.2fs: %r", self.model, latency, text)
         return text
+
+
+class ElevenLabsSTT(STTProvider):
+    """Opt-in Scribe for command audio, with the local decoder as fallback."""
+
+    _retry_at = 0.0
+
+    def __init__(self) -> None:
+        self._fallback = LocalWhisperSTT()
+
+    def transcribe(self, audio, initial_prompt: str | None = None) -> str:
+        key = settings.elevenlabs_api_key.strip()
+        if key and time.monotonic() >= self._retry_at:
+            try:
+                import httpx
+
+                response = httpx.post(
+                    "https://api.elevenlabs.io/v1/speech-to-text",
+                    headers={"xi-api-key": key},
+                    data={"model_id": "scribe_v2", "tag_audio_events": "false"},
+                    files={"file": ("utterance.wav", _audio_to_wav_bytes(audio), "audio/wav")},
+                    timeout=6.0,
+                )
+                response.raise_for_status()
+                text = response.json()["text"]
+                if isinstance(text, str):
+                    return normalize_stt_transcript(text)
+            except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
+                logger.warning("ElevenLabs STT unavailable (%s); using local Whisper.", type(exc).__name__)
+                type(self)._retry_at = time.monotonic() + 60
+        return self._fallback.transcribe(audio, initial_prompt=initial_prompt)
 
 
 def get_wake_stt_provider() -> STTProvider:
@@ -383,16 +506,16 @@ def get_wake_stt_provider() -> STTProvider:
     # patches/wraps get_stt_provider() keeps working unchanged.
     provider = get_stt_provider()
     wake_size = (getattr(settings, "wake_stt_model_size", "") or "").strip()
-    if isinstance(provider, GeminiSTT):
+    if isinstance(provider, (GeminiSTT, ElevenLabsSTT)):
         # The wake loop transcribes a chunk every few seconds, forever --
         # it must stay local (no per-chunk cloud call, no quota burn, no
         # network latency). Wake phrases are Latin-script names ("NYRA",
         # "Cyber") and wakeword._normalize() keeps only a-z/0-9, so the
-        # wake model is pinned to "en" -- any other script would be
-        # stripped to nothing and could never match.
-        return LocalWhisperSTT(model_size=wake_size or settings.stt_model_size, language="en")
-    if wake_size and isinstance(provider, LocalWhisperSTT) and wake_size != provider.model_size:
-        return LocalWhisperSTT(model_size=wake_size, language=provider.language)
+        # Keep recognition of the configured wake phrase local.
+        return LocalWhisperSTT(model_size=wake_size or settings.stt_model_size, language="en", wake=True)
+    if isinstance(provider, LocalWhisperSTT):
+        size = wake_size or provider.model_size
+        return LocalWhisperSTT(model_size=size, language="en", wake=True)
     return provider
 
 
@@ -402,9 +525,11 @@ def get_stt_provider() -> STTProvider:
         return LocalWhisperSTT()
     if provider == "gemini":
         return GeminiSTT()
+    if provider == "elevenlabs":
+        return ElevenLabsSTT()
     raise SpeechToTextError(
         f"Unknown or not-yet-implemented STT_PROVIDER '{provider}'. "
-        "Supported: 'local' (faster-whisper) and 'gemini'."
+        "Supported: 'local' (faster-whisper), 'gemini', and 'elevenlabs'."
     )
 
 

@@ -67,7 +67,7 @@ def _isolate_env(monkeypatch):
     monkeypatch.setattr(BrainConversationAIProvider, "is_configured", lambda self: False)
     reset_conversation_session()
     FirstWakeGreeter.reset_process_state()
-    voice_state.set_state(VoiceState.STANDBY)
+    voice_state.reset()  # also clears a stale "interrupted" flag from other files
     conversation_state.reset()
     yield
     reset_conversation_session()
@@ -171,8 +171,10 @@ def test_greeting_response_busy_enters_active_conversation():
     assert still is True
     assert session.is_active() is True
     assert tts.spoken == [GREETING_BUSY_REPLY]
-    assert "Achha, samajh gayi" in GREETING_BUSY_REPLY
-    assert "Hun dasso, ki karna aa?" in GREETING_BUSY_REPLY
+    # Wording moved to Majha Punjabi ("Changa, samajh gayi ... ki karna?");
+    # the intent stays: acknowledge the busy day, then ask what to do.
+    assert "samajh gayi" in GREETING_BUSY_REPLY
+    assert "ki karna" in GREETING_BUSY_REPLY
 
 
 def test_black_hole_explanation_and_multi_turn_follow_ups():
@@ -263,7 +265,7 @@ def test_casual_tired_empathy_and_capabilities():
         session=session,
     )
     assert tts.spoken[-1] == CAPABILITIES_REPLY
-    assert "Main NYRA haan" in CAPABILITIES_REPLY
+    assert "ਮੈਂ ਨਾਇਰਾ ਆਂ" in CAPABILITIES_REPLY  # intro is now in Gurmukhi
     assert session.is_active() is True
 
 
@@ -361,14 +363,23 @@ def test_explicit_exit_phrases_terminate_conversation_session(exit_phrase):
 # =====================================================================
 
 @pytest.mark.parametrize("wake_phrase", [
-    "nyra", "hey nyra", "nyra wake up",
-    "cyber", "hey cyber", "cyber wake up",
+    "Nyra wake up", "nyra wake up", "naira wake up", "laira wake up", "ryder wake up", "myra wake up",
 ])
 def test_all_six_wake_words_remain_functional(wake_phrase):
     from app.voice.wakeword import VARIANT_PHRASES, phrase_detected
 
-    configured = ["cyber wake up", "hey cyber", "cyber", "nyra", "nyra wake up"]
+    configured = ["nyra wake up"]
     assert phrase_detected(wake_phrase, configured, VARIANT_PHRASES) is True
+
+
+@pytest.mark.parametrize("wake_phrase", [
+    "nyra", "hey nyra", "cyber", "hey cyber", "verify my voice", "verify my",
+])
+def test_standalone_non_wake_words_rejected_phase1(wake_phrase):
+    from app.voice.wakeword import VARIANT_PHRASES, phrase_detected
+
+    configured = ["nyra wake up"]
+    assert phrase_detected(wake_phrase, configured, VARIANT_PHRASES) is False
 
 
 

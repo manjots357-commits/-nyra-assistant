@@ -278,7 +278,7 @@ def test_first_wake_turn_passes_empty_initial_prompt_to_stt():
 def test_local_whisper_stt_uses_biased_prompt_by_default_and_none_when_empty():
     """LocalWhisperSTT.transcribe:
     - initial_prompt=None (default) -> whisper_prompt='NYRA, Cyber.'
-    - initial_prompt='' -> whisper_prompt=None (unbiased)
+    - initial_prompt='' -> COMMAND_STT_PROMPT (command vocabulary)
     """
     stt = LocalWhisperSTT(model_size="base")
     mock_model = MagicMock()
@@ -301,13 +301,15 @@ def test_local_whisper_stt_uses_biased_prompt_by_default_and_none_when_empty():
     # 3. Empty string (called by conversation turn)
     stt.transcribe(audio, initial_prompt="")
     _, kwargs3 = mock_model.transcribe.call_args
-    assert kwargs3.get("initial_prompt") is None
+    # empty string -> command vocabulary (COMMAND_STT_PROMPT), not the wake bias
+    from app.voice.stt import COMMAND_STT_PROMPT
+    assert kwargs3.get("initial_prompt") == COMMAND_STT_PROMPT
 
 
 def test_wakeword_provider_calls_stt_transcribe_with_default_biased_prompt():
     """WhisperWakeWordProvider.listen_once calls stt.transcribe(window) without
     overriding initial_prompt, ensuring the wake-word bias is preserved."""
-    fake_stt = FakeSTTWithPromptRecording(transcript="nyra")
+    fake_stt = FakeSTTWithPromptRecording(transcript="nyra wake up")
 
     import numpy as np
     fake_chunk = np.zeros(48000, dtype=np.float32)

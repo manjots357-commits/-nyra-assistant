@@ -116,8 +116,9 @@ def _normalize_phone(phone: str) -> str:
     # Remove leading +
     if cleaned.startswith("+"):
         cleaned = cleaned[1:]
-    # If starts with 0, assume Indian number
-    if cleaned.startswith("0") and len(cleaned) == 10:
+    # Indian trunk prefix: "0" + 10-digit mobile (11 digits) -> 91 + mobile.
+    # (Was checking len == 10, so "08699151586" was never converted.)
+    if cleaned.startswith("0") and len(cleaned) == 11:
         cleaned = "91" + cleaned[1:]
     # If 10 digits, assume Indian
     if len(cleaned) == 10 and cleaned[0] in "6789":

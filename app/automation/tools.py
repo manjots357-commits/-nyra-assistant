@@ -200,6 +200,15 @@ def open_project_in_vscode(name: str) -> str:
     try:
         subprocess.Popen(argv, shell=False)
     except OSError as exc:
+        from app.windows.launcher import _resolve_vscode_executable
+
+        resolved = _resolve_vscode_executable()
+        if resolved and resolved != argv[0]:
+            try:
+                subprocess.Popen([resolved, str(path)], shell=False)
+                return str(path)
+            except OSError as exc2:
+                raise AutomationError(f"Could not launch VS Code: {exc2}") from exc2
         raise AutomationError(f"Could not launch VS Code: {exc}") from exc
     return str(path)
 

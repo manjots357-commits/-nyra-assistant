@@ -308,9 +308,9 @@ def test_open_application_still_rejects_unknown_and_dangerous_names():
 
 # --------------------------- wake-phrase default drift fix ---------------------------
 
-def test_wake_phrase_default_is_cyber_wake_up(monkeypatch):
+def test_wake_phrase_default_is_nyra_wake_up(monkeypatch):
     monkeypatch.delenv("WAKE_PHRASE", raising=False)
-    assert Settings().wake_phrase == "cyber wake up"
+    assert Settings().wake_phrase == "nyra wake up"
 
 
 def test_wake_phrase_explicit_override_still_wins(monkeypatch):
@@ -321,7 +321,7 @@ def test_wake_phrase_explicit_override_still_wins(monkeypatch):
 
 def test_wake_phrase_blank_env_falls_back_to_default(monkeypatch):
     monkeypatch.setenv("WAKE_PHRASE", "")
-    assert Settings().wake_phrase == "cyber wake up"
+    assert Settings().wake_phrase == "nyra wake up"
     monkeypatch.delenv("WAKE_PHRASE", raising=False)
 
 

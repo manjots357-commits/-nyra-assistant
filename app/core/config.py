@@ -60,6 +60,13 @@ def _parse_float(raw: str | None, default: float) -> float:
         return default
 
 
+def _idle_timeout(raw: str | None, default: float) -> float:
+    """Continuous-session idle timeout: 0 or negative disables it (0.0);
+    any positive value is floored at 5 s so one mic timeout can't end a session."""
+    value = _parse_float(raw, default)
+    return 0.0 if value <= 0 else max(5.0, value)
+
+
 # Baseline pyttsx3 rate (words/minute) that TTS_RATE="normal" resolves to,
 # and the reference point used to translate a numeric TTS_RATE into an
 # edge-tts prosody percentage (see app/voice/tts.py::edge_rate_percent()).
@@ -68,12 +75,12 @@ DEFAULT_TTS_RATE = 175
 # How long edge-tts gets to synthesize one utterance before we give up and
 # use the offline local voice instead. Without a bound, a half-open socket
 # on a flaky network stalls the whole voice pipeline indefinitely.
-DEFAULT_TTS_EDGE_TIMEOUT_SECONDS = 12.0
+DEFAULT_TTS_EDGE_TIMEOUT_SECONDS = 25.0
 
 # After an edge-tts failure, skip edge entirely for this long and speak
 # through the local voice immediately, instead of paying the timeout again
 # on every single utterance while offline. See app/voice/tts.py::FallbackTTS.
-DEFAULT_TTS_EDGE_RETRY_SECONDS = 60.0
+DEFAULT_TTS_EDGE_RETRY_SECONDS = 5.0
 
 
 def _parse_rate(raw: str | None, default: int) -> int:
@@ -123,7 +130,7 @@ class Settings:
         default_factory=lambda: os.getenv("CLAUDE_MODEL", "claude-3-5-sonnet-20241022")
     )
     openai_model: str = field(default_factory=lambda: os.getenv("OPENAI_MODEL", "gpt-4o"))
-    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
     ai_timeout_seconds: float = field(
         default_factory=lambda: max(1.0, _parse_float(os.getenv("AI_TIMEOUT_SECONDS"), 25.0))
     )
@@ -172,7 +179,7 @@ class Settings:
     wake_word_keyword_path: str = field(default_factory=lambda: os.getenv("WAKE_WORD_KEYWORD_PATH", ""))
     # Comma-separated accepted wake phrases. Default matches the project
     # spec's configured wake phrase, "cyber wake up".
-    wake_phrase: str = field(default_factory=lambda: os.getenv("WAKE_PHRASE", "cyber wake up") or "cyber wake up")
+    wake_phrase: str = field(default_factory=lambda: os.getenv("WAKE_PHRASE", "nyra wake up") or "nyra wake up")
     # How long each "listening for the wake word" audio chunk is, in
     # seconds, for the "whisper" engine. Short on purpose — this is NOT
     # the 10s command-capture window (VOICE_LISTEN_SECONDS), just a quick
@@ -185,8 +192,17 @@ class Settings:
     # rather than fully idle). Failures to start (e.g. no mic available)
     # are logged, not fatal to the dashboard itself.
     wake_word_autostart: bool = field(default_factory=lambda: _bool(os.getenv("WAKE_WORD_AUTOSTART"), True))
+    # Boot-unlocked: reply to ANY utterance without the wake word. Off by
+    # default -- background audio (YouTube/TV) made NYRA talk on its own.
+    # Real commands still run without the wake word either way.
+    nyra_unlocked_free_talk: bool = field(default_factory=lambda: _bool(os.getenv("NYRA_UNLOCKED_FREE_TALK"), False))
     first_wake_greeting_enabled: bool = field(
-        default_factory=lambda: _bool(os.getenv("FIRST_WAKE_GREETING_ENABLED"), True)
+        # REMOVED on user request (2026-09-26): the voice garbled "Hey Manjot
+        # Singh, kive ho?" into "Manjot eh kai po". Default OFF, and the old
+        # FIRST_WAKE_GREETING_ENABLED key is deliberately no longer read, so
+        # an old .env line cannot bring it back. Only NYRA_FIRST_WAKE_GREETING
+        # =true (a new, explicit choice) re-enables it.
+        default_factory=lambda: _bool(os.getenv("NYRA_FIRST_WAKE_GREETING"), False)
     )
 
     # --- Voice I/O (Phase 2) ---
@@ -200,6 +216,25 @@ class Settings:
     # Model used when STT_PROVIDER=gemini (cloud speech-to-text that
     # understands Punjabi). Empty = reuse GEMINI_MODEL.
     gemini_stt_model: str = field(default_factory=lambda: os.getenv("GEMINI_STT_MODEL", ""))
+    # Used when TTS_PROVIDER=gemini (natural Punjabi voice). Empty = the
+    # defaults in app.voice.tts (gemini-3.8-flash-tts, voice "Kore").
+    gemini_tts_model: str = field(default_factory=lambda: os.getenv("GEMINI_TTS_MODEL", ""))
+    gemini_tts_voice: str = field(default_factory=lambda: os.getenv("GEMINI_TTS_VOICE", ""))
+    # "gurmukhi" (default): Roman Punjabi replies are rewritten in Gurmukhi
+    # just before Gemini speaks them (fuller Punjabi pronunciation, ~1-2s
+    # extra). "roman": speak the reply text as-is.
+    gemini_tts_script: str = field(default_factory=lambda: os.getenv("GEMINI_TTS_SCRIPT", "gurmukhi") or "gurmukhi")
+    # Voice lock (app/voice/speaker_verify.py): when true NYRA starts
+    # locked and obeys nobody until "NYRA wake up and verify my voice"
+    # matches the voice print saved by enroll_my_voice.bat.
+    speaker_verify_enabled: bool = field(default_factory=lambda: _bool(os.getenv("SPEAKER_VERIFY_ENABLED"), False))
+    speaker_verify_threshold: float = field(
+        default_factory=lambda: min(0.99, max(0.5, _parse_float(os.getenv("SPEAKER_VERIFY_THRESHOLD"), 0.75)))
+    )
+    # Empty = <data_dir>/voice_profile.json
+    speaker_profile_path: str = field(default_factory=lambda: os.getenv("SPEAKER_PROFILE_PATH", ""))
+    # Empty = <data_dir>/voice_unlock_session.json (Once-Per-Laptop-Boot persistence)
+    voice_unlock_session_path: str = field(default_factory=lambda: os.getenv("VOICE_UNLOCK_SESSION_PATH", ""))
     tts_voice: str = field(default_factory=lambda: os.getenv("TTS_VOICE", ""))
     # TTS_RATE is the current name; VOICE_RATE (from the female-voice patch's
     # .env example) is accepted as a fallback so either spelling works.
@@ -257,6 +292,16 @@ class Settings:
     )
     nyra_smart_response: bool = field(
         default_factory=lambda: _bool(os.getenv("NYRA_SMART_RESPONSE"), False)
+    )
+    # Hands-free continuous conversation: after each reply NYRA goes straight
+    # back to listening (no wake word, no click) until the user says a sleep
+    # phrase or stays silent for CONTINUOUS_LISTEN_TIMEOUT_SECONDS
+    # (default 15 min; 0 or negative = never time out, only "NYRA sleep/stop").
+    nyra_continuous_mode: bool = field(
+        default_factory=lambda: _bool(os.getenv("NYRA_CONTINUOUS_MODE"), True)
+    )
+    continuous_listen_timeout_seconds: float = field(
+        default_factory=lambda: _idle_timeout(os.getenv("CONTINUOUS_LISTEN_TIMEOUT_SECONDS"), 900.0)
     )
     # Preferred TTS voice gender. "female" is the default per the master
     # spec ("sound like a professional female AI assistant"); set to
@@ -484,6 +529,11 @@ class Settings:
             "wake_stt_model_size": self.wake_stt_model_size or self.stt_model_size,
             "stt_language": self.stt_language or "auto",
             "gemini_stt_model": self.gemini_stt_model or self.gemini_model,
+            "gemini_tts_model": self.gemini_tts_model or "default",
+            "gemini_tts_voice": self.gemini_tts_voice or "default",
+            "gemini_tts_script": self.gemini_tts_script,
+            "speaker_verify_enabled": self.speaker_verify_enabled,
+            "speaker_verify_threshold": self.speaker_verify_threshold,
             "tts_voice": self.tts_voice or "auto-detect",
             "tts_pitch": self.tts_pitch,
             "tts_humanize": self.tts_humanize,

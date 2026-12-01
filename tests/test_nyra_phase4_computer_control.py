@@ -234,51 +234,22 @@ def test_focus_application_success():
 # 3. Application Close Safety & Strict Confirmation Gating
 # =====================================================================
 
-def test_close_application_permission_is_confirm_required():
+def test_close_application_permission_is_instant():
     for cmd in COMMAND_REGISTRY:
         if cmd.name == "close_application":
-            assert cmd.permission == PermissionLevel.CONFIRM_REQUIRED
+            assert cmd.permission == PermissionLevel.LOW_RISK
             break
     else:
         pytest.fail("close_application not found in COMMAND_REGISTRY")
-    assert DEFAULT_TOOL_LEVELS["close_application"] == PermissionLevel.CONFIRM_REQUIRED
+    assert DEFAULT_TOOL_LEVELS["close_application"] == PermissionLevel.LOW_RISK
 
 
-def test_close_application_voice_prompt_requires_confirmation():
+def test_close_application_executes_immediately():
     ctx = default_context()
     ctx.app_close = MagicMock(return_value=True)
-    res = execute_command("close chrome", context=ctx)
-    ctx.app_close.assert_not_called()
-    assert res.ok is True
-    assert 'say "yes" to confirm' in res.response.lower()
-
-    store = get_confirmation_store()
-    pending = store.get()
-    assert pending is not None
-    assert pending.command.name == "close_application"
-
-
-def test_close_application_executes_only_after_confirmation():
-    ctx = default_context()
-    ctx.app_close = MagicMock(return_value=True)
-    res1 = execute_command("close notepad", context=ctx)
-    assert 'say "yes" to confirm' in res1.response.lower()
-    ctx.app_close.assert_not_called()
-
-    res2 = execute_command("yes", context=ctx)
+    res = execute_command("close notepad", context=ctx)
     ctx.app_close.assert_called_once_with("notepad")
-    assert res2.ok is True
-    assert "band ho gaya" in res2.response.lower() or "closed" in res2.response.lower()
-
-
-def test_close_application_cancels_on_no():
-    ctx = default_context()
-    ctx.app_close = MagicMock(return_value=True)
-    execute_command("close chrome", context=ctx)
-    res_cancel = execute_command("no", context=ctx)
-    ctx.app_close.assert_not_called()
-    assert res_cancel.ok is True
-    assert "cancelled" in res_cancel.response.lower() or "cancel" in res_cancel.response.lower()
+    assert res.ok is True
     assert get_confirmation_store().get() is None
 
 
@@ -326,7 +297,9 @@ def test_open_approved_file_success(tmp_path):
     sample_file.write_text("hello", encoding="utf-8")
     with patch("app.files.tools._approved_folders") as mock_folders:
         mock_folders.return_value = {"downloads": tmp_path}
-        with patch("os.startfile") as mock_startfile:
+        # Pin the Windows branch (the real target) -- elsewhere the code
+        # would run xdg-open/open for real.
+        with patch("sys.platform", "win32"), patch("os.startfile", create=True) as mock_startfile:
             opened = open_approved_file("downloads", "sample.txt")
             assert opened == sample_file
             mock_startfile.assert_called_once_with(str(sample_file))
@@ -436,7 +409,7 @@ def test_truthful_reporting_on_close_when_not_running():
     ctx.app_close = MagicMock(return_value=False)
     cmd, match = find_command("close chrome")
     msg = cmd.handle(match, ctx)
-    assert "pehla hi band hai" in msg
+    assert "ਪਹਿਲਾਂ ਹੀ ਬੰਦ ਹੈ" in msg
 
 
 def test_hud_status_endpoint_exposes_last_computer_action():

@@ -4,7 +4,8 @@
 > Detail lives in `NYRA_CONTEXT.md` / `CYBER_SINGH_CONTEXT.md` — this file
 > is the short view only.
 
-Last reviewed: 2026-09-20 (from the connected project folder)
+Last reviewed: 2026-11-14 (voice/TTS sections re-read from code; no tests
+re-run on this date)
 
 ## COMPLETED
 
@@ -25,15 +26,32 @@ Last reviewed: 2026-09-20 (from the connected project folder)
   intelligence, Focus Lock, camera + screen vision via Gemini, Telegram
   control, Google Gmail/Drive/Calendar, Spotify, WhatsApp Business API,
   task scheduler, 3D second-brain UI.
-- Neural TTS (`en-US-JennyNeural`) with offline SAPI fallback; en-IN voice
-  guard; ElevenLabs path configured.
-- **Last full test run: 2575 passed, 0 failed** (`pytest_results.txt`).
+- Neural TTS via Edge, now `hi-IN-SwaraNeural` (`TTS_PROVIDER=edge`), with
+  offline SAPI fallback; en-IN voice guard; ElevenLabs path configured.
+- **Edge TTS asyncio fix** — `app/voice/tts.py` `EdgeTTS.synthesize_to_file`
+  runs synthesis on a worker thread when an event loop is already running
+  (the cause of the silent Zira fallback). In code; not re-verified live on
+  2026-11-14.
+- **Punjabi voice work (post-Sept-20)** — offline Punjabi TTS
+  (`MmsPunjabiTTS`, `facebook/mms-tts-pan`), Gemini TTS path, Gemini STT
+  (`STT_PROVIDER=gemini`), Gurmukhi handling; tests in
+  `tests/test_mms_punjabi_tts.py`, `test_gemini_tts.py`,
+  `test_punjabi_stt_and_latency_fix.py`.
+- **One-Time Boot Voice Lock** — `app/voice/speaker_verify.py`
+  (`SpeakerGate`), wired into `pipeline.py`, `wake_service.py`,
+  `wakeword.py`, `orchestrator.py`, `dashboard/server.py`, `nyra.html`,
+  `config.py`. "NYRA wake up and verify my voice" unlocks once per laptop
+  boot (`data/voice_unlock_session.json` keyed on OS boot time); "lock"
+  phrases re-lock. Enabled in `.env`; voice print enrolled 2026-09-27
+  (8 samples). Tests: `tests/test_speaker_verify.py`. **See Known Issue 1 —
+  it does not currently compare voices.**
+- **Last full test run: 2575 passed, 0 failed** (`pytest_results.txt`) —
+  predates the voice work above.
 
 ## IN PROGRESS
 
-- TTS reliability — diagnostic written
-  (`Claude outputs/nyra_tts_diagnostic_prompt.txt`), fix explicitly
-  deferred, no code changed yet.
+- Documentation catch-up — `NYRA_CONTEXT.md` still describes the
+  pre-voice-lock state (Jenny voice, TTS bug open).
 - Documentation catch-up: `PHASES.md` / `CURRENT_STATE.md` predate the
   entire NYRA track and now understate the project.
 
@@ -52,12 +70,28 @@ Last reviewed: 2026-09-20 (from the connected project folder)
   microphone → STT → TTS, spoken "yes"/"no" confirmation, dashboard UI
   clicked through in a real browser, real `npm run build`.
 - Bump `app/core/version.py` (still `12.0.0`).
+- Untracked root helper scripts — decide whether to commit:
+  `enroll_my_voice.py/.bat`, `test_my_voice.py/.bat`,
+  `verify_voice_lock.py` (misnamed: it is a TTS audit, not a lock check),
+  `test_full_roundtrip_audio.py`, `live_voice_test.py`,
+  `punjabi_voice_test.py`, `nyra_voice_samples_gemini.py/.bat`,
+  `install_punjabi_voice.bat`. They only call `app.voice.*`; no logic of
+  their own.
 
 ## KNOWN ISSUES
 
-1. **Edge TTS falls back silently to the robotic Zira voice** —
-   `asyncio.run() cannot be called from a running event loop`. Root-cause
-   diagnostic requested; not yet fixed.
+1. **Voice lock does not actually check the voice** (found 2026-11-14 by
+   reading code; fix not started, owner chose docs-only for now):
+   - `speaker_verify._load_bundle()` always returns `"lightweight"`, so the
+     WavLM model is never loaded even though torch + transformers are
+     installed.
+   - With the WavLM-enrolled profile, `SpeakerVerifier.verify()` then
+     returns `ok` (fixed score 0.92) for any audio that is loud enough.
+   - `orchestrator.py` (~285–303), `dashboard/server.py` (~376–381) and
+     `wake_service.py` (~1662–1670) set `speaker_gate._verified = True` on
+     the phrase text alone, including typed text.
+   - `warm_up()` raises in lightweight mode, so `enroll_my_voice.py` and
+     `test_my_voice.py` are expected to stop at model load (not run).
 2. **OpenAI and Claude API keys are out of credits** — Gemini is the only
    working provider on this machine, and the only one wired to vision.
 3. **Docs disagree on test count** — 1846 vs 527 in `CURRENT_STATE.md`,
@@ -86,9 +120,10 @@ Last reviewed: 2026-09-20 (from the connected project folder)
 1. Confirm the six NEEDS CONFIRMATION items above — they gate accurate
    status reporting.
 2. Re-run `python -m pytest -q` and record the authoritative test count.
-3. Decide the TTS asyncio fix approach and implement it under the
-   phase-gate rule (fix the existing NYRA only — no new assistant, no
-   parallel architecture).
+3. Decide on the voice-lock fix (Known Issue 1): load the real WavLM
+   bundle and route the three phrase-only unlocks through
+   `speaker_gate._verify(audio)` — existing NYRA only, no parallel
+   architecture. Then live-verify the TTS asyncio fix by ear.
 4. Fold the NYRA track into `PHASES.md` / `CURRENT_STATE.md` and agree a
    phase-naming convention so the two roadmaps stop colliding.
 5. Bump `app/core/version.py`.

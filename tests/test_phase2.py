@@ -173,6 +173,17 @@ def test_voice_state_transitions_and_error():
     assert snap["last_error"] == "boom"
 
 
+def test_voice_state_error_settles_back_to_standby(monkeypatch):
+    import app.voice.state as state_mod
+
+    holder = VoiceStateHolder()
+    holder.set_error("boom")
+    monkeypatch.setattr(state_mod, "ERROR_HOLD_SECONDS", -1.0)
+    snap = holder.snapshot()
+    assert snap["state"] == VoiceState.STANDBY.value
+    assert snap["last_error"] == "boom"
+
+
 # --------------------------- pipeline tests ---------------------------
 
 def test_pipeline_happy_path():

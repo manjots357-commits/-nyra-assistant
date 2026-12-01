@@ -293,7 +293,7 @@ class TestTelegramCommandHandlers:
             mock_get.return_value = mock_bot
             m = cmd.match("telegram status")
             result = cmd.handle(m, ctx)
-        assert "chal reha" in result
+        assert "ਚੱਲ ਰਿਹਾ" in result
 
     def test_telegram_status_stopped(self):
         ctx = _make_ctx()
@@ -307,7 +307,7 @@ class TestTelegramCommandHandlers:
             mock_get.return_value = mock_bot
             m = cmd.match("telegram status")
             result = cmd.handle(m, ctx)
-        assert "band" in result
+        assert "ਬੰਦ" in result
 
 
 # ---------------------------------------------------------------------------

@@ -145,6 +145,45 @@ CANONICAL_PHRASES: list[tuple[str, str]] = [
     ("type hello in username field", "browser_safe_fill"),
     # Phase 6: Universal Knowledge + Web Intelligence
     ("research quantum computing", "web_research"),
+    # --- 2026-09-25: NYRA phases 1-10 + voice fix rounds (were missing) ---
+    ("camera vekh", "eyes_look"),
+    ("screen vekh", "watch_screen"),
+    ("telegram chalu kar", "telegram_start"),
+    ("telegram band kar", "telegram_stop"),
+    ("telegram status", "telegram_status"),
+    ("email padh", "email_inbox"),
+    ("email kinni", "email_count"),
+    ("email search invoice", "email_search"),
+    ("email bhej test@example.com subject Hello", "email_send"),
+    ("drive files", "drive_list"),
+    ("drive search report", "drive_search"),
+    ("drive storage", "drive_storage"),
+    ("google status", "google_status"),
+    ("brain dikhaa", "brain_show"),
+    ("brain status", "brain_status"),
+    ("calendar events", "calendar_events"),
+    ("ajj da schedule", "calendar_today"),
+    ("calendar vich event bana meeting tomorrow 3pm", "calendar_create"),
+    ("youtube te cyber singh search karo", "youtube_search"),
+    ("ki gaana chal reha", "spotify_current"),
+    ("spotify play", "spotify_play"),
+    ("spotify pause", "spotify_pause"),
+    ("next gaana", "spotify_next"),
+    ("pichla gaana", "spotify_previous"),
+    ("arijit singh chalaa", "spotify_search_play"),
+    ("spotify volume 70", "spotify_volume"),
+    ("recently played", "spotify_recent"),
+    ("spotify connection", "spotify_connection"),
+    ("whatsapp bhej +919876543210 hello ji", "whatsapp_send"),
+    ("whatsapp status", "whatsapp_status"),
+    ("scheduled tasks", "scheduler_list"),
+    ("schedule task reminder at 9am email check", "scheduler_create"),
+    ("task cancel abc123", "scheduler_cancel"),
+    ("scheduler start", "scheduler_start"),
+    ("scheduler stop", "scheduler_stop"),
+    ("focus mode 30 minutes", "focus_start"),
+    ("focus off", "focus_stop"),
+    ("focus status", "focus_status"),
 ]
 
 
@@ -222,6 +261,8 @@ _KNOWN_ENV_VAR_NAMES = {
     "port": "CYBER_PORT",
     "dashboard_token": "CYBER_DASHBOARD_TOKEN",
     "voice_volume": "TTS_VOLUME",  # VOICE_VOLUME is only the legacy fallback name
+    # 2026-09-26: greeting removed on request; old key retired on purpose.
+    "first_wake_greeting_enabled": "NYRA_FIRST_WAKE_GREETING",
 }
 
 # Fields that are genuinely internal/derived and have NO env var by
@@ -291,7 +332,9 @@ def test_no_registry_command_is_confirm_required_or_high_risk():
     _confirm_required_names = {
         "episode_publish_request",
         "episode_publish_platform_request",
-        "close_application",
+        # 2026-09-25: send a message AS the user -> spoken "haan" first.
+        "email_send",
+        "whatsapp_send",
     }
     for command in COMMAND_REGISTRY:
         if command.name in _confirm_required_names:

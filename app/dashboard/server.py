@@ -13,11 +13,14 @@ Security notes (Phase 1 scope):
 from __future__ import annotations
 
 import asyncio
+import mimetypes
+import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from pydantic import BaseModel
@@ -29,15 +32,25 @@ from app.core.database import clear_activity, init_db, log_activity, recent_acti
 from app.core.logging_setup import get_logger
 from app.core.system_status import get_system_status
 from app.core.version import __version__
+from app.dashboard.hud import Effect, Reactor, ReactorSize, ReactorSpeed, Theme
 from app.voice.conversation_state import conversation_state
 from app.voice.errors import VoiceError
 from app.voice.microphone import list_input_devices, resolve_device_index
 from app.voice.pipeline import _build_response, run_voice_test
 from app.voice.state import voice_state
 from app.voice.tts import resolve_selected_voice_summary
-from app.voice.wake_service import wake_word_service
+from app.voice.wake_service import begin_continuous_session, wake_word_service
 from app.voice.wake_state import wake_word_state
-from app.voice.wakeword import VARIANT_PHRASES, _parse_phrases
+from app.voice.wakeword import VARIANT_PHRASES, _parse_phrases, is_continuous_mode, set_continuous_mode
+
+
+def _was_not_understood(voice: dict) -> bool:
+    try:
+        from app.ai.conversation import AMBIGUOUS_REPLY
+
+        return (voice.get("last_response") or "").strip() == AMBIGUOUS_REPLY
+    except Exception:
+        return False
 
 logger = get_logger("dashboard")
 
@@ -54,41 +67,51 @@ async def lifespan(_app: FastAPI):
     logger.info("CYBER AI dashboard starting on %s:%s", settings.host, settings.port)
     logger.info("Dashboard token (keep private): %s", settings.dashboard_token)
 
-    if settings.wake_word_autostart:
-        try:
-            from app.voice.stt import warm_up_stt_models_in_background
+    # Launch background services in a separate daemon thread so Uvicorn binds
+    # to the socket and accepts HTTP connections immediately without blocking.
+    def _start_background_services():
+        if settings.wake_word_autostart:
+            try:
+                # Load Whisper before the first "Naira wake up" (live run
+                # 2026-11-30: a cold 'tiny' load swallowed the first wake phrase).
+                from app.voice.stt import warm_up_stt_models_in_background
 
-            warm_up_stt_models_in_background()
-        except Exception as exc:  # warm-up is an optimisation only
-            logger.warning("STT warm-up could not start: %s", exc)
-        try:
-            wake_word_service.start()
-        except VoiceError as exc:
-            # Never let a wake-word startup failure (e.g. no mic, missing
-            # optional dependency) prevent the dashboard itself from
-            # coming up -- log it and let the user start it manually
-            # from the dashboard (or fix .env) once they've seen why.
-            logger.warning("Wake-word autostart failed (dashboard still starting): %s", exc)
+                warm_up_stt_models_in_background()
+            except Exception as exc:  # optimisation only
+                logger.warning("STT warm-up could not start: %s", exc)
+            try:
+                wake_word_service.start()
+            except Exception as exc:
+                logger.warning("Wake-word autostart failed (dashboard still running): %s", exc)
 
-    # --- Phase 4: Telegram bot autostart ---
-    _telegram_bot = None
-    if settings.telegram_autostart:
-        try:
-            from app.telegram.bot import get_telegram_bot, is_configured as _tg_configured
-            if _tg_configured():
-                _telegram_bot = get_telegram_bot()
-                result = _telegram_bot.start()
-                logger.info("Telegram bot autostart: %s", result)
-        except Exception as exc:
-            logger.warning("Telegram bot autostart failed (dashboard still starting): %s", exc)
+        if settings.telegram_autostart:
+            try:
+                from app.telegram.bot import get_telegram_bot, is_configured as _tg_configured
+                if _tg_configured():
+                    bot = get_telegram_bot()
+                    result = bot.start()
+                    logger.info("Telegram bot autostart: %s", result)
+            except Exception as exc:
+                logger.warning("Telegram bot autostart failed (dashboard still running): %s", exc)
+
+    threading.Thread(target=_start_background_services, daemon=True, name="nyra-bg-services").start()
 
     yield
 
     if wake_word_service.is_running():
-        wake_word_service.stop()
-    # Gracefully stop Telegram bot on shutdown
-    if _telegram_bot and _telegram_bot.running:
-        _telegram_bot.stop()
+        try:
+            wake_word_service.stop()
+        except Exception as exc:
+            logger.warning("Error stopping wake-word service: %s", exc)
+
+    try:
+        from app.telegram.bot import get_telegram_bot, is_configured as _tg_configured
+        if _tg_configured():
+            bot = get_telegram_bot()
+            if bot.running:
+                bot.stop()
+    except Exception:
+        pass
 
 
 app = FastAPI(title="CYBER AI", version=__version__, lifespan=lifespan)
@@ -113,12 +136,25 @@ async def health() -> dict:
 
 
 def _status_payload() -> dict:
+    from app.dashboard.hud import snapshot as hud_snapshot
+    from app.dashboard.media import android_ready, latest_media
+    from app.image.tools import get_image_provider
+
     sys_status = get_system_status()
     voice = voice_state.snapshot()
     wake = wake_word_state.snapshot()
     mic_active = voice["state"] == "LISTENING" or (wake["enabled"] and voice["state"] == "STANDBY")
     return {
         "ai_status": voice["state"],
+        "hud": hud_snapshot(),
+        "hud_media": latest_media(),
+        "hud_tools": {
+            "image": settings.image_provider.lower() == "gemini" and get_image_provider().is_configured(),
+            "android": android_ready(),
+        },
+        # True while NYRA's last reply was "didn't understand" -- lets the
+        # HUD orb show red for "not understood" from real backend state.
+        "not_understood": _was_not_understood(voice),
         "microphone": "ACTIVE" if mic_active else "OFF",
         "wake_word": "ON" if wake["enabled"] else "OFF",
         "voice": voice,
@@ -130,6 +166,7 @@ def _status_payload() -> dict:
         "ai_provider": _ai_provider_status(),
         "checks": _system_checks(sys_status, wake, voice),
         "wake_phrases": _parse_phrases(settings.wake_phrase) + list(VARIANT_PHRASES),
+        "continuous": _continuous_payload(),
         "last_computer_action": (
             __import__("app.windows.actions", fromlist=["get_action_executor"])
             .get_action_executor()
@@ -153,6 +190,11 @@ def _status_payload() -> dict:
             __import__("app.memory.manager", fromlist=["get_memory_hud_status"])
             .get_memory_hud_status()
         ),
+        "speaker_verified": (
+            __import__("app.voice.speaker_verify", fromlist=["is_boot_unlocked"]).is_boot_unlocked()
+            if hasattr(__import__("app.voice.speaker_verify", fromlist=["is_boot_unlocked"]), "is_boot_unlocked")
+            else False
+        ),
     }
 
 
@@ -161,6 +203,24 @@ async def status(request: Request) -> dict:
     _check_token(request)
     return _status_payload()
 
+
+
+@app.get("/api/avatar/speech")
+async def avatar_speech(request: Request) -> StreamingResponse:
+    _check_token(request)
+
+    async def levels():
+        previous = None
+        while True:
+            level = voice_state.playback_level()
+            if level != previous:
+                yield f"{level}\n"
+                previous = level
+            await asyncio.sleep(0.035)
+
+    return StreamingResponse(
+        levels(), media_type="text/plain", headers={"Cache-Control": "no-store"}
+    )
 
 
 def _system_checks(sys_status: dict, wake: dict, voice: dict) -> list:
@@ -198,6 +258,11 @@ def _system_checks(sys_status: dict, wake: dict, voice: dict) -> list:
         {"label": "Web Intelligence", "state": "Ready", "ok": True},
         {"label": "Personal Memory", "state": "Ready", "ok": True},
         {"label": "System resources", "state": "High load" if resources_high else "Normal", "ok": not resources_high},
+        {
+            "label": "Voice Lock",
+            "state": "Verified (Manjot Singh)" if (__import__("app.voice.speaker_verify", fromlist=["is_boot_unlocked"]).is_boot_unlocked() if hasattr(__import__("app.voice.speaker_verify", fromlist=["is_boot_unlocked"]), "is_boot_unlocked") else False) else "Locked",
+            "ok": (__import__("app.voice.speaker_verify", fromlist=["is_boot_unlocked"]).is_boot_unlocked() if hasattr(__import__("app.voice.speaker_verify", fromlist=["is_boot_unlocked"]), "is_boot_unlocked") else False),
+        },
     ]
 
 
@@ -269,7 +334,13 @@ def _run_voice_test_job():
     `python -m app.voice.cli_test` instead.
     """
     device_index = resolve_device_index(interactive=False)
-    return run_voice_test(device_index=device_index)
+    with wake_word_service.manual_input():
+        result = run_voice_test(device_index=device_index)
+    # Hands-free: after a Talk-button turn, the background mic loop keeps
+    # listening for the next command (no further clicks needed).
+    if result.ok and wake_word_service.is_running():
+        begin_continuous_session()
+    return result
 
 
 @app.post("/api/voice/test")
@@ -299,15 +370,128 @@ async def voice_interrupt(request: Request) -> dict:
     """
     _check_token(request)
     from app.core.playback_controller import get_playback_controller
-    get_playback_controller().interrupt()
-    return {"ok": True, "interrupted": True, "voice": voice_state.snapshot()}
+    player = get_playback_controller()
+    interrupted = player.is_speaking(include_cooldown=False)
+    if interrupted:
+        player.interrupt()
+    return {"ok": True, "interrupted": interrupted, "voice": voice_state.snapshot()}
+
+
+@app.post("/api/voice/standby")
+async def voice_standby(request: Request) -> dict:
+    _check_token(request)
+    await asyncio.to_thread(wake_word_service.stand_down)
+    return {"ok": True}
+
+
+def _continuous_payload() -> dict:
+    from app.ai.conversation import get_conversation_session
+
+    session = get_conversation_session()
+    enabled = is_continuous_mode()
+    return {
+        "enabled": enabled,
+        "active": bool(enabled and session.is_active() and (session.continuous or session.stay_awake)),
+        "timeout_seconds": settings.continuous_listen_timeout_seconds,
+    }
+
+
+@app.get("/api/voice/continuous")
+async def voice_continuous(request: Request) -> dict:
+    _check_token(request)
+    return _continuous_payload()
+
+
+@app.post("/api/voice/continuous")
+async def voice_continuous_set(request: Request) -> dict:
+    """Turn hands-free continuous conversation ON/OFF at runtime."""
+    _check_token(request)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    enabled = bool(body.get("enabled", not is_continuous_mode()))
+    set_continuous_mode(enabled)
+    log_activity("dashboard", "Continuous mode " + ("ON" if enabled else "OFF"))
+    return _continuous_payload()
+
+
+@app.get("/api/assistant/profile")
+async def assistant_profile_get(request: Request) -> dict:
+    _check_token(request)
+    from app.core.assistant_profile import get_profile
+
+    return get_profile()
+
+
+@app.post("/api/assistant/profile")
+async def assistant_profile_set(request: Request) -> dict:
+    """Persona / tone / name / role / language picked in the dashboard."""
+    _check_token(request)
+    from app.core.assistant_profile import update_profile
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    profile = await asyncio.to_thread(update_profile, body if isinstance(body, dict) else {})
+    log_activity("dashboard", f"Assistant profile: {profile['persona']} / {profile['tone']}")
+    return profile
+
+
+@app.post("/api/voice/sound-check")
+async def voice_sound_check(request: Request) -> dict:
+    _check_token(request)
+    from app.core.playback_controller import get_playback_controller
+
+    player = get_playback_controller()
+    if player.is_playing() or voice_state.snapshot()["state"] not in ("STANDBY", "CONVERSATION"):
+        raise HTTPException(status_code=409, detail="Wait for the current voice turn to finish.")
+    player.speak_async("ਹਾਂ ਜੀ, ਇਹ ਨਾਇਰਾ ਦੀ ਆਵਾਜ਼ ਦਾ ਟੈਸਟ ਹੈ।")
+    return {"ok": True}
+
+
+class AvatarPreferences(BaseModel):
+    theme: Theme | None = None
+    reactor: Reactor | None = None
+    size: ReactorSize | None = None
+    speed: ReactorSpeed | None = None
+    reactor_visible: bool | None = None
+    orbit: bool | None = None
+    diagnostics: bool | None = None
+    effect: Effect | None = None
+    reset: bool = False
+
+
+@app.post("/api/avatar/preferences")
+async def avatar_preferences(request: Request, body: AvatarPreferences) -> dict:
+    _check_token(request)
+    from app.dashboard.hud import update
+
+    return update(**body.model_dump())
+
+
+@app.get("/api/avatar/media/{image_id}")
+async def avatar_media(image_id: str, request: Request) -> FileResponse:
+    _check_token(request)
+    from app.dashboard.media import media_path
+
+    path = media_path(image_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Image preview unavailable.")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 class CommandRequest(BaseModel):
     text: str
 
 
+DUPLICATE_COMMAND_WINDOW_SECONDS = 3.0
+_last_command: tuple[str, float] = ("", 0.0)
+
+
 @app.post("/api/command")
+@app.post("/api/interact")
 async def run_text_command(request: Request, body: CommandRequest) -> dict:
     """
     Runs `text` through the EXACT SAME allowlisted command pipeline
@@ -315,19 +499,31 @@ async def run_text_command(request: Request, body: CommandRequest) -> dict:
     app.ai.orchestrator.execute_command() / the real default_context())
     -- same permission levels, same CONFIRM_REQUIRED/HIGH_RISK
     confirmation gate, same allowlists, never a second router. Used by
-    the HUD's quick-action buttons and its typed message box.
+    the HUD's quick-action buttons and its typed/Wispr Flow message box.
 
-    Never speaks out loud (no TTS -- this is a typed/clicked
-    interaction, not a voice one), but is recorded into the same live
-    conversation transcript and task/confirmation state the voice
-    pipeline uses (via app.voice.pipeline._build_response(), reused
-    unchanged), so the display stays honest and consistent regardless
-    of how a command was triggered.
+    Speaks the Gurmukhi/multilingual response aloud via non-blocking TTS
+    (app.core.playback_controller.PlaybackController.speak_async), so HUD
+    and Wispr Flow voice dictation speak aloud immediately without blocking
+    the HTTP response.
     """
     _check_token(request)
     text = (body.text or "").strip()
     if not text:
         raise HTTPException(status_code=422, detail="No text given.")
+
+    from app.voice.echo_guard import is_self_echo, record_assistant_reply
+    if is_self_echo(text):
+        logger.info("Suppressed self-echo input from HUD/Wispr: %r", text)
+        return {"ok": True, "response": "", "echo_suppressed": True}
+
+    # Same text again within a few seconds (double-click, Wispr Flow + HUD
+    # both posting, a reconnecting page) -> answer once, not twice.
+    global _last_command
+    key, now = text.casefold(), time.monotonic()
+    if _last_command[0] == key and now - _last_command[1] < DUPLICATE_COMMAND_WINDOW_SECONDS:
+        logger.info("Ignored duplicate command within %.0fs: %r", DUPLICATE_COMMAND_WINDOW_SECONDS, text)
+        return {"ok": True, "response": "", "duplicate_suppressed": True}
+    _last_command = (key, now)
 
     from app.ai.conversation import (
         AMBIGUOUS_REPLY,
@@ -338,10 +534,15 @@ async def run_text_command(request: Request, body: CommandRequest) -> dict:
         get_conversation_session,
     )
 
-    conversation_state.add_user_turn(text)
-    intent = classify_intent(text)
+    from app.voice.speaker_verify import speaker_gate
 
-    if intent is ConversationIntent.COMMAND:
+    conversation_state.add_user_turn(text)
+    gate_reply = speaker_gate.special_reply(text) or speaker_gate.blocked_reply(text)
+    intent = classify_intent(text) if gate_reply is None else None
+
+    if gate_reply is not None:
+        response = gate_reply
+    elif intent is ConversationIntent.COMMAND:
         response = await asyncio.to_thread(_build_response, text, command_context=default_context())
     elif intent is ConversationIntent.EXIT:
         response = EXIT_REPLY
@@ -349,12 +550,27 @@ async def run_text_command(request: Request, body: CommandRequest) -> dict:
     elif intent is ConversationIntent.AMBIGUOUS:
         response = AMBIGUOUS_REPLY
     else:
-        session = get_conversation_session()
-        session.add_turn("user", text)
-        response = build_conversational_reply(text, session)
-        session.add_turn("nyra", response)
+        from app.ai.orchestrator import execute_command
+        cmd_res = await asyncio.to_thread(execute_command, text, context=default_context(), speak=False)
+        if cmd_res.ok and cmd_res.command_name and cmd_res.command_name != "local_punjabi_brain":
+            response = cmd_res.response
+        else:
+            session = get_conversation_session()
+            session.add_turn("user", text)
+            response = build_conversational_reply(text, session)
+            session.add_turn("nyra", response)
 
     conversation_state.add_nyra_turn(response)
+    record_assistant_reply(response)
+
+    # Dispatches TTS audio playback asynchronously so NYRA speaks aloud immediately
+    if response and response.strip():
+        try:
+            from app.core.playback_controller import get_playback_controller
+            get_playback_controller().speak_async(response)
+        except Exception as exc:
+            logger.warning("TTS audio dispatch failed for HUD command: %s", exc)
+
     return {"ok": True, "response": response}
 
 
@@ -377,6 +593,29 @@ async def wakeword_stop(request: Request) -> dict:
     _check_token(request)
     wake_word_service.stop()
     return {"ok": True, "wake": wake_word_state.snapshot()}
+
+
+@app.get("/api/confirmation/pending")
+async def confirmation_pending(request: Request) -> dict:
+    """Read-only: the action awaiting a yes/no (e.g. a drafted email), so the
+    HUD can show a preview card. Resolving still goes through the normal
+    "yes"/"no" command pipeline (POST /api/command) -- nothing new can send."""
+    _check_token(request)
+    from app.google.drafting import get_draft_preview
+    from app.security.confirmation import PENDING_CONFIRMATION_TTL_SECONDS, get_confirmation_store
+
+    pending = get_confirmation_store().get()
+    if pending is None:
+        return {"pending": False}
+    import time as _time
+    return {
+        "pending": True,
+        "id": pending.id,
+        "command": getattr(pending.command, "name", ""),
+        "description": getattr(pending.command, "description", ""),
+        "email": get_draft_preview(pending.id),
+        "expires_in": max(0, int(PENDING_CONFIRMATION_TTL_SECONDS - (_time.monotonic() - pending.created_at))),
+    }
 
 
 @app.get("/api/commands")
@@ -408,18 +647,60 @@ async def clear_activity_log(request: Request) -> dict:
     return {"cleared": True}
 
 
+@app.get("/dashboard", include_in_schema=False)
+@app.get("/classic", include_in_schema=False)
+@app.get("/avatar", include_in_schema=False)
+@app.get("/static/nyra.html", include_in_schema=False)
+@app.get("/static/index.html", include_in_schema=False)
+async def legacy_screen() -> RedirectResponse:
+    return RedirectResponse("/", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/avatar-classic", include_in_schema=False)
+async def avatar_page() -> FileResponse:
+    """The previous main screen (animated portrait), kept reachable."""
+    return FileResponse(
+        STATIC_DIR / "avatar.html",
+        headers={
+            "Cache-Control": "no-cache",
+            "Content-Security-Policy": (
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+            ),
+        },
+    )
+
+
 @app.get("/")
-async def index() -> FileResponse:
-    """The NYRA HUD -- the primary display. The original Phase 1-3
-    dashboard is unchanged and still served at /classic below."""
-    return FileResponse(STATIC_DIR / "nyra.html")
+@app.get("/nyra", include_in_schema=False)
+async def nyra_glass_page() -> FileResponse:
+    """NYRA's main screen: glassmorphism orb UI (static/nyra.html). Inline script/style, same-origin only."""
+    return FileResponse(
+        STATIC_DIR / "nyra.html",
+        headers={
+            "Cache-Control": "no-cache",
+            "Content-Security-Policy": (
+                # cdn.jsdelivr.net: pinned three@0.160.0 for the 3D avatar when it isn't vendored
+                # under static/vendor/three. blob:/data: in connect-src: GLTFLoader reads embedded textures.
+                "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+                "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; "
+                "object-src 'none'; base-uri 'none'; form-action 'none'"
+            ),
+        },
+    )
 
 
-@app.get("/classic")
-async def classic_dashboard() -> FileResponse:
-    """The original dashboard (system vitals, activity log, wake-word
-    controls, voice test) -- kept exactly as it was."""
-    return FileResponse(STATIC_DIR / "index.html")
+@app.get("/api/avatar/3d-assets")
+async def avatar_3d_assets() -> dict:
+    """Public: which optional 3D avatar files exist (lets the HUD skip 404 probes)."""
+    model = STATIC_DIR / "nyra_3d.glb"
+    has_model = model.is_file() and model.stat().st_size > 0
+    return {
+        "model": has_model,
+        "model_url": "/static/nyra_3d.glb" if has_model else "",
+        "three_local": (STATIC_DIR / "vendor" / "three" / "build" / "three.module.js").is_file()
+        and (STATIC_DIR / "vendor" / "three" / "examples" / "jsm" / "loaders" / "GLTFLoader.js").is_file(),
+    }
 
 
 @app.get("/api/token-hint")
@@ -1040,4 +1321,360 @@ async def scheduler_stop_endpoint(request: Request) -> dict:
         return {"ok": False, "error": str(exc)}
 
 
+# ---------------------------------------------------------------------------
+# NYRA Step 2: AI Native Social Media Agent Team Board & API
+# ---------------------------------------------------------------------------
+
+class SocialAgentRunRequest(BaseModel):
+    topic: str = "AI Native Social Media & Cyber Singh Universe"
+    playbook_id: str | None = None
+    channel: str | None = None
+    spend_usd: float = 0.0
+    is_negative_review: bool = False
+    names_person: bool = False
+    mentions_price_or_offer: bool = False
+    force_voice_fail: bool = False
+
+
+class SocialAgentPlaybookRequest(BaseModel):
+    playbook_id: str
+    topic: str | None = None
+    spend_usd: float = 0.0
+
+
+class SocialAgentApproveRequest(BaseModel):
+    draft_id: str = ""
+
+
+class SocialAgentRejectRequest(BaseModel):
+    draft_id: str = ""
+    reason: str = "Rejected by owner in /social-agent"
+
+
+class SocialAgentRegenerateRequest(BaseModel):
+    draft_id: str = ""
+    feedback: str = ""
+
+
+class SocialAgentKillSwitchRequest(BaseModel):
+    active: bool | None = None
+
+
+class SocialAgentTemplateUpdateRequest(BaseModel):
+    path: str
+    content: str
+
+
+class SocialAgentWorkspaceFileUpdateRequest(BaseModel):
+    path: str
+    content: str
+
+
+class SocialUploadRequest(BaseModel):
+    platform: str = "instagram"
+    draft_id: str | None = None
+    caption: str | None = None
+    open_folder: bool = True
+    open_browser_url: bool = True
+
+
+class LaptopOpenRequest(BaseModel):
+    path: str | None = None
+    name: str | None = None
+
+
+class FileOpenRequest(BaseModel):
+    path: str | None = None
+    name: str | None = None
+
+
+class WhatsAppSendFileRequest(BaseModel):
+    phone_or_name: str
+    file_path: str | None = None
+    message: str | None = None
+    auto_paste: bool = False
+
+
+class ContactCreateRequest(BaseModel):
+    name: str
+    phone: str
+
+
+@app.get("/social-agent")
+async def social_agent_page() -> FileResponse:
+    """The AI Native Social Media Agent Team live command board."""
+    return FileResponse(STATIC_DIR / "social_agent.html")
+
+
+@app.get("/api/social-agent/state")
+async def social_agent_state() -> dict:
+    """Returns full 7-Zone, 9-Agent, 8-Playbook, 27-Template Brand OS & CLAUDE.md workspace state."""
+    from app.agents.social_team import get_social_agent_team
+    team = get_social_agent_team()
+    state = await asyncio.to_thread(team.get_state)
+    return {"ok": True, "state": state}
+
+
+@app.post("/api/social-agent/run")
+async def social_agent_run(body: SocialAgentRunRequest) -> dict:
+    """Runs the 9-agent social pipeline for the given topic and optional playbook."""
+    from app.agents.social_team import get_social_agent_team
+    team = get_social_agent_team()
+    result = await asyncio.to_thread(
+        lambda: team.run_pipeline(
+            body.topic,
+            body.playbook_id,
+            channel=body.channel,
+            spend_usd=body.spend_usd,
+            is_negative_review=body.is_negative_review,
+            names_person=body.names_person,
+            mentions_price_or_offer=body.mentions_price_or_offer,
+            force_voice_fail=body.force_voice_fail,
+        )
+    )
+    log_activity("social_agent", f"Ran 9-agent pipeline for topic: {body.topic}")
+    return result
+
+
+@app.post("/api/social-agent/playbook")
+async def social_agent_playbook(body: SocialAgentPlaybookRequest) -> dict:
+    """Executes one of the 8 Interrupt Playbooks ('When Something Happens')."""
+    from app.agents.social_team import get_social_agent_team
+    team = get_social_agent_team()
+    result = await asyncio.to_thread(
+        lambda: team.run_playbook(body.playbook_id, body.topic, spend_usd=body.spend_usd)
+    )
+    log_activity("social_agent", f"Triggered interrupt playbook: {body.playbook_id}")
+    return result
+
+
+@app.post("/api/social-agent/approve")
+async def social_agent_approve(body: SocialAgentApproveRequest) -> dict:
+    """1-click approves and schedules a draft from the approval queue."""
+    from app.agents.social_team import get_social_agent_team
+    team = get_social_agent_team()
+    result = await asyncio.to_thread(team.approve_draft, body.draft_id)
+    log_activity("social_agent", f"Approved social draft: {body.draft_id or 'latest'}")
+    return result
+
+
+@app.post("/api/social-agent/reject")
+async def social_agent_reject(body: SocialAgentRejectRequest) -> dict:
+    """Rejects a draft from the approval queue and moves it to ## Done in queue/needs-your-ok.md."""
+    from app.agents.social_team import get_social_agent_team
+    team = get_social_agent_team()
+    result = await asyncio.to_thread(team.reject_draft, body.draft_id, body.reason)
+    log_activity("social_agent", f"Rejected social draft: {body.draft_id or 'latest'}")
+    return result
+
+
+@app.post("/api/social-agent/regenerate")
+async def social_agent_regenerate(body: SocialAgentRegenerateRequest) -> dict:
+    """Regenerates a draft with a fresh angle or feedback."""
+    from app.agents.social_team import get_social_agent_team
+    team = get_social_agent_team()
+    result = await asyncio.to_thread(team.regenerate_draft, body.draft_id, body.feedback)
+    log_activity("social_agent", f"Regenerated social draft: {body.draft_id or 'latest'}")
+    return result
+
+
+@app.post("/api/social-agent/kill-switch")
+async def social_agent_kill_switch(body: SocialAgentKillSwitchRequest) -> dict:
+    """Toggles or sets the emergency Kill Switch (`owner/STOP`) in Zone 06 Engage The Loop."""
+    from app.agents.social_team import get_social_agent_team
+    team = get_social_agent_team()
+    result = await asyncio.to_thread(team.set_kill_switch, body.active)
+    log_activity("social_agent", f"Kill Switch state set to: {result.get('kill_switch')}")
+    return result
+
+
+@app.post("/api/social-agent/template")
+async def social_agent_update_template(body: SocialAgentTemplateUpdateRequest) -> dict:
+    """Updates one of the 27 editable Brand OS markdown templates in `data/brand_os/`."""
+    from app.agents.brand_os import get_brand_os_store
+    from app.agents.social_team import get_social_agent_team
+    store = get_brand_os_store()
+    try:
+        updated = await asyncio.to_thread(store.write_worktree, body.path, body.content)
+        state = await asyncio.to_thread(get_social_agent_team().get_state)
+        return {"ok": True, "updated": updated, "state": state}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.get("/api/social-agent/workspace-file")
+async def social_agent_read_workspace_file(path: str) -> dict:
+    """Reads any file inside `data/social_team/` (`CLAUDE.md`, `owner/*.md`, `queue/*.md`, `drafts/*.md`, `logs/activity.md`)."""
+    from app.agents.social_team import get_social_agent_team
+    team = get_social_agent_team()
+    try:
+        content = await asyncio.to_thread(team.read_workspace_file, path)
+        return {"ok": True, "path": path, "content": content}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/social-agent/workspace-file")
+async def social_agent_write_workspace_file(body: SocialAgentWorkspaceFileUpdateRequest) -> dict:
+    """Allows the human owner to update `owner/*.md` or queue files in `data/social_team/`."""
+    from app.agents.social_team import get_social_agent_team
+    team = get_social_agent_team()
+    try:
+        updated = await asyncio.to_thread(
+            lambda: team.write_workspace_file(body.path, body.content, by_owner=True)
+        )
+        state = await asyncio.to_thread(team.get_state)
+        return {"ok": True, "updated": updated, "state": state}
+    except (ValueError, PermissionError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.post("/api/social/upload")
+@app.post("/api/social-agent/upload")
+async def social_upload_endpoint(body: SocialUploadRequest) -> dict:
+    """Prepares 1-click or voice upload: copies caption/hashtags, opens media folder, launches platform uploader."""
+    from app.agents.social_publisher import get_social_publisher
+    pub = get_social_publisher()
+    result = await asyncio.to_thread(
+        lambda: pub.prepare_post_upload(
+            platform=body.platform,
+            draft_id=body.draft_id,
+            caption=body.caption,
+            open_folder=body.open_folder,
+            open_browser_url=body.open_browser_url,
+        )
+    )
+    if result.get("message"):
+        try:
+            from app.core.playback_controller import get_playback_controller
+            get_playback_controller().speak_async(result["message"])
+        except Exception as exc:
+            logger.warning("TTS audio dispatch failed for social upload: %s", exc)
+    log_activity("social_agent", f"Prepared upload for {body.platform}")
+    return result
+
+
+@app.get("/api/laptop/files")
+async def laptop_files_search(q: str = "", limit: int = 25) -> dict:
+    """Fast search across indexed laptop folders, projects, and documents."""
+    from app.files.laptop_indexer import get_laptop_indexer
+    indexer = get_laptop_indexer()
+    items = await asyncio.to_thread(lambda: indexer.search(q, limit=limit))
+    return {
+        "ok": True,
+        "query": q,
+        "count": len(items),
+        "results": [item.to_dict() for item in items],
+    }
+
+
+@app.post("/api/laptop/open")
+async def laptop_open_file_or_folder(body: LaptopOpenRequest) -> dict:
+    """Opens a file or folder on the laptop by exact path or fuzzy name."""
+    target = (body.path or body.name or "").strip()
+    if not target:
+        raise HTTPException(status_code=422, detail="No path or name provided.")
+    from app.files.laptop_indexer import get_laptop_indexer
+    indexer = get_laptop_indexer()
+    ok, path, msg = await asyncio.to_thread(lambda: indexer.find_and_open_path(target))
+    return {"ok": ok, "path": path, "message": msg}
+
+
+@app.get("/api/accounts/summary")
+async def accounts_summary() -> dict:
+    """Safe metadata summary of connected accounts, domain renewal, and projects."""
+    from app.knowledge.accounts import (
+        get_connected_accounts_metadata,
+        format_full_master_accounts_summary_punjabi,
+        build_full_accounts_markdown,
+    )
+    return {
+        "ok": True,
+        "accounts": get_connected_accounts_metadata(),
+        "spoken_summary": format_full_master_accounts_summary_punjabi(),
+        "markdown": build_full_accounts_markdown(),
+    }
+
+
+@app.get("/api/files/search")
+async def files_deep_search(q: str = "", category: str | None = None, limit: int = 25) -> dict:
+    """Deep SQLite-backed search across laptop folders, images, videos, documents, and code."""
+    from app.files.deep_indexer import get_deep_indexer
+    indexer = get_deep_indexer()
+    results = await asyncio.to_thread(lambda: indexer.search(query=q, category=category, limit=limit))
+    return {
+        "ok": True,
+        "query": q,
+        "category": category,
+        "count": len(results),
+        "results": results,
+    }
+
+
+@app.post("/api/files/open")
+async def files_deep_open(body: FileOpenRequest) -> dict:
+    """Opens a matching file or folder on screen via os.startfile and records last_found_image."""
+    target = (body.path or body.name or "").strip()
+    if not target:
+        raise HTTPException(status_code=422, detail="No path or name provided.")
+    from app.files.deep_indexer import get_deep_indexer
+    indexer = get_deep_indexer()
+    ok, path, msg, item = await asyncio.to_thread(lambda: indexer.find_and_open_media(target))
+    return {"ok": ok, "path": path, "message": msg, "item": item}
+
+
+@app.get("/api/files/last-found")
+async def files_last_found() -> dict:
+    """Returns the most recently queried/opened image and file for conversational follow-ups."""
+    from app.files.deep_indexer import get_deep_indexer
+    indexer = get_deep_indexer()
+    return {
+        "ok": True,
+        "last_found_image": indexer.get_last_found_image(),
+        "last_found_file": indexer.get_last_found_file(),
+    }
+
+
+@app.post("/api/whatsapp/send-file")
+async def whatsapp_send_file_endpoint(body: WhatsAppSendFileRequest) -> dict:
+    """Copies file/image to Windows clipboard (CF_HDROP) and opens WhatsApp Web chat in Chrome."""
+    from app.automation.whatsapp_sender import send_whatsapp_media_or_message
+    res = await asyncio.to_thread(
+        lambda: send_whatsapp_media_or_message(
+            target_phone_or_name=body.phone_or_name,
+            file_path=body.file_path,
+            message=body.message,
+            auto_paste=body.auto_paste,
+        )
+    )
+    if res.get("message"):
+        try:
+            from app.core.playback_controller import get_playback_controller
+            get_playback_controller().speak_async(res["message"])
+        except Exception as exc:
+            logger.warning("TTS dispatch failed for whatsapp send-file: %s", exc)
+    return res
+
+
+@app.get("/api/contacts")
+async def get_whatsapp_contacts() -> dict:
+    """Returns saved contact mappings for WhatsApp."""
+    from app.automation.whatsapp_sender import get_contacts
+    return {"ok": True, "contacts": get_contacts()}
+
+
+@app.post("/api/contacts")
+async def save_whatsapp_contact(body: ContactCreateRequest) -> dict:
+    """Saves or updates a WhatsApp contact."""
+    from app.automation.whatsapp_sender import save_contact
+    updated = save_contact(body.name, body.phone)
+    return {"ok": True, "contacts": updated}
+
+
+# Some Windows MIME registries omit WebP.
+# Windows' registry can map .js to text/plain; ES modules (vendored three.js) need a JS MIME type.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/javascript", ".mjs")
+mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("model/gltf-binary", ".glb")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

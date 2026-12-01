@@ -180,7 +180,7 @@ def test_phase26_registry_summarize_range(isolated_knowledge_base):
 
 def test_phase26_accounts_metadata_never_leaks_secrets():
     meta = get_connected_accounts_metadata()
-    assert meta["website"]["url"] == "https://cybersingh.com"
+    assert meta["website"]["url"] == "https://cybersingh.in"
     assert meta["youtube"]["handle"] == "@cybersinghai"
     assert "api_key" not in meta
     assert "password" not in meta
@@ -242,7 +242,7 @@ def test_phase26_search_website_page(isolated_knowledge_base):
     assert result.found is True
     assert result.category == "browser"
     assert result.resource_type == "website"
-    assert result.url == "https://cybersingh.com/episodes/9"
+    assert result.url == "https://cybersingh.in/episodes/9"
 
 
 def test_phase26_search_finds_last_generated_workspace_assets(tmp_path, monkeypatch):

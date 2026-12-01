@@ -300,25 +300,30 @@ class NyraTelegramBot:
         if cmd.name not in SAFE_TELEGRAM_COMMANDS:
             return None
 
+        # Run through the orchestrator's single execution point (same
+        # logging / error handling as voice); never call the handler directly.
         try:
-            from app.ai.orchestrator import default_context
-            ctx = default_context()
-            return cmd.handle(match, ctx)
+            from app.ai.orchestrator import _run_matched_command, default_context
+            result = _run_matched_command(cmd, match, default_context(), "telegram:" + cmd.name)
         except Exception as exc:
             return f"Command fail ho gyi: {exc}"
+        if result.ok:
+            return result.response
+        return f"Command fail ho gyi: {result.error}"
 
     async def _get_ai_response(self, text: str) -> str:
         """Get an AI-generated response from NYRA's brain."""
         try:
-            from app.ai.providers import get_ai_provider
+            # Same AI brain as voice. (Was `get_ai_provider`, which does not
+            # exist -> every non-command Telegram message failed.)
+            from app.ai.conversation import get_conversation_ai_provider
 
-            provider = get_ai_provider()
-            # Use a simple conversation-style prompt
-            response = await asyncio.to_thread(
-                provider.chat,
-                text,
-            )
-            return response or "Maaf karin, jawab nai bana saki."
+            provider = get_conversation_ai_provider()
+            result = await asyncio.to_thread(provider.reply, text, [])
+            if result.ok and result.message:
+                return result.message
+            logger.warning("AI provider gave no Telegram reply: %s", result.status)
+            return "Maaf karin, jawab nai bana saki."
         except Exception as exc:
             logger.warning("AI provider failed for Telegram: %s", exc)
             return "Maaf karin, mera AI brain hun kaam nai kar reha. Fer try karo."

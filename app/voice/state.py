@@ -9,6 +9,8 @@ voice pipeline running at a time (no concurrent listens).
 from __future__ import annotations
 
 import threading
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -23,11 +25,21 @@ class VoiceState(str, Enum):
     ERROR = "ERROR"
 
 
+# A failed voice turn shows ERROR briefly, then the orb settles back to
+# STANDBY on its own (last_error is kept) so one failure never leaves
+# the HUD stuck in a red error state until the next turn.
+ERROR_HOLD_SECONDS = 6.0
+
+
 @dataclass
 class _VoiceStatus:
     state: VoiceState = VoiceState.STANDBY
     last_transcript: str = ""
     last_response: str = ""
+    # Wall-clock time (epoch s) and counter of the last reply, so the HUD
+    # bubble can tell a new reply from an old one even with the same text.
+    last_response_at: float = 0.0
+    response_seq: int = 0
     last_error: str = ""
     # Live "N seconds remaining" countdown while state == LISTENING —
     # driven by app.voice.microphone's on_progress callback, polled by
@@ -42,6 +54,8 @@ class _VoiceStatus:
     interruption_count: int = 0
     current_chunk: int = 0
     total_chunks: int = 0
+    error_at: float = 0.0
+    state_changed_at: float = 0.0
 
 
 class VoiceStateHolder:
@@ -52,14 +66,55 @@ class VoiceStateHolder:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._status = _VoiceStatus()
+        self._playback: tuple[object, float, float, tuple[float, ...]] | None = None
+
+    @contextmanager
+    def track_playback(self, samples, sample_rate: int):
+        """Publish the audio volume envelope only while the player runs."""
+        import numpy as np
+
+        frame_size = max(1, round(sample_rate * 0.035))
+        # SoundFile provides frames by channel. Average power across channels.
+        power = np.square(samples).mean(axis=1)
+        offsets = np.arange(0, len(power), frame_size)
+        lengths = np.minimum(frame_size, len(power) - offsets)
+        rms = np.sqrt(np.add.reduceat(power, offsets) / lengths)
+        reference = max(0.025, float(rms.max(initial=0)) * 0.7)
+        levels = tuple(np.round(np.clip((rms / reference - 0.055) / 0.945, 0, 1), 2))
+        playback_id = object()
+        with self._lock:
+            self._playback = (playback_id, time.monotonic(), sample_rate / frame_size, levels)
+        try:
+            yield
+        finally:
+            with self._lock:
+                if self._playback and self._playback[0] is playback_id:
+                    self._playback = None
+
+    def playback_level(self) -> float:
+        with self._lock:
+            if self._playback is None:
+                return 0.0
+            _, started, frames_per_second, levels = self._playback
+            index = int((time.monotonic() - started) * frames_per_second)
+            return float(levels[index]) if index < len(levels) else 0.0
 
     def reset(self) -> None:
         with self._lock:
             self._status = _VoiceStatus()
+            self._playback = None
 
     def set_state(self, state: VoiceState) -> None:
         with self._lock:
             self._status.state = state
+            self._status.state_changed_at = time.monotonic()
+
+    def state_age(self) -> float:
+        """Seconds since the last set_state() call (0 if never set)."""
+        with self._lock:
+            if not self._status.state_changed_at:
+                return 0.0
+            return time.monotonic() - self._status.state_changed_at
 
     def set_result(self, transcript: str = "", response: str = "") -> None:
         with self._lock:
@@ -67,11 +122,14 @@ class VoiceStateHolder:
                 self._status.last_transcript = transcript
             if response:
                 self._status.last_response = response
+                self._status.last_response_at = time.time()
+                self._status.response_seq += 1
 
     def set_error(self, message: str) -> None:
         with self._lock:
             self._status.state = VoiceState.ERROR
             self._status.last_error = message
+            self._status.error_at = time.monotonic()
 
     def set_listen_progress(self, elapsed: float, total: float) -> None:
         with self._lock:
@@ -93,6 +151,7 @@ class VoiceStateHolder:
 
     def set_interrupted(self) -> None:
         with self._lock:
+            self._playback = None
             self._status.interrupted = True
             self._status.interruption_count += 1
 
@@ -103,11 +162,18 @@ class VoiceStateHolder:
 
     def snapshot(self) -> dict:
         with self._lock:
+            if (
+                self._status.state == VoiceState.ERROR
+                and time.monotonic() - self._status.error_at > ERROR_HOLD_SECONDS
+            ):
+                self._status.state = VoiceState.STANDBY
             remaining = max(0.0, self._status.listen_total - self._status.listen_elapsed)
             return {
                 "state": self._status.state.value,
                 "last_transcript": self._status.last_transcript,
                 "last_response": self._status.last_response,
+                "last_response_at": self._status.last_response_at,
+                "response_seq": self._status.response_seq,
                 "last_error": self._status.last_error,
                 "listen_elapsed": round(self._status.listen_elapsed, 1),
                 "listen_remaining": round(remaining, 1),

@@ -11,4 +11,4 @@ semver contract with external consumers.
 """
 from __future__ import annotations
 
-__version__ = "12.0.0"
+__version__ = "26.0.0"

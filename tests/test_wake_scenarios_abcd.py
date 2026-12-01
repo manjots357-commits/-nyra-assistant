@@ -181,7 +181,12 @@ def real_stt():
     pytest.importorskip("faster_whisper")
     from app.voice.stt import LocalWhisperSTT
 
-    return LocalWhisperSTT()
+    stt = LocalWhisperSTT()
+    try:
+        stt._get_model()  # load now, so "model unavailable" is a clear skip
+    except Exception as exc:  # e.g. no internet + not cached yet
+        pytest.skip(f"Whisper model not available on this machine: {type(exc).__name__}")
+    return stt
 
 
 def test_scenario_d_silent_wake_produces_no_fake_transcript_real_model(real_stt):

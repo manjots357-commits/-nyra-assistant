@@ -27,6 +27,7 @@ from app.core.logging_setup import get_logger
 from app.voice.conversation_state import conversation_state
 from app.voice.errors import VoiceError
 from app.voice.microphone import record_audio
+from app.voice.speaker_verify import speaker_gate
 from app.voice.state import VoiceState, voice_state
 from app.voice.stt import get_stt_provider
 from app.voice.tts import get_tts_provider
@@ -72,10 +73,16 @@ def _build_response(transcript: str, *, command_context=None) -> str:
             conversation_state.set_task_done(command_name, response or "")
         else:
             conversation_state.clear_task()
+        if not (response or "").strip() and command_name != "echo_suppressed":
+            response = COMMAND_DONE_REPLY  # a handled command is never a silent turn
         return response
 
     conversation_state.set_task_failed(command_name, result.error or "")
-    return result.error
+    return result.error if (result.error or "").strip() else COMMAND_FAILED_REPLY
+
+
+COMMAND_DONE_REPLY = "ਠੀਕ ਹੈ, ਹੋ ਗਿਆ।"
+COMMAND_FAILED_REPLY = "ਮਾਫ਼ ਕਰਨਾ, ਇਹ ਕੰਮ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਦੁਬਾਰਾ ਦੱਸੋ।"
 
 
 def run_voice_test(
@@ -116,7 +123,12 @@ def run_voice_test(
         voice_state.set_state(VoiceState.LISTENING)
         voice_state.set_listen_progress(0.0, duration)
         log_activity("voice", "Recording started", f"duration={duration}s, device={device_index}")
-        audio = record_fn(duration, device_index, on_progress=_progress)
+        if record_fn is record_audio:
+            # Stop ~0.7s after the user stops talking instead of always
+            # recording the full 10s (the dashboard mic button's main delay).
+            audio = record_fn(duration, device_index, on_progress=_progress, dynamic=True)
+        else:
+            audio = record_fn(duration, device_index, on_progress=_progress)
 
         voice_state.set_state(VoiceState.THINKING)
         stt = stt_provider or get_stt_provider()
@@ -136,7 +148,13 @@ def run_voice_test(
         conversation_state.add_user_turn(transcript)
         log_activity("voice", "Transcription complete", transcript or "(empty)")
 
-        response = _build_response(transcript, command_context=command_context)
+        # Voice lock: "verify my voice"/"lock" phrases, and nothing at all
+        # runs while NYRA is locked (app/voice/speaker_verify.py).
+        gate_reply = speaker_gate.special_reply(transcript, audio) or speaker_gate.blocked_reply(transcript)
+        if gate_reply is not None:
+            response = gate_reply
+        else:
+            response = _build_response(transcript, command_context=command_context)
         voice_state.set_result(response=response)
 
         if speak:

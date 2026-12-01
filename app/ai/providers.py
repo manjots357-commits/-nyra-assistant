@@ -14,6 +14,7 @@ generative queries routed to it by the BrainRouter.
 """
 from __future__ import annotations
 
+import os
 import time
 from abc import ABC, abstractmethod
 from typing import Any
@@ -60,6 +61,29 @@ def with_current_datetime(system_instruction: str) -> str:
 # break a working setup.
 GEMINI_RETRY_STATUSES = (500, 503)
 GEMINI_RETRY_DELAY_SECONDS = 0.8
+GEMINI_FALLBACK_MODELS: tuple[str, ...] = ("gemini-2.5-flash", "gemini-2.0-flash")
+# google-genai SDK path: short per-attempt timeout (voice must not wait 45s) and a
+# cooldown so a model that just 429/503'd is skipped instead of retried every turn.
+GEMINI_SDK_TIMEOUT_SECONDS = 10.0  # API rejects deadlines under 10s
+GEMINI_COOLDOWN_SECONDS = 60.0
+GEMINI_USE_SDK = os.getenv("NYRA_GEMINI_SDK", "1") != "0"
+# Primary SDK fallback chain: gemini-3.8-flash immediately backs up
+# gemini-3.5-flash-lite before older fallback models are attempted.
+GEMINI_SDK_PRIMARY_FALLBACKS: tuple[str, ...] = ("gemini-3.8-flash",)
+# gemini-2.5-flash is closed to new API keys; this one answers in ~1s there.
+GEMINI_SDK_EXTRA_FALLBACKS: tuple[str, ...] = ("gemini-3.1-flash-lite",)
+_gemini_cooldown: dict[str, float] = {}
+_genai_clients: dict[str, Any] = {}
+
+
+def _genai_client(api_key: str):
+    """One reused google-genai client per key (keeps the HTTP connection warm)."""
+    client = _genai_clients.get(api_key)
+    if client is None:
+        from google import genai
+        client = _genai_clients[api_key] = genai.Client(api_key=api_key)
+    return client
+GEMINI_MODEL_FALLBACK_STATUSES: tuple[int, ...] = (404, 429, 500, 502, 503, 504)
 
 
 # Gemini 3.x: try the fastest level first ("minimal" = almost no thinking,
@@ -433,7 +457,9 @@ class OpenAIProvider(LLMProvider):
 
 class GeminiProvider(LLMProvider):
     """
-    Google Gemini adapter via GenerateContent API.
+    Google Gemini adapter via GenerateContent API with automatic model fallback
+    (e.g. gemini-3.6-flash -> gemini-2.5-flash -> gemini-2.0-flash) on 503, 429,
+    404, or network/timeout errors.
     """
 
     def __init__(
@@ -441,16 +467,27 @@ class GeminiProvider(LLMProvider):
         api_key: str | None = None,
         model: str | None = None,
         timeout: float | None = None,
+        fallback_models: tuple[str, ...] | list[str] | None = None,
     ) -> None:
         super().__init__(
             name="gemini",
-            model=model or settings.gemini_model or "gemini-2.5-flash",
+            model=model or settings.gemini_model or "gemini-3.5-flash-lite",
             timeout=timeout,
         )
         self.api_key = (api_key if api_key is not None else settings.gemini_api_key).strip()
+        self.fallback_models = list(
+            fallback_models if fallback_models is not None else GEMINI_FALLBACK_MODELS
+        )
 
     def is_configured(self) -> bool:
         return bool(self.api_key)
+
+    def _candidate_models(self) -> list[str]:
+        candidates: list[str] = [self.model]
+        for fb in self.fallback_models:
+            if fb and fb.lower() != self.model.lower() and fb not in candidates:
+                candidates.append(fb)
+        return candidates
 
     def generate(
         self,
@@ -459,12 +496,113 @@ class GeminiProvider(LLMProvider):
         system_instruction: str = "",
         max_tokens: int = 1024,
     ) -> ProviderResult:
+        """Official google-genai SDK path (reused client, per-model cooldown,
+        no-thinking config). Falls back to the legacy REST path if the SDK
+        isn't installed."""
         if not self.is_configured():
             return self._format_result(
                 status="PROVIDER_NOT_CONFIGURED",
                 message="Google Gemini is not configured. Set GEMINI_API_KEY in .env.",
             )
+        try:
+            if not GEMINI_USE_SDK:
+                raise ImportError("SDK disabled")
+            from google import genai
+            from google.genai import types as gtypes
+        except ImportError:
+            return self._generate_rest(prompt, context, system_instruction, max_tokens)
 
+        contents: list[dict] = []
+        for turn in context or []:
+            role = "model" if turn.get("role") in ("nyra", "assistant", "model") else "user"
+            text = (turn.get("text") or turn.get("content") or "").strip()
+            if text:
+                contents.append({"role": role, "parts": [{"text": text}]})
+        if prompt.strip():
+            contents.append({"role": "user", "parts": [{"text": prompt.strip()}]})
+        if not contents:
+            return self._format_result(status="ERROR", message="Empty prompt and conversation context.")
+
+        client = _genai_client(self.api_key)
+        start = time.perf_counter()
+        ordered_sdk = [
+            self.model,
+            *GEMINI_SDK_PRIMARY_FALLBACKS,
+            *self.fallback_models,
+            *GEMINI_SDK_EXTRA_FALLBACKS,
+        ]
+        models: list[str] = []
+        for m in ordered_sdk:
+            if m and m not in models:
+                models.append(m)
+        now = time.monotonic()
+        live = [m for m in models if _gemini_cooldown.get(m, 0) <= now] or models
+        last: ProviderResult | None = None
+
+        for idx, model in enumerate(live):
+            remaining = self.timeout - (time.perf_counter() - start)
+            if idx > 0 and remaining < 1.0:
+                break
+            name = model.lower()
+            cfg: dict[str, Any] = {"max_output_tokens": max_tokens}
+            if system_instruction:
+                cfg["system_instruction"] = system_instruction
+            if name.startswith("gemini-2.5-flash"):
+                cfg["thinking_config"] = gtypes.ThinkingConfig(thinking_budget=0)
+            elif name.startswith("gemini-3"):
+                cfg["thinking_config"] = gtypes.ThinkingConfig(thinking_level="minimal")
+            attempt_timeout = max(10.0, min(remaining, GEMINI_SDK_TIMEOUT_SECONDS))
+            try:
+                resp = client.models.generate_content(
+                    model=model,
+                    contents=contents,
+                    config=gtypes.GenerateContentConfig(
+                        http_options=gtypes.HttpOptions(timeout=int(attempt_timeout * 1000)),
+                        **cfg,
+                    ),
+                )
+                latency = time.perf_counter() - start
+                um = getattr(resp, "usage_metadata", None)
+                usage = {
+                    "prompt_tokens": getattr(um, "prompt_token_count", 0) or 0,
+                    "completion_tokens": getattr(um, "candidates_token_count", 0) or 0,
+                    "total_tokens": getattr(um, "total_token_count", 0) or 0,
+                }
+                logger.info("Gemini SDK (%s) reply in %.2fs", model, latency)
+                res = self._format_result(
+                    status="SUCCESS", message=(resp.text or "").strip(), latency=latency, usage=usage
+                )
+                if res.data:
+                    res.data["model"] = model
+                return res
+            except Exception as exc:
+                code = getattr(exc, "code", None)
+                latency = time.perf_counter() - start
+                if code == 404:
+                    _gemini_cooldown[model] = time.monotonic() + 3600
+                elif code in (429, 500, 502, 503, 504) or code is None:
+                    _gemini_cooldown[model] = time.monotonic() + GEMINI_COOLDOWN_SECONDS
+                logger.warning("Gemini SDK (%s) failed (%s): %s", model, code, str(exc)[:200])
+                last = self._format_result(
+                    status="ERROR",
+                    message=f"Gemini request failed ({code or 'network'}).",
+                    latency=latency,
+                    error=str(exc)[:300],
+                )
+                if last.data:
+                    last.data["model"] = model
+                if code in (400, 401, 403):  # key/request problem: other models won't help
+                    return last
+        return last or self._format_result(status="ERROR", message="Could not reach Gemini API.")
+
+    def _generate_rest(
+        self,
+        prompt: str,
+        context: list[dict] | None = None,
+        system_instruction: str = "",
+        max_tokens: int = 1024,
+    ) -> ProviderResult:
+        """Legacy raw-REST path, kept as a fallback when google-genai is missing."""
         contents: list[dict] = []
         if context:
             for turn in context:
@@ -487,78 +625,131 @@ class GeminiProvider(LLMProvider):
             "x-goog-api-key": self.api_key,
             "Content-Type": "application/json",
         }
-        payload: dict[str, Any] = {
-            "contents": contents,
-            "generationConfig": {
-                "maxOutputTokens": max_tokens,
-            },
-        }
-        thinking = gemini_thinking_config(self.model)
-        if thinking:
-            payload["generationConfig"]["thinkingConfig"] = thinking
-        if system_instruction:
-            payload["systemInstruction"] = {
-                "parts": [{"text": system_instruction}]
-            }
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
-
+        candidate_models = self._candidate_models()
         start_time = time.perf_counter()
-        try:
-            with httpx.Client(timeout=self.timeout) as client:
-                resp = gemini_post(client, url, headers, payload)
-            latency = time.perf_counter() - start_time
+        last_error_result: ProviderResult | None = None
 
-            if resp.status_code != 200:
-                err_text = resp.text[:300]
-                logger.warning("Gemini API error %d: %s", resp.status_code, err_text)
-                return self._format_result(
-                    status="ERROR",
-                    message=f"Gemini request failed (status {resp.status_code}).",
-                    latency=latency,
-                    error=err_text,
-                )
-
-            data = resp.json()
-            candidates = data.get("candidates", [])
-            reply_text = ""
-            if candidates and "content" in candidates[0]:
-                parts = candidates[0]["content"].get("parts", [])
-                reply_text = "".join(p.get("text", "") for p in parts).strip()
-
-            raw_usage = data.get("usageMetadata", {})
-            usage = {
-                "prompt_tokens": raw_usage.get("promptTokenCount", 0),
-                "completion_tokens": raw_usage.get("candidatesTokenCount", 0),
-                "total_tokens": raw_usage.get("totalTokenCount", 0),
+        for idx, current_model in enumerate(candidate_models):
+            has_next = idx < len(candidate_models) - 1
+            payload: dict[str, Any] = {
+                "contents": contents,
+                "generationConfig": {
+                    "maxOutputTokens": max_tokens,
+                },
             }
+            thinking = gemini_thinking_config(current_model)
+            if thinking:
+                payload["generationConfig"]["thinkingConfig"] = thinking
+            if system_instruction:
+                payload["systemInstruction"] = {
+                    "parts": [{"text": system_instruction}]
+                }
 
-            logger.info("Gemini reply received in %.2fs", latency)
-            return self._format_result(
-                status="SUCCESS",
-                message=reply_text,
-                latency=latency,
-                usage=usage,
-            )
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{current_model}:generateContent"
 
-        except httpx.TimeoutException:
-            latency = time.perf_counter() - start_time
-            logger.warning("Gemini API call timed out after %.2fs", latency)
-            return self._format_result(
-                status="ERROR",
-                message="Gemini request timed out.",
-                latency=latency,
-                error="TimeoutException",
-            )
-        except Exception as exc:
-            latency = time.perf_counter() - start_time
-            logger.warning("Gemini API network error: %s", exc)
-            return self._format_result(
-                status="ERROR",
-                message="Could not reach Gemini API.",
-                latency=latency,
-                error=str(exc),
-            )
+            # One overall deadline for the whole fallback chain: a slow/failing
+            # Gemini must not cost AI_TIMEOUT_SECONDS once PER model before
+            # NYRA falls back to her local reply.
+            remaining = self.timeout - (time.perf_counter() - start_time)
+            if idx > 0 and remaining < 1.0:
+                logger.info("Gemini fallback chain out of time budget (%.1fs); giving up.", self.timeout)
+                break
+
+            try:
+                with httpx.Client(timeout=max(1.0, remaining)) as client:
+                    resp = gemini_post(client, url, headers, payload)
+                latency = time.perf_counter() - start_time
+
+                if resp.status_code != 200:
+                    err_text = (resp.text or "")[:300]
+                    logger.warning("Gemini API (%s) error %d: %s", current_model, resp.status_code, err_text)
+                    last_error_result = self._format_result(
+                        status="ERROR",
+                        message=f"Gemini request failed (status {resp.status_code}).",
+                        latency=latency,
+                        error=err_text,
+                    )
+                    if last_error_result.data:
+                        last_error_result.data["model"] = current_model
+                    if resp.status_code in GEMINI_MODEL_FALLBACK_STATUSES and has_next:
+                        logger.info(
+                            "Gemini model %s returned %d; automatically retrying with fallback model %s.",
+                            current_model,
+                            resp.status_code,
+                            candidate_models[idx + 1],
+                        )
+                        continue
+                    return last_error_result
+
+                data = resp.json()
+                candidates = data.get("candidates", [])
+                reply_text = ""
+                if candidates and "content" in candidates[0]:
+                    parts = candidates[0]["content"].get("parts", [])
+                    reply_text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+
+                raw_usage = data.get("usageMetadata", {})
+                usage = {
+                    "prompt_tokens": raw_usage.get("promptTokenCount", 0),
+                    "completion_tokens": raw_usage.get("candidatesTokenCount", 0),
+                    "total_tokens": raw_usage.get("totalTokenCount", 0),
+                }
+
+                logger.info("Gemini (%s) reply received in %.2fs", current_model, latency)
+                res = self._format_result(
+                    status="SUCCESS",
+                    message=reply_text,
+                    latency=latency,
+                    usage=usage,
+                )
+                if res.data:
+                    res.data["model"] = current_model
+                return res
+
+            except httpx.TimeoutException:
+                latency = time.perf_counter() - start_time
+                logger.warning("Gemini (%s) API call timed out after %.2fs", current_model, latency)
+                last_error_result = self._format_result(
+                    status="ERROR",
+                    message="Gemini request timed out.",
+                    latency=latency,
+                    error="TimeoutException",
+                )
+                if last_error_result.data:
+                    last_error_result.data["model"] = current_model
+                if has_next:
+                    logger.info(
+                        "Gemini model %s timed out; automatically retrying with fallback model %s.",
+                        current_model,
+                        candidate_models[idx + 1],
+                    )
+                    continue
+                return last_error_result
+            except Exception as exc:
+                latency = time.perf_counter() - start_time
+                logger.warning("Gemini (%s) API network error: %s", current_model, exc)
+                last_error_result = self._format_result(
+                    status="ERROR",
+                    message="Could not reach Gemini API.",
+                    latency=latency,
+                    error=str(exc),
+                )
+                if last_error_result.data:
+                    last_error_result.data["model"] = current_model
+                if has_next:
+                    logger.info(
+                        "Gemini model %s network error; automatically retrying with fallback model %s.",
+                        current_model,
+                        candidate_models[idx + 1],
+                    )
+                    continue
+                return last_error_result
+
+        return last_error_result or self._format_result(
+            status="ERROR",
+            message="Could not reach Gemini API.",
+        )
 
 
 class ProviderManager:
@@ -601,16 +792,18 @@ class ProviderManager:
         until = self._cooldown_until.get(name, 0.0)
         return max(0.0, until - time.time())
 
-    def record_failure(self, name: str) -> None:
+    def record_failure(self, name: str, is_fatal: bool = False) -> None:
         name = name.lower()
         count = self._failure_counts.get(name, 0) + 1
         self._failure_counts[name] = count
-        if count >= self.max_consecutive_failures:
-            self._cooldown_until[name] = time.time() + self.cooldown_duration
+        if is_fatal or count >= self.max_consecutive_failures:
+            cooldown_time = 300.0 if is_fatal else self.cooldown_duration
+            self._cooldown_until[name] = time.time() + cooldown_time
             logger.warning(
-                "Provider %s entered cooldown for %.0fs after %d consecutive failures.",
+                "Provider %s entered cooldown for %.0fs (fatal=%s, consecutive=%d).",
                 name,
-                self.cooldown_duration,
+                cooldown_time,
+                is_fatal,
                 count,
             )
 
@@ -680,7 +873,23 @@ class ProviderManager:
                 self.record_success(name)
                 return result
 
-            self.record_failure(name)
+            err_msg = ""
+            if result.data and isinstance(result.data, dict):
+                err_msg = str(result.data.get("error", ""))
+            err_msg = (err_msg + " " + (result.message or "")).lower()
+            is_fatal = any(
+                phrase in err_msg
+                for phrase in (
+                    "status 401",
+                    "status 403",
+                    "authentication_error",
+                    "invalid x-api-key",
+                    "credit_balance_exhausted",
+                    "insufficient_quota",
+                )
+            )
+
+            self.record_failure(name, is_fatal=is_fatal)
             last_error_result = result
             logger.warning(
                 "Provider %s returned %s: %s; falling back to next provider.",

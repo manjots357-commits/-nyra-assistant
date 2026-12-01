@@ -17,6 +17,15 @@ from app.voice.state import VoiceState, voice_state
 from app.voice.tts import TTSProvider
 
 
+@pytest.fixture(autouse=True)
+def clean_voice_state():
+    reset_playback_controller()
+    voice_state.reset()
+    yield
+    reset_playback_controller()
+    voice_state.reset()
+
+
 class MockTTSProvider(TTSProvider):
     def __init__(self, synth_delay: float = 0.01):
         self.synth_delay = synth_delay

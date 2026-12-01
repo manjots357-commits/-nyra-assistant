@@ -28,6 +28,8 @@ _run_matched_command() and resolve_pending_confirmation() below.
 """
 from __future__ import annotations
 
+import re
+
 from app.ai.commands import COMMAND_REGISTRY, Command, CommandContext, CommandError
 from app.core.database import log_activity
 from app.core.logging_setup import get_logger
@@ -230,6 +232,14 @@ def find_command(transcript: str, registry: list[Command] | None = None):
         m = command.match(transcript)
         if m:
             return command, m
+    if registry is None:
+        # Smart fallback: Punjabi/Punglish/garbled phrasing -> canonical
+        # command re-matched against the same allowlisted registry.
+        try:
+            from app.ai.os_router import route
+            return route(transcript, COMMAND_REGISTRY)
+        except Exception as exc:
+            logger.debug("os_router fallback error: %s", exc)
     return None, None
 
 
@@ -238,8 +248,12 @@ def execute_command(
     *,
     context: CommandContext | None = None,
     registry: list[Command] | None = None,
+    speak: bool = False,
+    use_agent: bool = True,
 ) -> CommandResult:
     """
+    Gemini function-calling agent first (app/ai/gemini_agent.py), then the
+    legacy regex registry as offline fallback.
     Match `transcript` against the allowlisted command registry and run
     whichever command matches. Never raises: an unrecognized transcript,
     a command that fails, or a genuinely unexpected error all come back
@@ -250,11 +264,112 @@ def execute_command(
     context = context if context is not None else default_context()
     transcript = (transcript or "").strip()
 
+    from app.voice.echo_guard import is_self_echo, record_assistant_reply
+
+    def _dispatch_speak(res: CommandResult) -> CommandResult:
+        if res.ok and res.response:
+            record_assistant_reply(res.response)
+        if speak and res.ok and res.response and res.response.strip():
+            try:
+                from app.core.playback_controller import get_playback_controller
+                get_playback_controller().speak_async(res.response)
+            except Exception as exc:
+                logger.warning("execute_command TTS dispatch error: %s", exc)
+        return res
+
     if not transcript:
         return CommandResult(ok=False, error="I didn't catch any words in that recording.")
 
+    if is_self_echo(transcript):
+        logger.info("execute_command: suppressed self-echo transcript %r", transcript)
+        return CommandResult(ok=True, command_name="echo_suppressed", response="")
+
+    from app.voice.speaker_verify import LOCKED_NOW_REPLY, speaker_gate
+
+    gate_reply = speaker_gate.special_reply(transcript) or speaker_gate.blocked_reply(transcript)
+    if gate_reply is not None:
+        gate_command = "voice_lock" if gate_reply == LOCKED_NOW_REPLY else "voice_locked"
+        return _dispatch_speak(CommandResult(ok=True, command_name=gate_command, response=gate_reply))
+
+    if registry is None:
+        # A pending email draft wins over EVERY other route (agent, browser,
+        # open_url, nyra_feature): "guess send karo" / "email send karo" /
+        # "hanji bhej do" must send the draft, never open guess.com or Gmail.
+        email_intent = pending_email_intent(transcript)
+        if email_intent is not None:
+            logger.info("Pending email draft: %s via %r", "send" if email_intent else "cancel", transcript)
+            return _dispatch_speak(resolve_pending_confirmation(email_intent))
+        # Voice email dictation with a remembered recipient -> draft + ask "yes",
+        # never a bare Gmail tab (live run 2026-11-30).
+        compose = handle_email_compose(transcript)
+        if compose is not None:
+            return _dispatch_speak(compose)
+        # "YOUTUBE BAND KRO" closes ONE tab -- decided here, before Gemini can
+        # pick manage_application(close, Chrome) and kill the whole browser.
+        site = website_close_target(transcript)
+        if site is not None:
+            from app.ai.gemini_agent import browser_control
+            res = browser_control("close_tab", site)
+            logger.info("Website close %r -> close_tab(%s): %s", transcript, site, res.get("message"))
+            return _dispatch_speak(CommandResult(
+                ok=True, command_name="browser_close_website_tab", response=res.get("message", "")))
+        # "pause song" / "gaana roko" -> the real Play/Pause media key, decided
+        # here so Gemini can never turn it into mute_audio or "no command".
+        from app.ai.commands import MEDIA_PLAY_PAUSE_COMMAND, media_play_pause_match
+        media_match = media_play_pause_match(transcript)
+        if media_match is not None:
+            return _dispatch_speak(_run_matched_command(MEDIA_PLAY_PAUSE_COMMAND, media_match, context, transcript))
+        # "ek video D drive chhun ke Facebook te upload karo" -> find a real
+        # video (never an image) before Gemini can open a .png or bare facebook.com.
+        from app.ai.commands import SOCIAL_VIDEO_UPLOAD_COMMAND, social_video_upload_match
+        video_match = social_video_upload_match(transcript)
+        if video_match is not None:
+            return _dispatch_speak(_run_matched_command(SOCIAL_VIDEO_UPLOAD_COMMAND, video_match, context, transcript))
+        # Bare wake word ("NYRA" / "Naira") -> a warm "I'm listening".
+        if is_bare_wake_word(transcript):
+            return _dispatch_speak(CommandResult(ok=True, command_name="wake_ack", response=WAKE_ACK_REPLY))
+
+    if registry is None and use_agent:
+        agent_result = _try_gemini_agent(transcript)
+        if agent_result is not None:
+            return _dispatch_speak(agent_result)
+
     command, match = find_command(transcript, registry)
     if command is None:
+        # Check fast-path local conversational fallback (< 0.01s) and rich local Gurmukhi Punjabi brain
+        try:
+            from app.ai.brain import (
+                build_local_punjabi_brain_reply,
+                is_provider_error_message,
+                match_local_punjabi_brain_topic,
+            )
+            from app.ai.conversation import (
+                ConversationIntent,
+                build_fast_local_reply,
+                classify_intent,
+                get_conversation_session,
+            )
+            intent = classify_intent(transcript, registry=registry)
+            if intent is ConversationIntent.CONVERSATION:
+                session = get_conversation_session()
+                conv_reply = build_fast_local_reply(transcript, session)
+                if conv_reply and conv_reply.strip() and not is_provider_error_message(conv_reply):
+                    logger.info("Fast conversational fallback matched for %r: %r", transcript, conv_reply[:60])
+                    return _dispatch_speak(CommandResult(ok=True, command_name="conversational_reply", response=conv_reply))
+
+                topic_reply = match_local_punjabi_brain_topic(transcript)
+                if topic_reply:
+                    logger.info("Local Punjabi brain topic matched for %r: %r", transcript, topic_reply[:60])
+                    return _dispatch_speak(CommandResult(ok=True, command_name="local_punjabi_brain", response=topic_reply))
+
+                if speak or is_provider_error_message(transcript):
+                    brain_reply = build_local_punjabi_brain_reply(transcript)
+                    return _dispatch_speak(CommandResult(ok=True, command_name="local_punjabi_brain", response=brain_reply))
+        except Exception as exc:
+            logger.debug("Orchestrator conversational fallback error: %s", exc)
+
+        if is_bare_wake_word(transcript):
+            return _dispatch_speak(CommandResult(ok=True, command_name="wake_ack", response=WAKE_ACK_REPLY))
         logger.info("No command matched transcript: %r", transcript)
         return CommandResult(
             ok=False,
@@ -262,9 +377,291 @@ def execute_command(
         )
 
     if command.permission.requires_confirmation:
-        return _request_confirmation(command, match, context, transcript)
+        return _dispatch_speak(_request_confirmation(command, match, context, transcript))
 
-    return _run_matched_command(command, match, context, transcript)
+    return _dispatch_speak(_run_matched_command(command, match, context, transcript))
+
+
+_YES_WORDS = re.compile(
+    r"^(?:yes|yeah|yep|confirm(?:ed)?|do it|go ahead|haan(?:\s*ji)?|haanji|ha+n?|han\s*ji|theek\s*hai|kar\s*do|"
+    r"ਹਾਂ(?:\s*ਜੀ)?|ਹਾਂਜੀ|ਠੀਕ\s*ਹੈ|हाँ(?:\s*जी)?|हां)$",
+    re.IGNORECASE,
+)
+_NO_WORDS = re.compile(
+    r"^(?:no|nope|cancel|never\s*mind|nahi|nahin|na|naa|rehan\s*de|rehne\s*do|ਨਹੀਂ|ਨਾ|ਰਹਿਣ\s*ਦੇ|नहीं|ना)$",
+    re.IGNORECASE,
+)
+# Commands that must stay deterministic (never routed through Gemini).
+_AGENT_BYPASS_COMMANDS = {"confirm_yes", "confirm_no", "capabilities_intro"}
+
+EMAIL_DRAFT_COMMAND = "email_send_draft"
+_EMAIL_ADDRESS_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+# Send/confirm words, incl. common STT mishearings of "yes" (guess, jess...).
+_EMAIL_SEND_TOKENS = {
+    "yes", "yeah", "yep", "yess", "yas", "yah", "guess", "jess", "jes", "yesh", "ges",
+    "haan", "haanji", "hanji", "han", "ha", "haa", "ok", "okay", "theek", "thik",
+    "send", "sent", "sende", "confirm", "confirmed", "approve", "approved",
+    "ਹਾਂ", "ਹਾਂਜੀ", "ਸੈਂਡ", "ਸੇਂਡ", "ਠੀਕ", "हाँ", "हां", "हाँजी", "सेंड", "ठीक",
+}
+_EMAIL_SEND_PREFIXES = ("bhej", "ਭੇਜ", "भेज")
+_EMAIL_NEGATIVE_TOKENS = {
+    "no", "nope", "nahi", "nahin", "nai", "nhi", "mat", "cancel", "cancelled", "rehan",
+    "rehne", "dont", "don't", "stop", "ਨਹੀਂ", "ਨਹੀ", "ਮਤ", "ਰਹਿਣ", "ਕੈਂਸਲ", "नहीं", "मत", "रहने",
+}
+_EMAIL_NEGATIVE_ALONE = {"na", "naa", "ਨਾ", "ना"}
+# Edits ("subject badal do", "body vich add karo") go to the agent to re-draft.
+_EMAIL_EDIT_TOKENS = {
+    "change", "badal", "badlo", "edit", "update", "likh", "likho", "likhna", "add", "replace",
+    "subject", "body", "ਬਦਲ", "ਬਦਲੋ", "ਲਿਖ", "ਲਿਖੋ", "ਲਿਖਣਾ",
+}
+# A different channel ("whatsapp message send karo") is not about the email.
+_EMAIL_OTHER_CHANNEL_TOKENS = {"whatsapp", "message", "msg", "sms", "file", "photo", "video", "song"}
+
+
+def is_pending_email(pending) -> bool:
+    return pending is not None and getattr(pending.command, "name", "") == EMAIL_DRAFT_COMMAND
+
+
+WAKE_ACK_REPLY = "ਹਾਂਜੀ ਦੱਸੋ, ਮੈਂ ਸੁਣ ਰਹੀ ਹਾਂ।"
+_WAKE_NAME_RE = re.compile(r"\b(?:nyra|naira|nayra|myra|laira|kyra)\b|ਨਾਇਰਾ|ਨੈਰਾ|नायरा", re.IGNORECASE)
+
+
+def is_bare_wake_word(transcript: str) -> bool:
+    """'NYRA' / 'Naira!' / 'Cyber NYRA' / 'hey NYRA' -- only the name, no request."""
+    text = (transcript or "").strip()
+    if not text or not _WAKE_NAME_RE.search(text):
+        return False
+    from app.ai.gemini_agent import _strip_wake_words
+    return _strip_wake_words(re.sub(r"\bnayra\b", "nyra", text, flags=re.IGNORECASE)) == ""
+
+
+def website_close_target(transcript: str) -> str | None:
+    """'YouTube band karo' -> 'youtube' (close that TAB only), else None."""
+    try:
+        from app.ai.os_router import website_close_target as _target
+        return _target(transcript)
+    except Exception as exc:
+        logger.debug("website_close_target failed: %s", exc)
+        return None
+
+
+def pending_email_intent(transcript: str) -> bool | None:
+    """With an email draft pending: True = send it, False = cancel it,
+    None = not about the pending draft (route normally). Deliberately loose
+    on the "send" side because STT mangles "yes" (guess/jess), but only
+    ever acts on the one draft the user already heard read aloud."""
+    if not is_pending_email(get_confirmation_store().get()):
+        return None
+    text = (transcript or "").lower()
+    if _EMAIL_ADDRESS_RE.search(text):
+        return None  # a new recipient = a new draft, not a confirmation
+    clean = re.sub(r"[^\w\s'ऀ-੿]", " ", text)
+    words = clean.split()
+    if words and words[0] in {"nyra", "naira", "ਨਾਇਰਾ", "नायरा"}:
+        words = words[1:]
+    if not words:
+        return None
+    joined = " ".join(words)
+    if _NO_WORDS.match(joined) or (len(words) == 1 and words[0] in _EMAIL_NEGATIVE_ALONE):
+        return False
+    if any(w in _EMAIL_NEGATIVE_TOKENS for w in words):
+        return False
+    if _YES_WORDS.match(joined):
+        return True
+    mentions_email = any("mail" in w or "ਮੇਲ" in w or "मेल" in w for w in words)
+    if not mentions_email and any(w in _EMAIL_OTHER_CHANNEL_TOKENS for w in words):
+        return None
+    wants_send = any(w in _EMAIL_SEND_TOKENS or w.startswith(_EMAIL_SEND_PREFIXES) for w in words)
+    if not wants_send:
+        return None
+    if any(w.startswith(tuple(_EMAIL_EDIT_TOKENS)) for w in words if w not in _EMAIL_SEND_TOKENS):
+        return None
+    return True
+
+
+# ---- voice email dictation: "X@gmail.com" ... "ਮੇਲ ਕਰੋ ਤੇ ਲਿਖੋ ਹੈਲੋ ਸਾਈਬਰ ਸਿੰਘ" ----------
+# Live run 2026-11-30: the address and the text came in separate turns, and
+# Gemini only opened Gmail. These turns are decided here, before the agent:
+# remember the address, draft with the dictated text, ask for a spoken "yes".
+_EMAIL_MEMORY: dict = {"to": None, "to_at": 0.0, "body": None, "body_at": 0.0, "awaiting_body_at": 0.0}
+_EMAIL_RECIPIENT_TTL = 15 * 60.0
+_EMAIL_BODY_TTL = 3 * 60.0
+_EMAIL_AWAIT_BODY_TTL = 90.0
+_MAIL_WORD_RE = re.compile(r"\b(?:e-?mails?|gmail|mails?)\b|ਈ-?ਮੇਲ|ਮੇਲ(?!ਾ)|ई-?मेल|मेल", re.IGNORECASE)
+_EMAIL_WRITE_RE = re.compile(
+    r"(?:^|\s)(?:likho|likh\s*do|likh\s*deo|likh\s*dio|likhdo|likh|write|type\s+karo|"
+    r"ਲਿਖੋ|ਲਿਖ\s*ਦਿਓ|ਲਿਖ\s*ਦੋ|ਲਿਖ\s*ਦੇ|ਲਿਖ|लिखो|लिख\s*दो|लिख)"
+    r"(?:\s+(?:ki|ke|that|ਕਿ|कि))?\s+",
+    re.IGNORECASE,
+)
+_EMAIL_COMPOSE_RE = re.compile(
+    r"\b(?:e-?mail|mail)\s+(?:kar|karo|kardo|kar\s+do|bhej|bhejo|bhej\s+do|send)\b|\bsend\s+(?:an?\s+)?e-?mail\b|"
+    r"\bcompose\b|ਮੇਲ\s+ਕਰ|ਮੇਲ\s+ਭੇਜ|ਈਮੇਲ\s+ਕਰ|ਈਮੇਲ\s+ਭੇਜ|मेल\s+कर|मेल\s+भेज",
+    re.IGNORECASE,
+)
+_EMAIL_TRAILING_SEND_RE = re.compile(
+    r"[\s,.]*(?:(?:te|ate|and|aur|ਤੇ|ਅਤੇ|और)\s+)?(?:send|bhej|ਭੇਜ|भेज|ਸੈਂਡ)\S*"
+    r"(?:\s+(?:karo|kar|do|deo|dio|dena|ਕਰੋ|ਕਰ|ਦਿਓ|ਦੋ|ਦੇਣਾ|दो|करो|ਜੀ|ji))*[\s.!?।]*$",
+    re.IGNORECASE,
+)
+_EMAIL_TOPIC_WORDS = (" about ", " bare ", " baare ", " regarding ", " ਬਾਰੇ ", " बारे ")
+
+
+def _email_now() -> float:
+    import time
+    return time.monotonic()
+
+
+def remembered_email_recipient() -> str | None:
+    to = _EMAIL_MEMORY.get("to")
+    if to and _email_now() - _EMAIL_MEMORY.get("to_at", 0.0) <= _EMAIL_RECIPIENT_TTL:
+        return to
+    return None
+
+
+def _remembered_email_body() -> str | None:
+    body = _EMAIL_MEMORY.get("body")
+    if body and _email_now() - _EMAIL_MEMORY.get("body_at", 0.0) <= _EMAIL_BODY_TTL:
+        return body
+    return None
+
+
+def _awaiting_email_body() -> bool:
+    at = _EMAIL_MEMORY.get("awaiting_body_at", 0.0)
+    return bool(at) and _email_now() - at <= _EMAIL_AWAIT_BODY_TTL and remembered_email_recipient() is not None
+
+
+def clear_email_memory() -> None:
+    _EMAIL_MEMORY.update(to=None, to_at=0.0, body=None, body_at=0.0, awaiting_body_at=0.0)
+
+
+def _dictated_email_body(transcript: str) -> str:
+    """Text after the last 'likho/ਲਿਖੋ/write', minus a trailing 'te bhej do'."""
+    text = (transcript or "").strip()
+    matches = list(_EMAIL_WRITE_RE.finditer(text))
+    if not matches:
+        return ""
+    body = text[matches[-1].end():]
+    body = _EMAIL_ADDRESS_RE.sub(" ", body)
+    body = _EMAIL_TRAILING_SEND_RE.sub("", body)
+    return re.sub(r"\s+", " ", body).strip(" \t\"'“”‘’.,।")
+
+
+def _other_registry_hit(transcript: str) -> bool:
+    return any(c.name not in _AGENT_BYPASS_COMMANDS and c.match(transcript) for c in COMMAND_REGISTRY)
+
+
+_SPOKEN_EMAIL_RE = re.compile(
+    r"\b([a-z0-9._+-]+(?:\s+[0-9]+)?)\s+(?:at\s+the\s+rate(?:\s+of)?|at\s*the\s*rate|attherate|at)\s+"
+    r"(gmail|yahoo|outlook|hotmail|icloud)\s*(?:dot|\.)\s*(com|in|co\.in)\b",
+    re.IGNORECASE,
+)
+
+
+def _spoken_email_to_text(text: str) -> str:
+    """'cybersinghai0506 at the rate gmail dot com' -> 'cybersinghai0506@gmail.com'."""
+    return _SPOKEN_EMAIL_RE.sub(
+        lambda m: f"{m.group(1).replace(' ', '').lower()}@{m.group(2).lower()}.{m.group(3).lower()}", text or "")
+
+
+def _email_compose_plan(transcript: str) -> tuple[str, str | None, str] | None:
+    """Pure check (no side effects): (kind, recipient, body) when this turn is
+    voice email dictation NYRA should handle itself, else None."""
+    text = _spoken_email_to_text((transcript or "").strip())
+    if not text or is_pending_email(get_confirmation_store().get()):
+        return None
+    low = f" {text.lower()} "
+    address = (_EMAIL_ADDRESS_RE.search(text) or [None])[0]
+    address = address.rstrip(".,") if address else None
+    mail_word = bool(_MAIL_WORD_RE.search(text.replace(address or "\0", " ")))
+    if not mail_word and any(w in low.split() for w in _EMAIL_OTHER_CHANNEL_TOKENS):
+        return None
+    body = _dictated_email_body(text) if (mail_word or address) else ""
+    recipient = address or remembered_email_recipient()
+    if body:
+        return ("draft" if recipient else "ask_recipient", recipient, body)
+    if address:
+        if any(w in low for w in _EMAIL_TOPIC_WORDS):
+            return None  # "mail X about the meeting" -> the agent writes the text
+        if any(c.name in ("email_send", "email_draft") and c.match(text) for c in COMMAND_REGISTRY):
+            return None
+        return ("draft" if _remembered_email_body() else "noted", address, _remembered_email_body() or "")
+    if mail_word and recipient and _EMAIL_COMPOSE_RE.search(text) and not any(w in low for w in _EMAIL_TOPIC_WORDS):
+        return ("ask_body", recipient, "")
+    if _awaiting_email_body() and not mail_word and not _NO_WORDS.match(text.lower().strip(" .!?।"))\
+            and not _other_registry_hit(text) and not is_bare_wake_word(text):
+        return ("draft", recipient, text.strip(" \"'“”.,।"))
+    return None
+
+
+def is_email_compose_turn(transcript: str) -> bool:
+    try:
+        return _email_compose_plan(transcript) is not None
+    except Exception as exc:
+        logger.debug("email compose check failed: %s", exc)
+        return False
+
+
+def handle_email_compose(transcript: str) -> CommandResult | None:
+    """Act on _email_compose_plan(): remember the address / text, or park a
+    draft behind the existing spoken-yes approval. Never opens a browser."""
+    plan = _email_compose_plan(transcript)
+    if plan is None:
+        return None
+    kind, to, body = plan
+    now = _email_now()
+    if to:
+        _EMAIL_MEMORY.update(to=to, to_at=now)
+    if kind == "noted":
+        _EMAIL_MEMORY["awaiting_body_at"] = now
+        return CommandResult(ok=True, command_name="email_recipient_noted",
+                             response=f"ਠੀਕ ਹੈ, ਈਮੇਲ ਐਡਰੈੱਸ ਨੋਟ ਕਰ ਲਿਆ: {to}। ਦੱਸੋ ਈਮੇਲ ਵਿੱਚ ਕੀ ਲਿਖਣਾ ਹੈ?")
+    if kind == "ask_body":
+        _EMAIL_MEMORY["awaiting_body_at"] = now
+        return CommandResult(ok=True, command_name="email_ask_body",
+                             response=f"{to} ਨੂੰ ਈਮੇਲ ਵਿੱਚ ਕੀ ਲਿਖਣਾ ਹੈ? ਦੱਸੋ।")
+    if kind == "ask_recipient":
+        _EMAIL_MEMORY.update(body=body, body_at=now)
+        return CommandResult(ok=True, command_name="email_ask_recipient",
+                             response="ਈਮੇਲ ਕਿਸ ਨੂੰ ਭੇਜਣੀ ਹੈ? ਈਮੇਲ ਐਡਰੈੱਸ ਦੱਸੋ।")
+    from app.ai.gemini_agent import draft_email
+    _EMAIL_MEMORY.update(body=None, body_at=0.0, awaiting_body_at=0.0)
+    try:
+        res = draft_email(to, body=body)
+    except Exception as exc:
+        logger.warning("Voice email draft failed: %s", exc)
+        return CommandResult(ok=False, command_name="email_draft",
+                             error="ਮਾਫ਼ ਕਰਨਾ, ਈਮੇਲ ਡਰਾਫਟ ਨਹੀਂ ਬਣ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।")
+    logger.info("Voice email dictation: draft to %s (%d chars), waiting for a spoken yes.", to, len(body))
+    return CommandResult(ok=True, command_name="email_draft", response=res.get("message") or "")
+
+
+def _try_gemini_agent(transcript: str) -> CommandResult | None:
+    """Yes/No for a pending action, capability intro, then the Gemini agent.
+    Returns None to let the legacy registry handle the transcript."""
+    clean = re.sub(r"[^\w\sऀ-੿]", "", transcript).strip().lower()
+    clean = re.sub(r"^(?:nyra|naira|ਨਾਇਰਾ|नायरा)\s+", "", clean)
+    for command in COMMAND_REGISTRY:
+        if command.name in _AGENT_BYPASS_COMMANDS and command.match(transcript):
+            return None  # legacy confirm_yes / confirm_no / capabilities_intro
+    if get_confirmation_store().get() is not None:
+        if _YES_WORDS.match(clean):
+            return resolve_pending_confirmation(True)
+        if _NO_WORDS.match(clean):
+            return resolve_pending_confirmation(False)
+    try:
+        from app.ai.gemini_agent import run_agent
+
+        reply = run_agent(transcript)
+    except Exception as exc:
+        logger.warning("Gemini agent error, using legacy commands: %s", exc)
+        return None
+    if reply is None or not (reply.text or "").strip():
+        return None
+    names = "+".join(name for name, _a, _r in reply.tool_calls) or "chat"
+    if reply.ok:
+        return CommandResult(ok=True, command_name=f"agent:{names}", response=reply.text)
+    return CommandResult(ok=False, command_name=f"agent:{names}", error=reply.text)
 
 
 def _run_matched_command(
@@ -351,6 +748,9 @@ def resolve_pending_confirmation(confirmed: bool) -> CommandResult:
     if not confirmed:
         audit_log_entry(command.name, command.permission, confirmed=False, result="cancelled", detail=pending.transcript)
         logger.info("Cancelled pending action %r (%s)", command.name, pending.id)
+        if command.name == EMAIL_DRAFT_COMMAND:
+            return CommandResult(ok=True, command_name=command.name,
+                                 response="ਠੀਕ ਹੈ, ਈਮੇਲ ਨਹੀਂ ਭੇਜੀ। ਡਰਾਫਟ ਰੱਦ ਕਰ ਦਿੱਤਾ।")
         description = command.description or command.name
         return CommandResult(ok=True, command_name=command.name, response=f'Cancelled: "{description}".')
 

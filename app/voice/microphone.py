@@ -28,7 +28,9 @@ module even before voice dependencies are installed.
 from __future__ import annotations
 
 import time
+from collections import deque
 from math import gcd
+from threading import Condition
 
 import numpy as np
 
@@ -42,15 +44,14 @@ SAMPLE_RATE = 16_000
 CHANNELS = 1
 
 # RMS amplitude threshold below which a recording is treated as silence.
-# Chosen conservatively — real speech is almost always well above this on
-# a laptop mic at normal speaking volume/distance.
-SILENCE_RMS_THRESHOLD = 0.004
-# How long a pause (after speech started) ends the recording. Was 900ms;
-# real commands on 2026-09-23 were being cut at 1.3-1.85s total, and a
-# natural Punjabi mid-sentence pause is often ~1s -- 1.2s keeps the whole
-# sentence while adding only 0.3s before NYRA starts thinking.
-DEFAULT_SILENCE_TIMEOUT_MS = 1200
-SPEECH_RMS_THRESHOLD = 0.008
+# Set to 0.012 so laptop fan/room noise (typically 0.005–0.010 RMS) triggers
+# dynamic silence cutoff instead of running to the hard duration ceiling.
+SILENCE_RMS_THRESHOLD = 0.012
+# How long a pause (after speech started) ends the recording. 700ms cuts off
+# cleanly after the user finishes speaking without chopping sentences in half.
+DEFAULT_SILENCE_TIMEOUT_MS = 700
+SPEECH_RMS_THRESHOLD = 0.015
+MIN_SPEECH_DURATION_S = 0.20
 
 
 def list_input_devices() -> list[dict]:
@@ -340,6 +341,86 @@ def _run_progress_loop(duration_seconds: float, on_progress, tick: float = 1.0) 
         time.sleep(min(tick, duration_seconds - elapsed))
 
 
+# Audio kept before the freshest wake window when a stale backlog is skipped.
+WAKE_BACKLOG_OVERLAP_SECONDS = 1.6
+
+
+class WakeAudioBuffer:
+    """A bounded standby input stream that keeps recording during local STT."""
+
+    def __init__(self, device_index: int | None) -> None:
+        self.device_index = device_index
+        self._received = Condition()
+        # Ten 100 ms blocks per second. Keep at most eight seconds of audio.
+        self._blocks = deque(maxlen=80)
+        self._stream = None
+        self.dropped_backlog = False
+
+    def _receive(self, audio, frames, timing, status) -> None:
+        with self._received:
+            self._blocks.append(audio.copy())
+            self._received.notify()
+
+    def _open(self) -> None:
+        try:
+            import sounddevice as sd
+
+            rate, channels, _ = find_compatible_config(self.device_index)
+            self._rate = rate
+            self._block_size = max(1, round(rate / 10))
+            self._stream = sd.InputStream(
+                samplerate=rate, channels=channels, dtype="float32", device=self.device_index,
+                blocksize=self._block_size, callback=self._receive,
+            )
+            self._stream.start()
+        except Exception as exc:
+            self.close()
+            raise MicrophoneUnavailableError(f"Could not start wake microphone recording: {exc}") from exc
+
+    def read(self, duration: float) -> np.ndarray:
+        if self._stream is None:
+            self._open()
+        block_count = max(1, round(duration * self._rate / self._block_size))
+        overlap_blocks = round(WAKE_BACKLOG_OVERLAP_SECONDS * self._rate / self._block_size)
+        with self._received:
+            ready = self._received.wait_for(lambda: len(self._blocks) >= block_count, timeout=duration + 1.0)
+            # Slow wake STT (e.g. a video playing in the background) leaves
+            # audio queued; reading it oldest-first keeps the wake loop up to
+            # 8 s behind the mic, so "NYRA wake up" seems ignored. When more
+            # than one extra window is queued, skip to the freshest audio
+            # (window + overlap, contiguous) and tell the caller.
+            self.dropped_backlog = ready and len(self._blocks) > 2 * block_count
+            if self.dropped_backlog:
+                keep = block_count + overlap_blocks
+                skipped = len(self._blocks) - keep
+                blocks = list(self._blocks)[-keep:]
+                self._blocks.clear()
+            elif ready:
+                blocks = [self._blocks.popleft() for _ in range(block_count)]
+        if self.dropped_backlog:
+            logger.info("Wake mic: skipped %.1fs of stale audio to catch up.", skipped * self._block_size / self._rate)
+        if not ready:
+            self.close()
+            raise MicrophoneUnavailableError("Wake microphone stopped delivering audio.")
+        audio = np.concatenate(blocks, axis=0).mean(axis=1)
+        if self._rate != SAMPLE_RATE:
+            audio = resample_audio(audio, self._rate, SAMPLE_RATE)
+        # The fixed recorder's whole-clip threshold rejected quiet, short wake phrases.
+        # Use a lower floor here and let the wake STT's speech detector reject noise.
+        if float(np.sqrt(np.mean(np.square(audio)))) < 0.003:
+            raise NoSpeechDetectedError("No speech detected in the wake window.")
+        return audio
+
+    def close(self) -> None:
+        stream, self._stream = self._stream, None
+        try:
+            if stream is not None:
+                stream.close()
+        finally:
+            with self._received:
+                self._blocks.clear()
+
+
 def record_audio_stream(
     duration_seconds: float = 10.0,
     device_index: int | None = None,
@@ -399,11 +480,12 @@ def record_audio_stream(
 
     block_duration = 0.05  # 50ms blocks
     block_frames = max(1, int(round(block_duration * samplerate)))
-    max_pre_roll_blocks = max(1, int(round(0.3 / block_duration)))  # 300ms
+    max_pre_roll_blocks = max(1, int(round(0.5 / block_duration)))  # 500ms
     pre_roll: collections.deque = collections.deque(maxlen=max_pre_roll_blocks)
 
     recorded_blocks: list[np.ndarray] = []
     speech_started = False
+    speech_duration_s = 0.0
     consecutive_silence_s = 0.0
     silence_limit_s = silence_timeout_ms / 1000.0
 
@@ -422,6 +504,7 @@ def record_audio_stream(
             device=device_index,
             blocksize=block_frames,
         ) as stream:
+            start_time = time.monotonic()
             while True:
                 now = time.monotonic()
                 wall_elapsed = now - start_time
@@ -456,6 +539,7 @@ def record_audio_stream(
                         speech_started = True
                         recorded_blocks.extend(pre_roll)
                         recorded_blocks.append(data)
+                        speech_duration_s += actual_block_sec
                         consecutive_silence_s = 0.0
                         logger.debug("Speech onset detected at %.2fs (RMS=%.4f)", elapsed, rms)
                     else:
@@ -470,13 +554,14 @@ def record_audio_stream(
                     recorded_blocks.append(data)
                     if rms < silence_rms_threshold:
                         consecutive_silence_s += actual_block_sec
-                        if consecutive_silence_s >= silence_limit_s:
+                        if consecutive_silence_s >= silence_limit_s and speech_duration_s >= MIN_SPEECH_DURATION_S:
                             logger.info(
                                 "Dynamic recording cutoff: silence detected for %.2fs after speech (total elapsed %.2fs)",
                                 consecutive_silence_s, max(wall_elapsed, audio_elapsed),
                             )
                             break
                     else:
+                        speech_duration_s += actual_block_sec
                         consecutive_silence_s = 0.0
 
     except NoSpeechDetectedError:
@@ -503,7 +588,7 @@ def record_audio_stream(
         audio = resample_audio(audio, samplerate, SAMPLE_RATE)
 
     overall_rms = float(np.sqrt(np.mean(np.square(audio)))) if audio.size else 0.0
-    if overall_rms < silence_rms_threshold:
+    if overall_rms < min(silence_rms_threshold, 0.0018):
         raise NoSpeechDetectedError(
             "Recording finished but no speech was detected (audio was silent). "
             "Check your microphone volume and Windows privacy settings."
@@ -537,6 +622,8 @@ def record_audio(
     dynamic: bool = False,
     silence_timeout_ms: int = DEFAULT_SILENCE_TIMEOUT_MS,
     initial_timeout_s: float | None = None,
+    speech_rms_threshold: float = SPEECH_RMS_THRESHOLD,
+    silence_rms_threshold: float = SILENCE_RMS_THRESHOLD,
 ) -> np.ndarray:
     """
     Record `duration_seconds` of audio from `device_index` (or the
@@ -557,13 +644,24 @@ def record_audio(
     if initial_timeout_s is None:
         initial_timeout_s = getattr(settings, "voice_initial_timeout_seconds", 5.0)
     if dynamic:
-        return record_audio_stream(
-            duration_seconds=duration_seconds,
-            device_index=device_index,
-            on_progress=on_progress,
-            silence_timeout_ms=silence_timeout_ms,
-            initial_timeout_s=initial_timeout_s,
-        )
+        try:
+            return record_audio_stream(
+                duration_seconds=duration_seconds,
+                device_index=device_index,
+                on_progress=on_progress,
+                silence_timeout_ms=silence_timeout_ms,
+                initial_timeout_s=initial_timeout_s,
+                speech_rms_threshold=speech_rms_threshold,
+                silence_rms_threshold=silence_rms_threshold,
+            )
+        except TypeError:
+            return record_audio_stream(
+                duration_seconds=duration_seconds,
+                device_index=device_index,
+                on_progress=on_progress,
+                silence_timeout_ms=silence_timeout_ms,
+                initial_timeout_s=initial_timeout_s,
+            )
     try:
         import sounddevice as sd
     except Exception as exc:
@@ -628,7 +726,7 @@ def record_audio(
         logger.info("Resampling captured audio from %dHz to %dHz for speech-to-text.", samplerate, SAMPLE_RATE)
         audio = resample_audio(audio, samplerate, SAMPLE_RATE)
 
-    rms = float(np.sqrt(np.mean(np.square(audio)))) if audio.size else 0.0
+    rms = float(np.sqrt(np.mean(np.square(audio.astype(np.float64))))) if audio.size else 0.0
     if rms < SILENCE_RMS_THRESHOLD:
         raise NoSpeechDetectedError(
             "Recording finished but no speech was detected (audio was silent). "

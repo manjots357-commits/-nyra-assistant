@@ -54,3 +54,9 @@ __pycache__/
 venv/
 .pytest_cache/
 *.egg-info/
+
+# NYRA 3D avatar model: user-supplied, licence varies -- never commit it
+app/dashboard/static/nyra_3d.glb
+
+# Separate Cyber Singh AI-core project (not part of NYRA)
+cyber-singh-*-ai-core/

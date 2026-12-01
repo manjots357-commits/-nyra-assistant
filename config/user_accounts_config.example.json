@@ -1,0 +1,65 @@
+{
+  "default_website_url": "https://example.com",
+  "default_instagram_url": "https://www.instagram.com/your_handle/",
+  "default_instagram_canva_url": "https://www.instagram.com/your_design_handle/",
+  "default_youtube_channel_id": "UC_EXAMPLE_CHANNEL_ID",
+  "default_youtube_handle": "@yourchannel",
+  "official_domain": {
+    "domain": "example.com",
+    "owner": "Your Name",
+    "owner_email": "developer@example.com",
+    "renewal_date": "01 January 2028",
+    "status": "Active & Secured",
+    "url": "https://example.com",
+    "description": "Official flagship project website"
+  },
+  "email_accounts_map": {
+    "developer@example.com": {
+      "name": "Primary Developer Flow",
+      "owner": "Developer",
+      "role": "Master identity for cloud, engineering, and coding",
+      "services": [
+        "GitHub",
+        "Cloud Console",
+        "LinkedIn"
+      ],
+      "replit_projects": [
+        "Sample Project"
+      ],
+      "domain_owned": "example.com"
+    }
+  },
+  "social_media_channels": {
+    "instagram": [
+      {
+        "handle": "@your_handle",
+        "name": "Creator Profile",
+        "url": "https://www.instagram.com/your_handle/"
+      }
+    ],
+    "youtube": [
+      {
+        "name": "Creator Channel",
+        "handle": "@yourchannel",
+        "url": "https://www.youtube.com/@yourchannel"
+      }
+    ]
+  },
+  "notion_portfolio_projects": {
+    "ai_projects": [
+      {
+        "name": "NYRA - AI Assistant",
+        "category": "Voice Operating Assistant",
+        "description": "Jarvis-style companion"
+      }
+    ],
+    "web_projects": [
+      {
+        "number": 1,
+        "name": "Sample Web App",
+        "category": "Web Application",
+        "description": "Full-stack project"
+      }
+    ]
+  }
+}
