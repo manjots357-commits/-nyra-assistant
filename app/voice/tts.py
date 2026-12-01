@@ -671,24 +671,6 @@ EDGE_EN_US_FEMALE_VOICES = (
 )
 
 
-import re
-
-def _is_punjabi(text: str) -> bool:
-    """
-    Rudimentary detection for Punjabi/Hinglish text based on common Roman Punjabi keywords.
-    Uses regex word boundaries to avoid false positives (e.g. 'gal' matching 'galaxy').
-    """
-    # A few very common Roman Punjabi words.
-    punjabi_keywords = [
-        r"\baa\b", r"\bae\b", r"\bki\b", r"\bkive\b", r"\bkiddan\b", r"\bnai\b", r"\bhune\b", r"\bfer\b",
-        r"\bkithe\b", r"\bmainu\b", r"\btainu\b", r"\btuhada\b", r"\bsadda\b", r"\bkarda\b", r"\bkardi\b",
-        r"\bhaanji\b", r"\bhanji\b", r"\bsri akal\b", r"\bsat sri\b", r"\bpaji\b", r"\bpaaji\b", r"\bgal\b",
-        r"\bkaro\b", r"\bmera\b", r"\bmeri\b", r"\bhaige\b", r"\bsi\b", r"\bassi\b", r"\baaho\b", r"\boho\b"
-    ]
-    pattern = re.compile("|".join(punjabi_keywords), re.IGNORECASE)
-    return bool(pattern.search(text))
-
-
 def _guard_against_indian_voice(voice: str, language: str) -> str:
     """
     Hard safety net for the project rule "never use an en-IN voice unless
@@ -988,19 +970,11 @@ class EdgeTTS(TTSProvider):
         if _is_indian_voice(self.voice) or _GURMUKHI_RE.search(spoken):
             spoken = gurmukhi_to_deva(spoken)
 
-        # Dynamic language selection: If text looks like Punjabi, use an en-IN voice.
-        # Edge TTS has no native pa-IN Punjabi voices available. The next best alternative
-        # is an Indian-English voice which pronounces Roman Hindi/Punjabi script naturally.
-        # We only override if the current voice is NOT already an Indian voice.
-        active_voice = self.voice
-        if _is_punjabi(spoken) and "en-in" not in active_voice.lower():
-            active_voice = "en-IN-NeerjaNeural" if "female" in self.gender.lower() or self.gender == "any" else "en-IN-PrabhatNeural"
-
         async def _synthesize(target_path: str) -> None:
             kwargs = {"rate": rate_str, "volume": volume_str}
             if self.pitch and _edge_supports_pitch(edge_tts):
                 kwargs["pitch"] = self.pitch
-            communicate = edge_tts.Communicate(spoken, active_voice, **kwargs)
+            communicate = edge_tts.Communicate(spoken, self.voice, **kwargs)
             await communicate.save(target_path)
 
         async def _synthesize_with_timeout(target_path: str) -> None:
