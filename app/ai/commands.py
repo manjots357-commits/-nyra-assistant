@@ -670,6 +670,44 @@ def _handle_email_send(match: "re.Match[str]", ctx: CommandContext) -> str:
     return send_email(to, subject, body)
 
 
+def email_send_needs_readback(match: "re.Match[str]", ctx: CommandContext) -> str:
+    """Voice "email bhej X subject Y body Z": never sends here. Parks the same
+    spoken-yes draft as email_draft, so the address is read back first."""
+    groups = match.groupdict() if match.groupdict() else {}
+    to = (groups.get("to") or groups.get("to2") or "").strip().rstrip(".,")
+    subject = (groups.get("subject") or groups.get("subject2") or "").strip()
+    body = (groups.get("body") or groups.get("body2") or "").strip()
+    if not to:
+        return "ਈਮੇਲ ਕਿਸ ਨੂੰ ਭੇਜਣੀ ਹੈ? ਈਮੇਲ ਐਡਰੈੱਸ ਦੱਸੋ।"
+    if not subject:
+        return "ਈਮੇਲ ਦਾ ਵਿਸ਼ਾ ਕੀ ਰੱਖਣਾ ਹੈ?"
+    return park_email_draft(to, subject, body or subject, ctx, transcript=f"send to {to}: {subject}")
+
+
+_SPELL_SYMBOLS = {".": "ਡੌਟ", "_": "ਅੰਡਰਸਕੋਰ", "-": "ਡੈਸ਼", "+": "ਪਲੱਸ"}
+
+
+def spell_email_for_speech(address: str) -> str:
+    """'cyber.singh06@gmail.com' -> 'c y b e r ਡੌਟ s i n g h 0 6 ਐਟ gmail ਡੌਟ com'.
+    The part before "@" is spelled letter by letter (where STT mistakes hide)."""
+    local, _, domain = (address or "").strip().partition("@")
+    spelled = " ".join(_SPELL_SYMBOLS.get(ch, ch) for ch in local)
+    if not domain:
+        return spelled
+    return f"{spelled} ਐਟ " + " ਡੌਟ ".join(part for part in domain.split(".") if part)
+
+
+def email_readback(to: str, subject: str, body: str) -> str:
+    """Short (2 sentence) Gurmukhi confirmation: spelled address + gist."""
+    words = " ".join((body or "").split()).split(" ")
+    gist = " ".join(words[:12]) + ("…" if len(words) > 12 else "")
+    about = f"ਵਿਸ਼ਾ “{subject}”, ਗੱਲ “{gist}”" if subject and not gist.startswith(subject) else f"ਗੱਲ “{gist}”"
+    return (
+        f"ਈਮੇਲ {to} ਨੂੰ ਜਾਵੇਗੀ, ਯਾਨੀ {spell_email_for_speech(to)}; {about}। "
+        "ਭੇਜਾਂ? “ਹਾਂ” ਜਾਂ “ਭੇਜ ਦਿਓ” ਬੋਲੋ, ਰੱਦ ਲਈ “ਨਹੀਂ” ਜਾਂ “ਰੁਕ ਜਾ”।"
+    )
+
+
 def _handle_email_draft(match: "re.Match[str]", ctx: CommandContext) -> str:
     """Gemini drafts, NYRA reads it aloud, and the send is parked behind a
     pending confirmation: only a spoken "yes" sends (resolve_pending_confirmation)."""
@@ -683,7 +721,7 @@ def _handle_email_draft(match: "re.Match[str]", ctx: CommandContext) -> str:
     if not to or not (topic or given_body):
         return "ਈਮੇਲ ਕਿਸ ਨੂੰ ਭੇਜਣੀ ਹੈ ਅਤੇ ਉਸ ਵਿੱਚ ਕੀ ਲਿਖਣਾ ਹੈ? ਈਮੇਲ ਐਡਰੈੱਸ ਅਤੇ ਗੱਲ ਦੱਸੋ।"
 
-    from app.google.drafting import draft_email, send_approved
+    from app.google.drafting import draft_email
     if given_body:
         subject = given_subject or (topic or given_body.splitlines()[0])[:60]
         body = given_body
@@ -693,6 +731,13 @@ def _handle_email_draft(match: "re.Match[str]", ctx: CommandContext) -> str:
             return "ਡਰਾਫਟ ਨਹੀਂ ਬਣ ਸਕਿਆ, Gemini ਜਵਾਬ ਨਹੀਂ ਦੇ ਰਿਹਾ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
         subject, body = draft
         subject = given_subject or subject
+    return park_email_draft(to, subject, body, ctx, transcript=f"draft to {to}: {topic or subject}")
+
+
+def park_email_draft(to: str, subject: str, body: str, ctx: CommandContext, transcript: str = "") -> str:
+    """Park the send behind a pending confirmation (only a spoken "yes" sends,
+    via resolve_pending_confirmation) and return the short readback."""
+    from app.google.drafting import send_approved
 
     def _send(_m: "re.Match[str]", _ctx: CommandContext) -> str:
         return send_approved(to, subject, body)
@@ -707,7 +752,7 @@ def _handle_email_draft(match: "re.Match[str]", ctx: CommandContext) -> str:
     from app.google.drafting import remember_draft
     from app.security.confirmation import PendingConfirmation, audit_log_entry, get_confirmation_store
     pending = PendingConfirmation(command=send_cmd, match=None, context=ctx,
-                                  transcript=f"draft to {to}: {topic or subject}")
+                                  transcript=transcript or f"draft to {to}: {subject}")
     remember_draft(pending.id, to, subject, body)
     previous = get_confirmation_store().set(pending)
     if previous is not None:
@@ -715,11 +760,7 @@ def _handle_email_draft(match: "re.Match[str]", ctx: CommandContext) -> str:
                         confirmed=False, result="superseded", detail=previous.transcript)
     audit_log_entry(send_cmd.name, send_cmd.permission, confirmed=False, result="pending",
                     detail=f"to={to} subject={subject}")
-    return (
-        f"{to} ਨੂੰ ਈਮੇਲ ਦਾ ਡਰਾਫਟ ਤਿਆਰ ਹੈ। ਵਿਸ਼ਾ: {subject}। "
-        f"{body} "
-        "ਭੇਜਣ ਲਈ “ਹਾਂ” ਜਾਂ “ਭੇਜ ਦਿਓ” ਬੋਲੋ, ਰੱਦ ਕਰਨ ਲਈ “ਨਹੀਂ” ਬੋਲੋ।"
-    )
+    return email_readback(to, subject, body)
 
 
 def _handle_email_search(match: "re.Match[str]", ctx: CommandContext) -> str:
