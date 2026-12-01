@@ -295,6 +295,10 @@ def execute_command(
         # A pending email draft wins over EVERY other route (agent, browser,
         # open_url, nyra_feature): "guess send karo" / "email send karo" /
         # "hanji bhej do" must send the draft, never open guess.com or Gmail.
+        # A corrected address / text while a draft waits -> re-draft, re-read, never send.
+        correction = handle_pending_email_correction(transcript)
+        if correction is not None:
+            return _dispatch_speak(correction)
         email_intent = pending_email_intent(transcript)
         if email_intent is not None:
             logger.info("Pending email draft: %s via %r", "send" if email_intent else "cancel", transcript)
@@ -376,6 +380,12 @@ def execute_command(
             error=f'Sorry, I didn\'t understand that command: "{transcript}".',
         )
 
+    if command.name == "email_send":
+        # Same spoken-yes draft as email_draft: spelled address read back first.
+        from app.ai.commands import email_send_needs_readback
+        return _dispatch_speak(CommandResult(
+            ok=True, command_name=command.name, response=email_send_needs_readback(match, context)))
+
     if command.permission.requires_confirmation:
         return _dispatch_speak(_request_confirmation(command, match, context, transcript))
 
@@ -388,7 +398,8 @@ _YES_WORDS = re.compile(
     re.IGNORECASE,
 )
 _NO_WORDS = re.compile(
-    r"^(?:no|nope|cancel|never\s*mind|nahi|nahin|na|naa|rehan\s*de|rehne\s*do|ਨਹੀਂ|ਨਾ|ਰਹਿਣ\s*ਦੇ|नहीं|ना)$",
+    r"^(?:no|nope|cancel|never\s*mind|nahi|nahin|na|naa|rehan\s*de|rehne\s*do|ruk\s*ja(?:o)?|ruko|"
+    r"ਨਹੀਂ|ਨਾ|ਰਹਿਣ\s*ਦੇ|ਰੁਕ\s*ਜਾ(?:ਓ)?|ਰੁਕੋ|नहीं|ना|रुक\s*जा(?:ओ)?|रुको)$",
     re.IGNORECASE,
 )
 # Commands that must stay deterministic (never routed through Gemini).
@@ -406,7 +417,8 @@ _EMAIL_SEND_TOKENS = {
 _EMAIL_SEND_PREFIXES = ("bhej", "ਭੇਜ", "भेज")
 _EMAIL_NEGATIVE_TOKENS = {
     "no", "nope", "nahi", "nahin", "nai", "nhi", "mat", "cancel", "cancelled", "rehan",
-    "rehne", "dont", "don't", "stop", "ਨਹੀਂ", "ਨਹੀ", "ਮਤ", "ਰਹਿਣ", "ਕੈਂਸਲ", "नहीं", "मत", "रहने",
+    "rehne", "dont", "don't", "stop", "ruk", "ruko", "rukja", "ਨਹੀਂ", "ਨਹੀ", "ਮਤ", "ਰਹਿਣ", "ਕੈਂਸਲ",
+    "ਰੁਕ", "ਰੁਕੋ", "नहीं", "मत", "रहने", "रुक", "रुको",
 }
 _EMAIL_NEGATIVE_ALONE = {"na", "naa", "ਨਾ", "ना"}
 # Edits ("subject badal do", "body vich add karo") go to the agent to re-draft.
@@ -594,9 +606,53 @@ def _email_compose_plan(transcript: str) -> tuple[str, str | None, str] | None:
     return None
 
 
+def _pending_email_correction(transcript: str) -> tuple[str, str, str] | None:
+    """Pure check: with a draft pending, a new address and/or 'likho <text>'
+    -> the corrected (to, subject, body). None = not a correction."""
+    pending = get_confirmation_store().get()
+    if not is_pending_email(pending):
+        return None
+    from app.google.drafting import get_draft_preview
+    draft = get_draft_preview(pending.id)
+    if not draft:
+        return None
+    text = _spoken_email_to_text((transcript or "").strip())
+    address = (_EMAIL_ADDRESS_RE.search(text) or [None])[0]
+    address = address.rstrip(".,") if address else None
+    new_body = _dictated_email_body(text)
+    to = address if address and address.lower() != draft["to"].lower() else draft["to"]
+    if to == draft["to"] and not new_body:
+        return None
+    subject, body = draft["subject"], draft["body"]
+    if new_body:
+        if subject == body.splitlines()[0][:60]:
+            subject = new_body.splitlines()[0][:60]  # subject was derived from the old text
+        body = new_body
+    return to, subject, body
+
+
+def handle_pending_email_correction(transcript: str) -> CommandResult | None:
+    """Re-park the pending draft with the corrected address/text and read it
+    back again. Never sends: a fresh spoken "yes" is still required."""
+    try:
+        fixed = _pending_email_correction(transcript)
+    except Exception as exc:
+        logger.debug("pending email correction check failed: %s", exc)
+        return None
+    if fixed is None:
+        return None
+    to, subject, body = fixed
+    from app.ai.commands import park_email_draft
+    ctx = getattr(get_confirmation_store().get(), "context", None) or default_context()
+    _EMAIL_MEMORY.update(to=to, to_at=_email_now())
+    logger.info("Pending email draft corrected -> to=%s (%d chars); waiting for a spoken yes.", to, len(body))
+    return CommandResult(ok=True, command_name="email_draft",
+                         response=park_email_draft(to, subject, body, ctx, transcript=transcript))
+
+
 def is_email_compose_turn(transcript: str) -> bool:
     try:
-        return _email_compose_plan(transcript) is not None
+        return _email_compose_plan(transcript) is not None or _pending_email_correction(transcript) is not None
     except Exception as exc:
         logger.debug("email compose check failed: %s", exc)
         return False
