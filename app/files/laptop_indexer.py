@@ -330,7 +330,7 @@ class LaptopIndexer:
 
         top_names = ", ".join(projects[:8]) if projects else "Desktop, Documents, Downloads, cyber-laptop-agent"
         return (
-            f"ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ ਜੀ, ਤੁਹਾਡੇ ਲੈਪਟਾਪ ਉੱਤੇ ਇਹ ਮੁੱਖ ਫ਼ੋਲਡਰ ਅਤੇ ਪ੍ਰੋਜੈਕਟਸ ਮਿਲੇ ਹਨ: {top_names}। "
+            f"ਮਨਜੋਤ ਸਿੰਘ ਜੀ, ਤੁਹਾਡੇ ਲੈਪਟਾਪ ਉੱਤੇ ਇਹ ਮੁੱਖ ਫ਼ੋਲਡਰ ਅਤੇ ਪ੍ਰੋਜੈਕਟਸ ਮਿਲੇ ਹਨ: {top_names}। "
             "ਤੁਸੀਂ ਕਿਸੇ ਵੀ ਫ਼ੋਲਡਰ ਜਾਂ ਫ਼ਾਈਲ ਨੂੰ ਖੋਲ੍ਹਣ ਲਈ ਕਹਿ ਸਕਦੇ ਹੋ, ਜਿਵੇਂ 'open folder Downloads' ਜਾਂ 'cyber-laptop-agent folder kholo'।"
         )
 

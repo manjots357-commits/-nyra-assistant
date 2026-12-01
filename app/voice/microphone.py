@@ -341,6 +341,10 @@ def _run_progress_loop(duration_seconds: float, on_progress, tick: float = 1.0) 
         time.sleep(min(tick, duration_seconds - elapsed))
 
 
+# Audio kept before the freshest wake window when a stale backlog is skipped.
+WAKE_BACKLOG_OVERLAP_SECONDS = 1.6
+
+
 class WakeAudioBuffer:
     """A bounded standby input stream that keeps recording during local STT."""
 
@@ -350,6 +354,7 @@ class WakeAudioBuffer:
         # Ten 100 ms blocks per second. Keep at most eight seconds of audio.
         self._blocks = deque(maxlen=80)
         self._stream = None
+        self.dropped_backlog = False
 
     def _receive(self, audio, frames, timing, status) -> None:
         with self._received:
@@ -376,10 +381,24 @@ class WakeAudioBuffer:
         if self._stream is None:
             self._open()
         block_count = max(1, round(duration * self._rate / self._block_size))
+        overlap_blocks = round(WAKE_BACKLOG_OVERLAP_SECONDS * self._rate / self._block_size)
         with self._received:
             ready = self._received.wait_for(lambda: len(self._blocks) >= block_count, timeout=duration + 1.0)
-            if ready:
+            # Slow wake STT (e.g. a video playing in the background) leaves
+            # audio queued; reading it oldest-first keeps the wake loop up to
+            # 8 s behind the mic, so "NYRA wake up" seems ignored. When more
+            # than one extra window is queued, skip to the freshest audio
+            # (window + overlap, contiguous) and tell the caller.
+            self.dropped_backlog = ready and len(self._blocks) > 2 * block_count
+            if self.dropped_backlog:
+                keep = block_count + overlap_blocks
+                skipped = len(self._blocks) - keep
+                blocks = list(self._blocks)[-keep:]
+                self._blocks.clear()
+            elif ready:
                 blocks = [self._blocks.popleft() for _ in range(block_count)]
+        if self.dropped_backlog:
+            logger.info("Wake mic: skipped %.1fs of stale audio to catch up.", skipped * self._block_size / self._rate)
         if not ready:
             self.close()
             raise MicrophoneUnavailableError("Wake microphone stopped delivering audio.")

@@ -319,7 +319,10 @@ def test_hud_status_endpoint_contains_phase3_voice_metrics():
 
 def test_hud_voice_interrupt_endpoint_halts_speech():
     client = TestClient(app)
-    with patch("app.dashboard.server._check_token", return_value=None):
+    from app.core.playback_controller import get_playback_controller
+    # The endpoint only interrupts while NYRA is actually speaking.
+    with patch("app.dashboard.server._check_token", return_value=None), \
+         patch.object(get_playback_controller(), "is_speaking", return_value=True):
         resp = client.post("/api/voice/interrupt")
         assert resp.status_code == 200
         body = resp.json()

@@ -409,7 +409,7 @@ def test_truthful_reporting_on_close_when_not_running():
     ctx.app_close = MagicMock(return_value=False)
     cmd, match = find_command("close chrome")
     msg = cmd.handle(match, ctx)
-    assert "pehla hi band hai" in msg
+    assert "ਪਹਿਲਾਂ ਹੀ ਬੰਦ ਹੈ" in msg
 
 
 def test_hud_status_endpoint_exposes_last_computer_action():

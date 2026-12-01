@@ -59,9 +59,29 @@ class STTProvider(ABC):
 
 # Vocabulary hint for command/conversation transcription (not the wake loop).
 COMMAND_STT_PROMPT = (
-    "NYRA, Cyber, Chrome, VS Code, YouTube, Gmail, WhatsApp, volume, brightness, "
-    "screenshot, daily briefing, email draft, Punjabi, Punglish"
+    "NYRA, Chrome, VS Code, YouTube, Gmail, WhatsApp, volume, brightness, "
+    "screenshot, daily briefing, email draft, Punjabi, Punglish, C drive, D drive, "
+    "E drive, Desktop, Downloads, Documents, folder kholo, install, uninstall, delete"
 )
+
+# Common STT mishearings normalized immediately after transcription so downstream
+# routing (Gemini agent, os_router, regex commands) always sees the real app name.
+_STT_TRANSCRIPT_FIXES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(r"\b(?:versus|v\.?\s*s\.?|we\s+s|vi\s+es)\s+code\b|\bvscode\b", re.IGNORECASE),
+        "VS Code",
+    ),
+)
+
+
+def normalize_stt_transcript(text: str) -> str:
+    """Normalize common STT mishearings (e.g. 'versus code' / 'vs code' -> 'VS Code')."""
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return ""
+    for pattern, replacement in _STT_TRANSCRIPT_FIXES:
+        cleaned = pattern.sub(replacement, cleaned)
+    return cleaned
 
 
 class LocalWhisperSTT(STTProvider):
@@ -173,6 +193,11 @@ class LocalWhisperSTT(STTProvider):
                 task="transcribe",
                 vad_filter=True,
                 beam_size=1,
+                # One greedy pass. Without this, a segment failing the
+                # log-prob/compression thresholds is re-decoded at 5 more
+                # temperatures (often a hallucination loop) -- 11-23s on a
+                # 3-5s clip in the live log. Segments are filtered below.
+                temperature=0.0,
                 initial_prompt=whisper_prompt,
                 condition_on_previous_text=False,
                 no_speech_threshold=NO_SPEECH_PROB_MAX,
@@ -237,7 +262,7 @@ class LocalWhisperSTT(STTProvider):
                         )
                 except Exception:
                     pass
-            text = " ".join(kept).strip()
+            text = normalize_stt_transcript(" ".join(kept).strip())
             # Suppress repetitive hallucination loops (e.g. "very, very, very, very...")
             if re.search(r"\b(\w+)(?:[,\s]+)\1(?:[,\s]+)\1(?:[,\s]+)\1\b", text, re.IGNORECASE):
                 logger.info("Dropping hallucinated repetitive transcript: %r", text)
@@ -264,7 +289,7 @@ class LocalWhisperSTT(STTProvider):
 # provider is used instead so NYRA never goes deaf.
 GEMINI_STT_EMPTY_MARKER = "<EMPTY>"
 GEMINI_STT_MIN_RMS = 0.002
-GEMINI_STT_TIMEOUT_SECONDS = 6.0  # slow network: fall back to local Whisper sooner
+GEMINI_STT_TIMEOUT_SECONDS = 4.5  # live replies take 2.5-4.9s; past that, Whisper (~1s) is faster
 
 # After a Gemini STT failure (quota 429, 5xx, network), skip the cloud for
 # this long and transcribe locally straight away, instead of paying the
@@ -272,15 +297,26 @@ GEMINI_STT_TIMEOUT_SECONDS = 6.0  # slow network: fall back to local Whisper soo
 GEMINI_STT_COOLDOWN_SECONDS = 120.0
 _gemini_stt_skip_until = 0.0
 GEMINI_STT_PROMPT = (
-    "Transcribe this audio exactly as spoken. The speaker is talking to his "
-    "voice assistant, whose name is NYRA (wake word: Cyber). He speaks mostly "
-    "Punjabi, sometimes mixed with Hindi or English.\n"
+    "Transcribe this audio strictly and ONLY as spoken. The speaker is talking to their "
+    "voice assistant named NYRA to control a Windows 11 laptop. They speak mostly Majha "
+    "Punjabi, mixed with Hindi and English tech words.\n"
     "Rules:\n"
     "- Write ONLY in Roman script (Latin letters), the way Punjabi is typed "
-    "on WhatsApp, e.g. 'nyra ki haal aa', 'chrome khol de', 'youtube te gaana laa'.\n"
-    "- Keep English words, app names, website names and numbers in English.\n"
-    "- Write the assistant's name as NYRA and the wake word as Cyber.\n"
-    "- Words he often says: NYRA, Chrome, VS Code, YouTube, Gmail, WhatsApp, volume, brightness, screenshot, briefing, email, draft.\n"
+    "on WhatsApp, e.g. 'nyra ki haal aa', 'chrome khol de', 'D drive kholo', "
+    "'downloads folder kholo', 'youtube te gaana laa'. Never use Gurmukhi or Devanagari.\n"
+    "- Transcribe ONLY words actually spoken in the audio. NEVER prepend, invent, or guess "
+    "extra words or wake words that were not spoken.\n"
+    "- Write the assistant's name as NYRA only when the speaker actually says it.\n"
+    "- Keep English words, app names, website names, file/folder names and numbers in English.\n"
+    "- Single drive letters stay as ONE capital letter followed by 'drive': 'C drive', "
+    "'D drive', 'E drive' (never 'see drive', 'the drive', 'di drive', 'ee drive').\n"
+    "- Windows folders: Desktop, Downloads, Documents, Pictures, Music, Videos, "
+    "Program Files, Recycle Bin, Control Panel, Task Manager, Settings, File Explorer.\n"
+    "- Apps: Chrome, VS Code (never 'versus code'), Notepad, Calculator, Word, Excel, "
+    "PowerPoint, Spotify, WhatsApp, Telegram, VLC, Zoom, Discord, OBS, Edge, Terminal, winget.\n"
+    "- Action words: kholo, khol de, band karo, chala, search, play, delete, rename, "
+    "copy, move, install, uninstall, volume, brightness, screenshot, lock, shutdown, restart.\n"
+    "- Other words often said: YouTube, Gmail, Google, briefing, email, draft, haan, nahi, yes, no.\n"
     "- Do NOT translate. Do NOT answer the question. Do NOT add anything.\n"
     f"- If there is no clear human speech, output exactly {GEMINI_STT_EMPTY_MARKER}"
 )
@@ -319,7 +355,7 @@ class GeminiSTT(STTProvider):
             model
             or (getattr(settings, "gemini_stt_model", "") or "").strip()
             or settings.gemini_model
-            or "gemini-2.5-flash"
+            or "gemini-3.5-flash-lite"
         )
         self.timeout = timeout if timeout is not None else min(
             float(getattr(settings, "ai_timeout_seconds", GEMINI_STT_TIMEOUT_SECONDS) or GEMINI_STT_TIMEOUT_SECONDS),
@@ -417,6 +453,8 @@ class GeminiSTT(STTProvider):
         text = text.strip().strip('"').strip()
         if not text or GEMINI_STT_EMPTY_MARKER in text:
             text = ""
+        else:
+            text = normalize_stt_transcript(text)
         logger.info("Gemini STT (%s) in %.2fs: %r", self.model, latency, text)
         return text
 
@@ -445,7 +483,7 @@ class ElevenLabsSTT(STTProvider):
                 response.raise_for_status()
                 text = response.json()["text"]
                 if isinstance(text, str):
-                    return text.strip()
+                    return normalize_stt_transcript(text)
             except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
                 logger.warning("ElevenLabs STT unavailable (%s); using local Whisper.", type(exc).__name__)
                 type(self)._retry_at = time.monotonic() + 60

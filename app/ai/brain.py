@@ -33,9 +33,10 @@ NYRA_PERSONA = (
     "6. You are live and connected. Never claim you cannot reach an AI provider.\n"
     "7. Laptop actions (opening apps, files, browser, screen recording) are done by NYRA's own tools. "
     "Never offer to write a script for them.\n"
-    "User: Manjot Singh (Param), creator of the Cyber Singh AI sci-fi universe and NYRA, "
+    "User: Manjot Singh (address them only as Manjot or Manjot ji), creator of the Cyber Singh AI sci-fi universe and NYRA, "
     "founder of a US B2B AI agency. Website cybersingh.in, Instagram @cyber_singh.official, "
     "YouTube @cybersinghai. Speak about them with warmth and familiarity.\n"
+    "Never call the user Param, ਪਰਮ or परम; that is not their name.\n"
 )
 DEFAULT_SYSTEM_INSTRUCTION = NYRA_PERSONA
 
@@ -87,7 +88,7 @@ _KW_PATTERN_CACHE: dict[str, re.Pattern] = {}
 def _kw_in(keyword: str, lowered: str) -> bool:
     """Keyword match for the local brain. ASCII keywords must match as whole
     words (an optional plural "s"/"es" is allowed), so "ai" no longer fires on
-    "waiting" and "param" no longer fires on "parameter". Gurmukhi/Devanagari
+    "waiting" and "cat" no longer fires on "category". Gurmukhi/Devanagari
     keywords keep plain substring matching (word boundaries are unreliable
     across combining vowel signs)."""
     if not keyword.isascii():
@@ -104,7 +105,7 @@ def _kw_in(keyword: str, lowered: str) -> bool:
 _FOLLOW_UP_PHRASES = ("hor dasso", "hor dass", "tell me more", "aur batao", "more details", "ਹੋਰ ਦੱਸੋ", "ਹੋਰ ਦੱਸ")
 
 _GENERIC_REPLY_TEMPLATES = (
-    "ਹਾਂਜੀ ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ ਜੀ, ਮੈਂ ਸੁਣਿਆ: \"{p}\"। ਸਾਈਬਰ ਸਿੰਘ ਤੇ /social-agent ਦੀ ਟੀਮ ਤਿਆਰ ਹੈ — ਦੱਸੋ ਜੀ, ਅੱਗੇ ਕੀ ਕਰੀਏ?",
+    "ਹਾਂਜੀ ਮਨਜੋਤ ਸਿੰਘ ਜੀ, ਮੈਂ ਸੁਣਿਆ: \"{p}\"। ਸਾਈਬਰ ਸਿੰਘ ਤੇ /social-agent ਦੀ ਟੀਮ ਤਿਆਰ ਹੈ — ਦੱਸੋ ਜੀ, ਅੱਗੇ ਕੀ ਕਰੀਏ?",
     "ਠੀਕ ਹੈ ਮਨਜੋਤ ਸਿੰਘ ਜੀ, \"{p}\" — ਇਸ ਬਾਰੇ ਥੋੜ੍ਹਾ ਹੋਰ ਦੱਸੋ? ਸਾਈਬਰ ਸਿੰਘ ਦੇ ਕੰਮ ਜਾਂ /social-agent ਦਾ ਕੋਈ ਕੰਮ ਵੀ ਦੱਸ ਸਕਦੇ ਹੋ।",
     "ਸਮਝ ਗਈ ਮਨਜੋਤ ਸਿੰਘ ਜੀ (\"{p}\")। ਕੋਈ ਲੈਪਟਾਪ ਕਮਾਂਡ, ਸਾਈਬਰ ਸਿੰਘ ਦਾ ਕੰਟੈਂਟ ਜਾਂ /social-agent ਪਲੇਬੁੱਕ — ਕੀ ਸ਼ੁਰੂ ਕਰੀਏ?",
 )
@@ -114,7 +115,7 @@ _generic_reply_index = 0
 def match_local_punjabi_brain_topic(prompt: str) -> str | None:
     """
     Matches specific domain topics known by NYRA's local Gurmukhi Punjabi brain:
-    - Manjot Singh (Param)
+    - Manjot Singh
     - Cyber Singh (https://cybersingh.in, @cyber_singh.official)
     - AI Social Media Agent Team (/social-agent, 9 agents, 8 playbooks, 27 Brand OS templates)
     - Connected social accounts & platforms
@@ -252,19 +253,16 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
         return (
             "ਸਾਡੀ AI ਸੋਸ਼ਲ ਮੀਡੀਆ ਏਜੰਟ ਟੀਮ /social-agent ਕਮਾਂਡ ਬੋਰਡ ਉੱਤੇ ਪੂਰੀ ਤਰ੍ਹਾਂ ਐਕਟਿਵ ਹੈ, "
             "ਜਿਸ ਵਿੱਚ 9 ਸਪੈਸ਼ਲਾਈਜ਼ਡ AI ਏਜੰਟ, 8 ਇਵੈਂਟ ਪਲੇਬੁੱਕਸ ਅਤੇ 8 ਫੋਲਡਰਾਂ ਵਿੱਚ 27 ਬ੍ਰਾਂਡ OS ਟੈਂਪਲੇਟਸ ਸ਼ਾਮਲ ਹਨ। "
-            "ਇਹ ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ ਅਤੇ ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) ਲਈ ਰਿਸਰਚ, ਸਕ੍ਰਿਪਟਿੰਗ, ਵਿਜ਼ੂਅਲ ਡਾਇਰੈਕਸ਼ਨ ਅਤੇ ਸ਼ਡਿਊਲਿੰਗ ਦਾ ਸਾਰਾ ਕੰਮ ਕਰਦੀ ਹੈ।"
+            "ਇਹ ਮਨਜੋਤ ਸਿੰਘ ਅਤੇ ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) ਲਈ ਰਿਸਰਚ, ਸਕ੍ਰਿਪਟਿੰਗ, ਵਿਜ਼ੂਅਲ ਡਾਇਰੈਕਸ਼ਨ ਅਤੇ ਸ਼ਡਿਊਲਿੰਗ ਦਾ ਸਾਰਾ ਕੰਮ ਕਰਦੀ ਹੈ।"
         )
 
-    # 2. Manjot Singh (Param) identity & background
+    # 2. Manjot Singh identity & background
     if any(
         _kw_in(k, lowered)
         for k in (
             "manjot",
             "ਮਨਜੋਤ",
             "मनजोत",
-            "param",
-            "ਪਰਮ",
-            "परम",
             "who am i",
             "main kaun",
             "ਮੈਂ ਕੌਣ",
@@ -276,7 +274,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
         )
     ):
         return (
-            "ਤੁਸੀਂ ਮਨਜੋਤ ਸਿੰਘ ਉਰਫ਼ ਪਰਮ (Manjot Singh / Param) ਹੋ — ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) "
+            "ਤੁਸੀਂ ਮਨਜੋਤ ਸਿੰਘ (Manjot Singh) ਹੋ — ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) "
             "ਅਤੇ ਨਾਇਰਾ (NYRA) ਦੇ ਵਿਜ਼ਨਰੀ ਡਿਜੀਟਲ ਕ੍ਰਿਏਟਰ, AI ਇੰਜੀਨੀਅਰ ਅਤੇ US B2B AI ਏਜੰਸੀ ਦੇ ਫਾਊਂਡਰ। "
             "ਸਾਡੀ 9-ਏਜੰਟ ਸੋਸ਼ਲ ਮੀਡੀਆ ਟੀਮ ਅਤੇ 27 ਬ੍ਰਾਂਡ OS ਟੈਂਪਲੇਟਸ ਤੁਹਾਡੇ ਬ੍ਰਾਂਡ ਲਈ ਹਮੇਸ਼ਾ ਤਿਆਰ ਹਨ।"
         )
@@ -300,7 +298,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
             ok, path, msg, item = get_deep_indexer().find_and_open_media(prompt, category="image")
             return msg
         return (
-            "ਸਾਈਬਰ ਸਿੰਘ (Cyber Singh) ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ ਦਾ ਓਰੀਜਨਲ AI ਸਾਇੰਸ-ਫਿਕਸ਼ਨ ਸਟੋਰੀ ਯੂਨੀਵਰਸ ਅਤੇ ਡਿਜੀਟਲ ਕ੍ਰਿਏਟਰ ਬ੍ਰਾਂਡ ਹੈ। "
+            "ਸਾਈਬਰ ਸਿੰਘ (Cyber Singh) ਮਨਜੋਤ ਸਿੰਘ ਦਾ ਓਰੀਜਨਲ AI ਸਾਇੰਸ-ਫਿਕਸ਼ਨ ਸਟੋਰੀ ਯੂਨੀਵਰਸ ਅਤੇ ਡਿਜੀਟਲ ਕ੍ਰਿਏਟਰ ਬ੍ਰਾਂਡ ਹੈ। "
             "ਇਸ ਦੀ ਅਧਿਕਾਰਤ ਵੈੱਬਸਾਈਟ https://cybersingh.in ਹੈ ਅਤੇ ਇੰਸਟਾਗ੍ਰਾਮ ਹੈਂਡਲ @cyber_singh.official ਹੈ, "
             "ਜਿੱਥੇ ਫਿਊਚਰਿਸਟਿਕ AI ਐਨੀਮੇਸ਼ਨ, ਸਿਨੇਮੈਟਿਕ ਕਹਾਣੀਆਂ ਅਤੇ ਹਾਈ-ਟੈੱਕ ਕੰਟੈਂਟ ਤਿਆਰ ਹੁੰਦਾ ਹੈ।"
         )
@@ -360,7 +358,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
             return answer_accounts_query(prompt)
         except Exception:
             return (
-                "ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ ਦੇ ਸਾਰੇ ਕਨੈਕਟਡ ਸੋਸ਼ਲ ਅਕਾਊਂਟਸ ਅਤੇ ਪਲੇਟਫਾਰਮਸ ਤਿਆਰ ਹਨ: "
+                "ਮਨਜੋਤ ਸਿੰਘ ਦੇ ਸਾਰੇ ਕਨੈਕਟਡ ਸੋਸ਼ਲ ਅਕਾਊਂਟਸ ਅਤੇ ਪਲੇਟਫਾਰਮਸ ਤਿਆਰ ਹਨ: "
                 "ਅਧਿਕਾਰਤ ਵੈੱਬਸਾਈਟ https://cybersingh.in, ਇੰਸਟਾਗ੍ਰਾਮ @cyber_singh.official, ਯੂਟਿਊਬ @cybersinghai, "
                 "ਫੇਸਬੁੱਕ cybersinghai, ਲਿੰਕਡਇਨ, ਗਿੱਟਹੱਬ, ਟ੍ਰੇਡਿੰਗਵਿਊ, ਬੀਹੈਂਸ, ਬੀਕਨਜ਼ ਅਤੇ ਫਾਈਵਰ।"
             )
@@ -384,7 +382,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
         from datetime import datetime
         now = datetime.now().astimezone()
         return (
-            f"ਹਾਂਜੀ ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ ਜੀ, ਇਸ ਵੇਲੇ ਸਮਾਂ {now.strftime('%I:%M %p')} ਹੋਇਆ ਹੈ "
+            f"ਹਾਂਜੀ ਮਨਜੋਤ ਸਿੰਘ ਜੀ, ਇਸ ਵੇਲੇ ਸਮਾਂ {now.strftime('%I:%M %p')} ਹੋਇਆ ਹੈ "
             f"ਅਤੇ ਅੱਜ ਦੀ ਤਾਰੀਖ {now.strftime('%d %B %Y')} ਹੈ। ਦੱਸੋ ਜੀ, ਅੱਜ ਕਿਹੜਾ ਕੰਮ ਸ਼ੁਰੂ ਕਰੀਏ?"
         )
 
@@ -408,7 +406,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
         )
     ):
         return (
-            "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ ਜੀ! ਮੈਂ ਬਿਲਕੁਲ ਵਧੀਆ ਹਾਂ ਅਤੇ ਤੁਹਾਡੇ ਸਾਰੇ ਸਿਸਟਮ, "
+            "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ ਮਨਜੋਤ ਸਿੰਘ ਜੀ! ਮੈਂ ਬਿਲਕੁਲ ਵਧੀਆ ਹਾਂ ਅਤੇ ਤੁਹਾਡੇ ਸਾਰੇ ਸਿਸਟਮ, "
             "ਸਾਈਬਰ ਸਿੰਘ ਬ੍ਰਾਂਡ OS ਤੇ /social-agent ਦੇ 9 ਏਜੰਟ ਪੂਰੀ ਤਰ੍ਹਾਂ ਤਿਆਰ ਹਨ। ਦੱਸੋ ਜੀ, ਅੱਜ ਕੀ ਹੁਕਮ ਹੈ?"
         )
 
@@ -427,7 +425,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
         )
     ):
         return (
-            "ਮੈਂ ਨਾਇਰਾ (NYRA) ਹਾਂ — ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ ਦੀ ਪਰਸਨਲ AI ਸਾਥੀ ਅਤੇ ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) "
+            "ਮੈਂ ਨਾਇਰਾ (NYRA) ਹਾਂ — ਮਨਜੋਤ ਸਿੰਘ ਦੀ ਪਰਸਨਲ AI ਸਾਥੀ ਅਤੇ ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) "
             "ਦੀ ਕਮਾਂਡ ਅਸਿਸਟੈਂਟ। ਮੈਂ ਲੈਪਟਾਪ ਕੰਟਰੋਲ, ਵੈੱਬਸਾਈਟਸ, ਅਤੇ /social-agent ਦੇ 9 ਏਜੰਟਾਂ, 8 ਪਲੇਬੁੱਕਸ ਤੇ 27 ਬ੍ਰਾਂਡ OS ਟੈਂਪਲੇਟਸ ਨੂੰ ਚਲਾ ਸਕਦੀ ਹਾਂ।"
         )
 
@@ -455,7 +453,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
         )
     ):
         return (
-            "ਹਾਂਜੀ ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ ਜੀ, ਬਿਲਕੁਲ! ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) ਅਤੇ US B2B ਏਜੰਸੀ ਲਈ "
+            "ਹਾਂਜੀ ਮਨਜੋਤ ਸਿੰਘ ਜੀ, ਬਿਲਕੁਲ! ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) ਅਤੇ US B2B ਏਜੰਸੀ ਲਈ "
             "ਸਾਡੇ ਕੋਲ /social-agent ਵਿੱਚ 9 ਏਜੰਟ, 8 ਪਲੇਬੁੱਕਸ ਅਤੇ 27 ਬ੍ਰਾਂਡ OS ਟੈਂਪਲੇਟਸ ਤਿਆਰ ਹਨ। "
             "ਤੁਸੀਂ ਵਾਇਰਲ ਪੋਸਟ, ਰੀਲ ਫੈਕਟਰੀ ਜਾਂ ਯੂਟਿਊਬ ਸਕ੍ਰਿਪਟ ਪਲੇਬੁੱਕ ਹੁਣੇ ਚਲਾ ਸਕਦੇ ਹੋ — ਦੱਸੋ ਕਿਹੜੇ ਟੌਪਿਕ ਤੋਂ ਸ਼ੁਰੂ ਕਰੀਏ?"
         )
@@ -468,7 +466,7 @@ def build_local_punjabi_brain_reply(prompt: str, context: list[dict] | None = No
     Rich local Gurmukhi Punjabi conversational responder for NYRA.
     Guarantees NYRA NEVER returns 'Main haje AI provider naal connect nahi kar sakdi'
     or any provider error string when cloud providers fail.
-    Knows everything about Manjot Singh (Param), Cyber Singh (https://cybersingh.in,
+    Knows everything about Manjot Singh, Cyber Singh (https://cybersingh.in,
     @cyber_singh.official), the AI Social Media Agent Team (/social-agent, 9 agents,
     8 playbooks, 27 Brand OS templates), connected social accounts, and daily tasks.
     """
@@ -584,6 +582,12 @@ class BrainRouter:
         logger.info("BrainRouter dispatched task=%s with candidate order=%s", task, order)
 
         instruction = system_instruction or DEFAULT_SYSTEM_INSTRUCTION
+        if not system_instruction:
+            try:
+                from app.core.assistant_profile import profile_prompt_suffix
+                instruction = instruction + profile_prompt_suffix()
+            except Exception as exc:  # the profile is optional
+                logger.debug("assistant profile unavailable: %s", exc)
         if memory_context is None:
             try:
                 from app.memory.manager import get_personal_memory_store

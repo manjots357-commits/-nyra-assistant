@@ -1,8 +1,9 @@
 @echo off
 setlocal enabledelayedexpansion
 title NYRA AI Assistant
-cd /d "C:\Users\hp\cyber-laptop-agent"
-call "C:\Users\hp\cyber-laptop-agent\.venv\Scripts\activate.bat"
+REM Run from this script's folder so the repo works wherever it is cloned.
+cd /d "%~dp0"
+if exist ".venv\Scripts\activate.bat" call ".venv\Scripts\activate.bat"
 
 set "NYRA_URL=http://127.0.0.1:8756"
 set /a CRASHES=0

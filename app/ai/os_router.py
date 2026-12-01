@@ -57,11 +57,29 @@ _SITE_KEYWORDS: tuple[tuple[str, str], ...] = (
 _SITE_RES = tuple((re.compile(r"(?<![a-z0-9])(?:" + pat + r")(?![a-z0-9])", re.IGNORECASE), tgt)
                   for pat, tgt in _SITE_KEYWORDS)
 
+_APP_KEYWORDS: tuple[tuple[str, str], ...] = (
+    (r"chrome|google\s+chrome|ਕਰੋਮ|ਗੂਗਲ\s+ਕਰੋਮ|क्रोम", "chrome"),
+    (r"vs\s*code|vscode|versus\s+code|v\.?\s*s\.?\s*code|visual\s+studio\s+code|ਵੀਐਸ\s*ਕੋਡ|ਵੀ\s*ਐਸ\s*ਕੋਡ", "vscode"),
+    (r"notepad|ਨੋਟਪੈਡ|नोटपैड", "notepad"),
+    (r"calculator|ਕੈਲਕੁਲੇਟਰ|कैलकुलेटर", "calculator"),
+    (r"file\s+explorer|explorer|ਫਾਈਲ\s+ਐਕਸਪਲੋਰਰ|ਐਕਸਪਲੋਰਰ", "file explorer"),
+    (r"settings|ਸੈਟਿੰਗ(?:ਜ਼|ਸ|ਾਂ)?|सेटिंग(?:्स)?", "settings"),
+    (r"terminal|cmd|command\s+prompt|ਟਰਮੀਨਲ", "terminal"),
+)
+_APP_RES = tuple((re.compile(r"(?<![a-z0-9])(?:" + pat + r")(?![a-z0-9])", re.IGNORECASE), tgt)
+                 for pat, tgt in _APP_KEYWORDS)
+
 # Words that mean the user is ASKING ABOUT an account rather than opening it.
 _INFO_WORDS = re.compile(
     r"\b(?:kinne|kitne|how\s+many|accounts?|ids?|links?|channels?\s+(?:de|di)|followers?|"
     r"subscribers?|password|login|kive|kiven|kaise|why|kyun|ki\s+hai|what\s+is)\b"
     r"|ਕਿੰਨੇ|ਅਕਾਊਂਟ|कितने|अकाउंट",
+    re.IGNORECASE,
+)
+
+# "Can you ...?" phrasing: a capability question, not an action request.
+_ABILITY_QUESTION = re.compile(
+    r"\bsak(?:di|da|de|da|ogi|oge)\b|\bcan\s+you\b|\bcould\s+you\b|ਸਕਦੀ|ਸਕਦਾ|ਸਕਦੇ|सकती|सकता|सकते",
     re.IGNORECASE,
 )
 
@@ -107,17 +125,66 @@ def is_open_request(transcript: str) -> bool:
 
 def deterministic_rewrite(transcript: str) -> str | None:
     """Garble-tolerant site opener: open-verb + known site keyword -> 'open <site>'."""
-    text = (transcript or "").strip().lower()
+    # STT punctuation ("chat, GPT, Open,") broke keyword matching and cost a
+    # 1.5s Gemini round trip; drop ASCII punctuation (keeps Gurmukhi intact).
+    text = re.sub(r"[,.!?;:\"()]+", " ", (transcript or "").lower())
+    text = re.sub(r"\s+", " ", text).strip()
     if not text or len(text.split()) > 10:
         return None
     if _INFO_WORDS.search(text) and not _OPEN_VERBS.search(text):
+        return None
+    if _ABILITY_QUESTION.search(text):
+        # "Chrome vi khol sakdi aa?" asks whether NYRA CAN, not to do it now.
         return None
     if not _OPEN_VERBS.search(text) or _CLOSE_VERBS.search(text):
         return None
     for rx, target in _SITE_RES:
         if rx.search(text):
             return f"open {target}"
+    for rx, target in _APP_RES:
+        if rx.search(text):
+            return f"open {target}"
     return None
+
+
+# "YouTube band karo" closes ONE website TAB. Only an explicit Chrome/browser
+# mention ("Chrome band karo") may close the whole browser.
+_CHROME_WORDS = re.compile(
+    r"(?<![a-z0-9])(?:chrome|google\s+chrome|browser)(?![a-z0-9])|ਕਰੋਮ|ਬ੍ਰਾਊਜ਼ਰ|ਬਰਾਊਜ਼ਰ|क्रोम|ब्राउज़र",
+    re.IGNORECASE,
+)
+_TAB_CLOSE_SITES = ("youtube", "facebook", "instagram", "chatgpt", "gmail", "google", "github",
+                    "linkedin", "twitter")
+_EXPLICIT_GMAIL = re.compile(r"(?<![a-z0-9])g-?\s?mail(?![a-z0-9])|ਜੀਮੇਲ|जीमेल", re.IGNORECASE)
+_NOT_A_CLOSE = re.compile(r"\b(?:play|lagao|laga|search|find|labh|song|gaana)\b", re.IGNORECASE)
+
+
+def mentions_chrome(transcript: str) -> bool:
+    return bool(_CHROME_WORDS.search(transcript or ""))
+
+
+def website_in(transcript: str) -> str | None:
+    """First website named in `transcript` (tab-closable sites only)."""
+    text = re.sub(r"[,.!?;:\"()]+", " ", (transcript or "").lower())
+    for rx, target in _SITE_RES:
+        if target in _TAB_CLOSE_SITES and rx.search(text):
+            if target == "gmail" and not _EXPLICIT_GMAIL.search(text):
+                continue  # "email band karo" is not "close the Gmail tab"
+            return target
+    return None
+
+
+def website_close_target(transcript: str) -> str | None:
+    """'YOUTUBE BAND KRO' / 'close Facebook' -> 'youtube' / 'facebook'.
+    None when Chrome itself is named, no close verb is said, or it is a question."""
+    text = re.sub(r"[,.!?;:\"()]+", " ", (transcript or "").lower())
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text or len(text.split()) > 10 or not _CLOSE_VERBS.search(text):
+        return None
+    if mentions_chrome(text) or _ABILITY_QUESTION.search(text) or _OPEN_VERBS.search(text) \
+            or _NOT_A_CLOSE.search(text):
+        return None
+    return website_in(text)
 
 
 def _gemini_rewrite(transcript: str) -> str | None:
@@ -188,11 +255,21 @@ def route(transcript: str, registry) -> tuple[object, object] | tuple[None, None
     canon = rewrite(transcript)
     if not canon:
         return None, None
+    if canon == "close chrome" and not mentions_chrome(transcript):
+        # A garbled "YouTube band karo" must never become "kill all of Chrome".
+        logger.info("os_router: refused %r -> 'close chrome' (Chrome not named)", transcript)
+        return None, None
     gm = re.match(r"search google for (.{1,80})$", canon)
     if gm:
         return _google_search_command(), re.compile(r"(?P<q>.+)").search(gm.group(1))
     if canon.startswith("search youtube for "):
-        canon = f"search {canon[len('search youtube for '):]} on youtube"
+        from app.ai.commands import _clean_spoken_query
+
+        yt_q = _clean_spoken_query(canon[len("search youtube for "):])
+        if not yt_q or yt_q.lower() in ("youtube", "you tube", "yt"):
+            canon = "open youtube"
+        else:
+            canon = f"search {yt_q} on youtube"
     for command in registry:
         m = command.match(canon)
         if m:

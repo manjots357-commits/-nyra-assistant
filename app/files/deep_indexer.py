@@ -66,6 +66,8 @@ EXCLUDED_DIR_NAMES = frozenset({
 
 IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tiff", ".svg", ".ico"})
 VIDEO_EXTS = frozenset({".mp4", ".mkv", ".mov", ".avi", ".webm", ".flv", ".wmv", ".m4v"})
+# Formats Facebook/Instagram/YouTube accept for a plain upload.
+UPLOAD_VIDEO_EXTS = frozenset({".mp4", ".mov", ".mkv", ".avi", ".webm"})
 AUDIO_EXTS = frozenset({".mp3", ".wav", ".aac", ".flac", ".m4a", ".ogg", ".wma"})
 DOC_EXTS = frozenset({".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".txt", ".md", ".csv"})
 CODE_EXTS = frozenset({".py", ".js", ".ts", ".html", ".css", ".json", ".jsx", ".tsx", ".sql", ".rs", ".go", ".java", ".cpp", ".c", ".sh", ".bat", ".ps1"})
@@ -959,6 +961,84 @@ class DeepLaptopIndexer:
             return True, str(top_path), msg, top_dict
         except Exception as exc:
             return False, str(top_path), f"ਫਾਈਲ ਖੋਲ੍ਹਣ ਵਿੱਚ ਸਮੱਸਿਆ ਆਈ: {exc}", None
+
+    def find_video_file(
+        self,
+        query: str = "",
+        location: str | None = None,
+        max_entries: int = 40000,
+    ) -> Optional[dict[str, Any]]:
+        """Best-matching *video* (.mp4/.mov/.mkv/.avi/.webm) for an upload request.
+
+        Never returns an image. ``location`` is a drive letter ('d') or a known
+        folder hint from ``extract_location_hint``. Index hits come first; if the
+        index has none, the drive/folder is walked directly (bounded).
+        """
+        terms = [t.lower() for t in expand_search_terms(query) if t and t.isascii()] if query else []
+        loc = (location or "").strip().lower().rstrip(":\\") or None
+
+        def _in_loc(p: str) -> bool:
+            if not loc:
+                return True
+            pl = p.lower()
+            if len(loc) == 1:
+                return pl.startswith(f"{loc}:")
+            return loc in pl
+
+        def _score(path: Path) -> float:
+            name = path.name.lower()
+            flat = name.replace(" ", "").replace("_", "").replace("-", "")
+            hay = str(path).lower()
+            s = 0.0
+            for t in terms:
+                if t.replace(" ", "") in flat:
+                    s += 40.0
+                elif t in hay:
+                    s += 15.0
+            try:
+                s += min(10.0, path.stat().st_mtime / 1e8)
+            except OSError:
+                pass
+            return s
+
+        candidates: list[Path] = []
+        try:
+            for r in self.search(query=query or "", category="video", limit=25, location_filter=loc):
+                p = Path(r.get("full_path") or r.get("path") or "")
+                if p.suffix.lower() in UPLOAD_VIDEO_EXTS and _in_loc(str(p)) and p.is_file():
+                    candidates.append(p)
+        except Exception:
+            logger.debug("video index search failed", exc_info=True)
+
+        if not candidates or (terms and max(_score(c) for c in candidates) < 40.0):
+            roots: list[Path] = []
+            if loc and len(loc) == 1:
+                roots = [Path(f"{loc.upper()}:\\")]
+            elif loc in ("desktop", "downloads", "documents", "pictures", "videos"):
+                roots = [self.home_dir / loc.capitalize(), self.home_dir / "OneDrive" / loc.capitalize()]
+            else:
+                roots = [self.home_dir / "Videos", self.home_dir / "Desktop", self.home_dir / "Downloads"]
+            skip = {"$recycle.bin", "system volume information", "windows", "program files",
+                    "program files (x86)", "programdata", "appdata", "node_modules", ".git"}
+            seen = 0
+            for root in roots:
+                if not root.is_dir():
+                    continue
+                for dirpath, dirnames, filenames in os.walk(root):
+                    dirnames[:] = [d for d in dirnames if d.lower() not in skip and not d.startswith(".")]
+                    for fn in filenames:
+                        seen += 1
+                        if Path(fn).suffix.lower() in UPLOAD_VIDEO_EXTS:
+                            candidates.append(Path(dirpath) / fn)
+                    if seen >= max_entries:
+                        break
+
+        if not candidates:
+            return None
+        best = max(dict.fromkeys(candidates), key=_score)
+        item = {"name": best.name, "path": str(best), "category": "video"}
+        self.set_last_found_file(item)
+        return item
 
     def list_drive_or_folder_contents(
         self,

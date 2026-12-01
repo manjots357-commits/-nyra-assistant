@@ -163,7 +163,7 @@ def test_all_9_commands_registered_and_executable():
         "notebook_web_projects": "mere web projects dasso",
         "notebook_replit": "replit accounts dasso",
         "list_laptop_folders": "mere laptop ch kehre folders te projects ne",
-        "open_laptop_item": "open folder Desktop",
+        "open_laptop_item": "open folder MyNotes",  # Desktop/Documents now go to open_known_folder
         "social_media_upload": "instagram te post upload karo",
     }
 

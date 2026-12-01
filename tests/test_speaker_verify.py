@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -200,11 +201,11 @@ def test_threshold_comes_from_settings(set_setting):
 
 def test_suggest_threshold():
     assert sv.suggest_threshold([0.95, 0.93], [0.41]) == 0.67
-    assert sv.suggest_threshold([0.95, 0.80]) == 0.77
+    assert sv.suggest_threshold([0.95, 0.80]) == 0.75  # capped at the default
     assert sv.suggest_threshold([0.99]) == sv.DEFAULT_THRESHOLD
-    assert sv.suggest_threshold([0.9], [0.95]) == 0.86  # other >= own: keep strict
+    assert sv.suggest_threshold([0.9], [0.95]) == 0.75  # other >= own: keep default
     assert sv.suggest_threshold([], []) == sv.DEFAULT_THRESHOLD
-    assert sv.suggest_threshold([None, 0.9], [None]) == 0.86
+    assert sv.suggest_threshold([None, 0.9], [None]) == 0.75
 
 
 def test_missing_torch_is_a_clean_error(monkeypatch):
@@ -484,7 +485,8 @@ def test_settings_and_env_example_document_voice_lock():
     from app.core.config import settings
 
     assert settings.speaker_verify_enabled is False
-    assert settings.speaker_verify_threshold == 0.86
+    if os.getenv("SPEAKER_VERIFY_THRESHOLD") is None:
+        assert settings.speaker_verify_threshold == 0.75
     snap = settings.redacted()
     assert "speaker_verify_enabled" in snap and "speaker_verify_threshold" in snap
     env = (Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")

@@ -225,7 +225,7 @@ def test_extended_small_talk_phrases(phrase):
     session = ConversationSession()
     session.start()
     reply = build_conversational_reply(phrase, session)
-    assert "Changa laggya sun ke" in reply
+    assert "ਚੰਗਾ ਲੱਗਿਆ ਸੁਣ ਕੇ" in reply
     assert session.active_topic == "small_talk"
 
 

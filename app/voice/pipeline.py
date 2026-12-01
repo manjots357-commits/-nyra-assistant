@@ -73,10 +73,16 @@ def _build_response(transcript: str, *, command_context=None) -> str:
             conversation_state.set_task_done(command_name, response or "")
         else:
             conversation_state.clear_task()
+        if not (response or "").strip() and command_name != "echo_suppressed":
+            response = COMMAND_DONE_REPLY  # a handled command is never a silent turn
         return response
 
     conversation_state.set_task_failed(command_name, result.error or "")
-    return result.error
+    return result.error if (result.error or "").strip() else COMMAND_FAILED_REPLY
+
+
+COMMAND_DONE_REPLY = "ਠੀਕ ਹੈ, ਹੋ ਗਿਆ।"
+COMMAND_FAILED_REPLY = "ਮਾਫ਼ ਕਰਨਾ, ਇਹ ਕੰਮ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਦੁਬਾਰਾ ਦੱਸੋ।"
 
 
 def run_voice_test(
@@ -117,7 +123,12 @@ def run_voice_test(
         voice_state.set_state(VoiceState.LISTENING)
         voice_state.set_listen_progress(0.0, duration)
         log_activity("voice", "Recording started", f"duration={duration}s, device={device_index}")
-        audio = record_fn(duration, device_index, on_progress=_progress)
+        if record_fn is record_audio:
+            # Stop ~0.7s after the user stops talking instead of always
+            # recording the full 10s (the dashboard mic button's main delay).
+            audio = record_fn(duration, device_index, on_progress=_progress, dynamic=True)
+        else:
+            audio = record_fn(duration, device_index, on_progress=_progress)
 
         voice_state.set_state(VoiceState.THINKING)
         stt = stt_provider or get_stt_provider()

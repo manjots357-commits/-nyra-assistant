@@ -67,6 +67,9 @@ GEMINI_FALLBACK_MODELS: tuple[str, ...] = ("gemini-2.5-flash", "gemini-2.0-flash
 GEMINI_SDK_TIMEOUT_SECONDS = 10.0  # API rejects deadlines under 10s
 GEMINI_COOLDOWN_SECONDS = 60.0
 GEMINI_USE_SDK = os.getenv("NYRA_GEMINI_SDK", "1") != "0"
+# Primary SDK fallback chain: gemini-3.8-flash immediately backs up
+# gemini-3.5-flash-lite before older fallback models are attempted.
+GEMINI_SDK_PRIMARY_FALLBACKS: tuple[str, ...] = ("gemini-3.8-flash",)
 # gemini-2.5-flash is closed to new API keys; this one answers in ~1s there.
 GEMINI_SDK_EXTRA_FALLBACKS: tuple[str, ...] = ("gemini-3.1-flash-lite",)
 _gemini_cooldown: dict[str, float] = {}
@@ -468,7 +471,7 @@ class GeminiProvider(LLMProvider):
     ) -> None:
         super().__init__(
             name="gemini",
-            model=model or settings.gemini_model or "gemini-2.5-flash",
+            model=model or settings.gemini_model or "gemini-3.5-flash-lite",
             timeout=timeout,
         )
         self.api_key = (api_key if api_key is not None else settings.gemini_api_key).strip()
@@ -522,9 +525,16 @@ class GeminiProvider(LLMProvider):
 
         client = _genai_client(self.api_key)
         start = time.perf_counter()
-        models = self._candidate_models() + [
-            m for m in GEMINI_SDK_EXTRA_FALLBACKS if m not in self._candidate_models()
+        ordered_sdk = [
+            self.model,
+            *GEMINI_SDK_PRIMARY_FALLBACKS,
+            *self.fallback_models,
+            *GEMINI_SDK_EXTRA_FALLBACKS,
         ]
+        models: list[str] = []
+        for m in ordered_sdk:
+            if m and m not in models:
+                models.append(m)
         now = time.monotonic()
         live = [m for m in models if _gemini_cooldown.get(m, 0) <= now] or models
         last: ProviderResult | None = None

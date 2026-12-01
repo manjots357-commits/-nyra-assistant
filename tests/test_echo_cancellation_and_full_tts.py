@@ -112,13 +112,20 @@ def test_server_endpoint_blocks_self_echo():
     assert res.response == ""
 
 
-def test_singha_reference_image_opens_correct_media():
+def test_singha_reference_image_opens_correct_media(tmp_path):
     """Verify 'Singha di reference image desktop ton labho.' matches find_image and finds reference image."""
     cmd, match = find_command("Singha di reference image desktop ton labho.")
     assert cmd is not None
     assert cmd.name == "find_image"
 
-    with patch("os.startfile", create=True) as mock_startfile:
+    # Hermetic: don't depend on the real image still being on this laptop's Desktop.
+    img = tmp_path / "Cyber_Singh_Episode6_Hero_Reference.png"
+    img.write_bytes(b"png")
+    hit = {"name": img.name, "full_path": str(img), "path": str(img), "category": "image"}
+    from app.files.deep_indexer import get_deep_indexer
+
+    with patch.object(get_deep_indexer(), "search", return_value=[hit]), \
+         patch("os.startfile", create=True) as mock_startfile:
         res = execute_command("Singha di reference image desktop ton labho.", speak=False)
         assert res.ok is True
         assert "Cyber_Singh_Episode6_Hero_Reference.png" in res.response or "HERO.png" in res.response

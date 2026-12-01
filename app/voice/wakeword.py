@@ -41,7 +41,7 @@ from abc import ABC, abstractmethod
 from app.core.config import settings
 from app.core.logging_setup import get_logger
 from app.voice.errors import MicrophoneUnavailableError, VoiceError, WakeWordError
-from app.voice.microphone import SAMPLE_RATE, WakeAudioBuffer, record_audio
+from app.voice.microphone import SAMPLE_RATE, WakeAudioBuffer, record_audio, resolve_device_index
 
 logger = get_logger("voice.wakeword")
 
@@ -66,6 +66,13 @@ NAME_VARIANTS = [
     "ida",
     "ada",
     "aida",
+    # Tiny-Whisper spellings of a Punjabi-accented "Naira" (live run 2026-11-30).
+    "nira",
+    "neera",
+    "naera",
+    "nairah",
+    "nyrah",
+    "nayara",
 ]
 
 # Strict wake phrases: name paired strictly with "wake up" / "wakeup"
@@ -196,7 +203,7 @@ def phrase_detected(
     transcriptions of Nyra paired strictly with 'wake up').
     Standalone 'nyra', 'hey nyra', or 'verify my voice' alone must NEVER match.
     """
-    norm = _normalize(transcript)
+    norm = _canonical_wake_action(_normalize(transcript))
     if not norm:
         return False
 
@@ -204,7 +211,7 @@ def phrase_detected(
     if norm in DISALLOWED_WAKE_PHRASES or norm.startswith("hey manjot singh kive ho"):
         return False
 
-    if norm.endswith(_LOCAL_WAKE_UP_ACTIONS) and is_wake_up_phrase(norm):
+    if any(a in norm for a in _LOCAL_WAKE_UP_ACTIONS) and is_wake_up_phrase(norm):
         return True
 
     squashed_norm = _squash(norm)
@@ -384,24 +391,114 @@ SILENCE_EXACT: frozenset[str] = frozenset({"stop", "nyra stop", "stop nyra", "qu
 _quiet_mode = False
 
 
-_NYRA_COMMAND_NAMES = frozenset((*NAME_VARIANTS, "ਨਾਇਰਾ", "ਨਾਈਰਾ", "ਨੈਰਾ", "नायरा", "नाइरा"))
-_LOCAL_WAKE_UP_ACTIONS = ("ਵੇਕ ਅੱਪ", "ਵੇਕ ਅਪ", "वेक अप")
+_NYRA_COMMAND_NAMES = frozenset((
+    *NAME_VARIANTS, "ਨਾਇਰਾ", "ਨਾਈਰਾ", "ਨੈਰਾ", "ਨਇਰਾ", "ਨਾਯਰਾ", "ਨੀਰਾ", "नायरा", "नाइरा", "नैरा",
+))
+_LOCAL_WAKE_UP_ACTIONS = ("ਵੇਕ ਅੱਪ", "ਵੇਕ ਅਪ", "ਵੇਕਅੱਪ", "ਵੇਕਅਪ", "वेक अप", "वेकअप")
 _WAKE_UP_ACTIONS = frozenset(("wake up", "wakeup", *_LOCAL_WAKE_UP_ACTIONS))
+# Polite tails people add after the wake phrase ("Naira wake up ji").
+_WAKE_UP_FILLERS = (
+    " ho jao", " ho ja", " please", " ji", " now", " ਹੋ ਜਾਓ", " ਹੋ ਜਾ", " ਜੀ", " हो जाओ", " जी",
+)
+_WAKE_UP_PREFIXES = ("hey ", "hi ", "hello ", "ok ", "okay ", "ਹੈਲੋ ", "ਹੇ ")
+# A bare "wake up" -- only accepted as the wake ack inside an already-open session.
+_BARE_WAKE_UP = frozenset((*_WAKE_UP_ACTIONS, "wake up ji", "ਵੇਕ ਅਪ ਜੀ"))
 _STANDBY_ACTIONS = frozenset({
     "turn off", "switch off", "ਟਰਨ ਆਫ", "ਟਰਨ ਔਫ", "ਸਵਿੱਚ ਆਫ", "ਸਵਿੱਚ ਔਫ", "टर्न ऑफ", "स्विच ऑफ",
+    # Sleep / standby phrases that end a hands-free continuous session.
+    "standby", "stand by", "go to standby", "standby mode", "standby ho ja", "standby ho jao",
+    "sleep", "go to sleep", "sleep mode", "so jao", "so ja", "so jaa", "sau jao", "soja", "sojao",
+    "listening band karo", "listening band kar do", "listening band kar",
+    "ਸੌਂ ਜਾਓ", "ਸੋ ਜਾਓ", "ਸੌਂ ਜਾ", "ਸੋ ਜਾ", "ਸਲੀਪ", "ਸਟੈਂਡਬਾਈ", "ਸਟੈਂਡ ਬਾਈ",
+    "सो जाओ", "सो जा", "स्लीप", "स्टैंडबाय", "स्टैंड बाय",
 })
+# Unaddressed phrases that are unambiguous enough to end the session
+# without saying "NYRA" first.
+_STANDBY_UNADDRESSED = frozenset({
+    "standby", "stand by", "go to standby", "standby mode", "go to sleep", "sleep mode",
+})
+_STANDBY_UNADDRESSED_PARTS = (
+    "listening band", "listening stop", "sunna band", "sunan band", "ਲਿਸਨਿੰਗ ਬੰਦ", "सुनना बंद",
+)
+
+
+# STT soundalikes of "wake up" heard after the name ("nyra breakup").
+_WAKE_UP_SOUNDALIKES = (
+    "breakup", "break up", "weak up", "wake op", "wakey up", "wake-up",
+    "week up", "weekup", "vake up", "vakeup", "wake app", "wakeapp",
+)
+
+
+def _canonical_wake_action(norm: str) -> str:
+    """Rewrite '<name> breakup' style mishearings to '<name> wake up'."""
+    if not norm or not any(s in norm for s in _WAKE_UP_SOUNDALIKES):
+        return norm
+    names = "|".join(sorted((re.escape(n) for n in _NYRA_COMMAND_NAMES), key=len, reverse=True))
+    sounds = "|".join(re.escape(s) for s in _WAKE_UP_SOUNDALIKES)
+    return re.sub(rf"\b({names}) (?:{sounds})\b", r"\1 wake up", norm)
 
 
 def is_wake_up_phrase(transcript: str) -> bool:
     """An addressed wake phrase without a second command in the same turn."""
-    name, _, action = _normalize(transcript).removeprefix("hey ").partition(" ")
+    norm = _canonical_wake_action(_normalize(transcript))
+    for prefix in _WAKE_UP_PREFIXES:
+        if norm.startswith(prefix):
+            norm = norm[len(prefix):]
+            break
+    for filler in _WAKE_UP_FILLERS:
+        if norm.endswith(filler):
+            norm = norm[: -len(filler)]
+            break
+    name, _, action = norm.partition(" ")
     return name in _NYRA_COMMAND_NAMES and action in _WAKE_UP_ACTIONS
 
 
+def is_bare_wake_up(transcript: str) -> bool:
+    """'wake up' with the name dropped by STT (live run: Gemini heard only
+    'wake up'). Only meaningful inside an open session."""
+    return _canonical_wake_action(_normalize(transcript)) in _BARE_WAKE_UP or _normalize(transcript) in (
+        "week up", "weak up", "breakup", "break up")
+
+
+def is_addressed_stop(transcript: str) -> bool:
+    """True for "NYRA stop" / "stop NYRA". While NYRA is speaking this only
+    interrupts her (barge-in); while she is idle-listening it ends the session."""
+    norm = _normalize(transcript).removeprefix("hey ")
+    first, _, rest = norm.partition(" ")
+    if first in _NYRA_COMMAND_NAMES and rest == "stop":
+        return True
+    head, _, last = norm.rpartition(" ")
+    return head == "stop" and last in _NYRA_COMMAND_NAMES
+
+
 def is_standby_command(transcript: str) -> bool:
-    """Require the assistant's name so appliance commands cannot end the session."""
-    name, _, action = _normalize(transcript).removeprefix("hey ").partition(" ")
-    return name in _NYRA_COMMAND_NAMES and action in _STANDBY_ACTIONS
+    """Require the assistant's name so appliance commands cannot end the
+    session -- except a few explicit sleep phrases ("listening band karo")."""
+    norm = _normalize(transcript)
+    name, _, action = norm.removeprefix("hey ").partition(" ")
+    if name in _NYRA_COMMAND_NAMES and action in _STANDBY_ACTIONS:
+        return True
+    if norm in _STANDBY_UNADDRESSED:
+        return True
+    return any(part in norm for part in _STANDBY_UNADDRESSED_PARTS)
+
+
+# Runtime switch for hands-free continuous conversation (UI toggle).
+# Starts from settings.nyra_continuous_mode (NYRA_CONTINUOUS_MODE, ON by default).
+_continuous_mode: bool | None = None
+
+
+def is_continuous_mode() -> bool:
+    if _continuous_mode is None:
+        return bool(getattr(settings, "nyra_continuous_mode", True))
+    return _continuous_mode
+
+
+def set_continuous_mode(value: bool) -> None:
+    global _continuous_mode
+    if _continuous_mode != bool(value):
+        logger.info("NYRA continuous mode %s.", "ON" if value else "OFF")
+    _continuous_mode = bool(value)
 
 
 def is_silence_command(transcript: str) -> bool:
@@ -641,6 +738,10 @@ class WhisperWakeWordProvider(WakeWordProvider):
             self.last_transcript = ""
             return False
 
+        if self._capture is not None and getattr(self._capture, "dropped_backlog", False):
+            # The buffer skipped stale audio: this chunk already carries its
+            # own overlap and is not contiguous with the previous one.
+            self._previous_chunk = None
         previous = self._previous_chunk
         if previous is not None:
             try:
@@ -672,6 +773,9 @@ class WhisperWakeWordProvider(WakeWordProvider):
         normalized = _normalize(transcript)
         detected = phrase_detected(transcript, self.phrases, self.variant_phrases)
         logger.debug("Wake-word recognition: nonempty=%s matched=%s", bool(normalized), detected)
+        if normalized and not detected:
+            # INFO so a missed wake phrase is visible in the live log.
+            logger.info("Wake-word: heard %r (no wake phrase).", transcript)
 
         if not detected:
             try:
@@ -793,7 +897,9 @@ class PorcupineWakeWordProvider(WakeWordProvider):
 def get_wake_word_provider() -> WakeWordProvider:
     engine = (settings.wake_word_engine or "whisper").lower()
     if engine == "whisper":
-        return WhisperWakeWordProvider(continuous=True)
+        # Same mic as the Talk button, so standby wake-up and hands-free turns
+        # don't silently fall back to the Windows default input device.
+        return WhisperWakeWordProvider(device_index=resolve_device_index(interactive=False), continuous=True)
     if engine == "porcupine":
         return PorcupineWakeWordProvider()
     raise WakeWordError(

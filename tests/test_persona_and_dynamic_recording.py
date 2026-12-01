@@ -89,7 +89,9 @@ def test_brain_router_uses_nyra_persona_when_system_instruction_omitted():
 
     mock_mgr.generate_with_fallback.assert_called_once()
     _, kwargs = mock_mgr.generate_with_fallback.call_args
-    assert kwargs.get("system_instruction") == NYRA_PERSONA
+    # The persona comes first; the dashboard profile (persona/tone) is appended.
+    assert kwargs.get("system_instruction").startswith(NYRA_PERSONA)
+    assert "USER PREFERENCES" in kwargs.get("system_instruction")
 
 
 def test_canned_fast_paths_remain_intact_as_offline_fallback(monkeypatch):

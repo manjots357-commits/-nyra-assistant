@@ -51,6 +51,7 @@ These stay separate; this module never writes to any of the others.
 from __future__ import annotations
 
 import threading
+import time
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -99,6 +100,7 @@ SHORT_ACK_COMMANDS = frozenset({
     "volume_down",
     "volume_set",
     "mute_audio",
+    "media_play_pause",
     "unmute_audio",
     "brightness_set",
     "browser_scroll_down",
@@ -209,7 +211,7 @@ TIRED_EMPATHY_REPLY = (
 CAPABILITIES_REPLY = (
     "ਮੈਂ ਨਾਇਰਾ ਆਂ, ਤੁਹਾਡੀ ਪਰਸਨਲ AI। ਮੈਂ ਚਾਰ ਵੱਡੇ ਕੰਮ ਕਰਦੀ ਆਂ। "
     "ਇੱਕ, ਪੂਰਾ Windows 11 ਲੈਪਟਾਪ ਕੰਟਰੋਲ: ਐਪਸ ਖੋਲ੍ਹਣੀਆਂ ਤੇ ਬੰਦ ਕਰਨੀਆਂ, ਫਾਈਲਾਂ ਤੇ ਫੋਲਡਰ ਸੰਭਾਲਣੇ, "
-    "ਸਿਸਟਮ ਸੈਟਿੰਗਾਂ, ਸਕਰੀਨਸ਼ਾਟ, ਤੇ VS Code ਅਤੇ Chrome ਚਲਾਉਣਾ। "
+    "ਸਿਸਟਮ ਸੈਟਿੰਗਾਂ, ਸਕ੍ਰੀਨਸ਼ਾਟ, ਤੇ ਵੀ ਐੱਸ ਕੋਡ ਅਤੇ Chrome ਚਲਾਉਣਾ। "
     "ਦੋ, ਬ੍ਰਾਊਜ਼ਰ ਤੇ ਵੈੱਬ ਆਟੋਮੇਸ਼ਨ: ਸਰਚ, ਸਾਈਟਾਂ ਖੋਲ੍ਹਣੀਆਂ ਤੇ ਪੇਜ ਚਲਾਉਣੇ। "
     "ਤਿੰਨ, ਬੋਲ ਕੇ ਡੇਲੀ ਬ੍ਰੀਫਿੰਗ: ਨਾ-ਪੜ੍ਹੀਆਂ Gmail, ਟਾਸਕ ਤੇ ਨੋਟਸ। "
     "ਚਾਰ, ਈਮੇਲ ਡਰਾਫਟ ਤੇ ਭੇਜਣਾ, ਪਰ ਭੇਜਣ ਤੋਂ ਪਹਿਲਾਂ ਤੁਹਾਡੀ ਹਾਂ ਜ਼ਰੂਰ ਪੁੱਛਦੀ ਆਂ।"
@@ -273,7 +275,7 @@ DAY_PLAN_REPLY = "Bas teriyan gallan te kamm layi tayyar aan. Dass, ajj coding, 
 CAPABILITY_CONFIRM_APP_REPLY = "Haanji bilkul, tu bas keh deyi 'Chrome khol' ja 'YouTube khol', main turant khol dyangi."
 
 # Auto-exit reply when consecutive low-signal / silent turns occur
-SILENCE_AUTO_EXIT_REPLY = "Changa, hun main chup ho jaani aan. Lod pave taan Nyra keh deyi."
+SILENCE_AUTO_EXIT_REPLY = "ਚੰਗਾ, ਹੁਣ ਮੈਂ ਚੁੱਪ ਹੋ ਜਾਂਦੀ ਹਾਂ। ਲੋੜ ਪਵੇ ਤਾਂ ਨਾਇਰਾ ਕਹਿ ਦੇਣਾ।"
 
 HOW_ARE_YOU_PHRASES = (
     "tussi kive ho", "tusi kive ho", "tu kive aa", "tu kive ho", "kive ho", "aap kaise ho",
@@ -290,7 +292,7 @@ AMBIGUOUS_TRANSCRIPTS = frozenset({
     "thank you", "thank you very much", "thanks", "yeah", "um", "uh", "pardon", "hmm",
     "huh", "ah", "er", "eh", "music", "silence", "noise", ".", "...",
     "nyra", "cyber", "maira", "unaira", "myra", "naira",
-    "hey nyra", "hey cyber",
+    "hey nyra", "hey cyber", "cyber nyra", "nyra cyber", "cyber naira", "naira cyber",
 })
 
 # Tiny, closed set of small-talk replies handled locally -- no AI
@@ -302,10 +304,10 @@ SMALL_TALK_PHRASES = (
     "i m ok", "i am ok", "main theek aa", "theek aa", "theek haan",
     "sab theek", "sab theek hai", "sab vadiya", "vadiya", "all good", "everything is good",
 )
-SMALL_TALK_REPLY = "Changa laggya sun ke. Dass, ki karna?"
+SMALL_TALK_REPLY = "ਚੰਗਾ ਲੱਗਿਆ ਸੁਣ ਕੇ। ਦੱਸੋ, ਕੀ ਕਰਨਾ ਹੈ?"
 
-AMBIGUOUS_REPLY = "Maaf karin, samajh nai aayi. Fer to kehna?"
-EXIT_REPLY = "Changa, main sunna band kar diti. Lod pave taan Nyra keh deyi."
+AMBIGUOUS_REPLY = "ਮਾਫ਼ ਕਰਨਾ, ਸਮਝ ਨਹੀਂ ਆਈ। ਫਿਰ ਤੋਂ ਕਹਿਣਾ?"
+EXIT_REPLY = "ਚੰਗਾ, ਮੈਂ ਸੁਣਨਾ ਬੰਦ ਕਰ ਦਿੱਤਾ। ਲੋੜ ਪਵੇ ਤਾਂ ਨਾਇਰਾ ਕਹਿ ਦੇਣਾ।"
 
 # How many turns of short-term context are kept for the provider. Small
 # on purpose: this is conversational working memory, not a transcript
@@ -344,11 +346,26 @@ class ConversationSession:
     max_context_chars: int = 8000
     smart_response: bool = False
     stay_awake: bool = False
+    # Hands-free continuous session: keeps listening after every reply
+    # until a sleep phrase or a silence timeout (see wake_service).
+    continuous: bool = False
+    last_heard_at: float = 0.0
 
-    def start(self, *, stay_awake: bool = False) -> None:
+    def start(self, *, stay_awake: bool = False, continuous: bool = False) -> None:
         self.active = True
         self.stay_awake = stay_awake
+        self.continuous = continuous
         self.consecutive_ambiguous = 0
+        self.mark_heard()
+
+    def mark_heard(self) -> None:
+        """Record that the user just said something meaningful."""
+        self.last_heard_at = time.monotonic()
+
+    def silence_seconds(self) -> float:
+        if not self.last_heard_at:
+            self.mark_heard()
+        return time.monotonic() - self.last_heard_at
 
     def get_turns_for_summary(self) -> list[str]:
         return [t.text for t in self.turns if t.role == "user" and len(t.text.split()) >= 2]
@@ -356,6 +373,8 @@ class ConversationSession:
     def end(self) -> None:
         self.active = False
         self.stay_awake = False
+        self.continuous = False
+        self.last_heard_at = 0.0
         self.turns.clear()
         self.active_topic = ""
         self.topic_context.clear()
@@ -580,6 +599,17 @@ def classify_intent(transcript: str, registry=None) -> ConversationIntent:
         return ConversationIntent.AMBIGUOUS
     if _matches_exit(normalized):
         return ConversationIntent.EXIT
+    if registry is None:
+        try:
+            from app.ai.orchestrator import is_email_compose_turn, pending_email_intent, website_close_target
+            if pending_email_intent(transcript) is not None:
+                return ConversationIntent.COMMAND  # "yes"/"bhej do" for the pending email draft
+            if is_email_compose_turn(transcript):
+                return ConversationIntent.COMMAND  # "X@gmail.com" / "ਮੇਲ ਕਰੋ ਤੇ ਲਿਖੋ ..." -> draft
+            if website_close_target(transcript) is not None:
+                return ConversationIntent.COMMAND  # "YouTube band karo" -> close that tab
+        except Exception:
+            pass
     if normalized in AMBIGUOUS_TRANSCRIPTS:
         return ConversationIntent.AMBIGUOUS
 

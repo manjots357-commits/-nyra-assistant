@@ -462,7 +462,7 @@ def test_open_davinci_handler_verified_launch(monkeypatch):
     monkeypatch.setattr(ctx, "app_launch_verified", lambda key: {"outcome": "launched_verified"})
     result = execute_command("DaVinci kholo", context=ctx)
     assert result.ok
-    assert "ho gaya" in result.response.lower()
+    assert "ਖੁੱਲ੍ਹ ਗਿਆ" in result.response
 
 
 def test_open_davinci_handler_unverified_launch_is_honest(monkeypatch):
@@ -703,3 +703,42 @@ def test_full_suite_regression_spot_check_meri_website_kholo(episode_db, monkeyp
     assert any("cybersingh.in" in str(target) for _, target in ctx.launched)
     assert result.ok
     assert "ਤੁਹਾਡੀ ਵੈੱਬਸਾਈਟ" in result.response or "cybersingh.in" in result.response
+
+
+@pytest.mark.parametrize("phrase,letter", [
+    ("Cyber NYRA, mere laptop di E drive open karo.", "e"),
+    ("open D drive", "d"),
+    ("C drive kholo", "c"),
+])
+def test_open_drive_command_matching(phrase, letter):
+    command, match = find_command(phrase)
+    assert command is not None and command.name == "open_drive", phrase
+    assert match.group("letter") == letter
+
+
+def test_open_drive_google_drive_opens_in_chrome():
+    command, match = find_command("open Google Drive")
+    assert command.name == "open_drive" and match.group("gdrive")
+
+
+@pytest.mark.parametrize("phrase", [
+    "ਨਾਇਰਾ ਡਾਕੂਮੈਂਟ ਖੋਲ੍ਹੋ", "ਡਾਊਨਲੋਡ ਖੋਲ੍ਹੋ", "ਡੈਸਕਟਾਪ ਖੋਲ੍ਹੋ", "ਪਿਕਚਰਜ਼ ਖੋਲ੍ਹੋ",
+    "documents kholo", "open desktop", "videos open karo", "music folder kholo",
+])
+def test_open_known_folder_matching(phrase):
+    command, _ = find_command(phrase)
+    assert command is not None and command.name == "open_known_folder", phrase
+
+
+def test_open_known_folder_opens_existing_folder(tmp_path, monkeypatch):
+    from app.ai import commands as cmds
+    (tmp_path / "Documents").mkdir()
+    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: tmp_path))
+    opened = []
+
+    class Ctx:
+        open_folder = staticmethod(opened.append)
+
+    command, match = find_command("documents kholo")
+    assert "Documents" in command.handle(match, Ctx())
+    assert opened == [str(tmp_path / "Documents")]

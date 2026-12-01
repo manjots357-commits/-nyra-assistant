@@ -39,9 +39,9 @@ from app.voice.microphone import list_input_devices, resolve_device_index
 from app.voice.pipeline import _build_response, run_voice_test
 from app.voice.state import voice_state
 from app.voice.tts import resolve_selected_voice_summary
-from app.voice.wake_service import wake_word_service
+from app.voice.wake_service import begin_continuous_session, wake_word_service
 from app.voice.wake_state import wake_word_state
-from app.voice.wakeword import VARIANT_PHRASES, _parse_phrases
+from app.voice.wakeword import VARIANT_PHRASES, _parse_phrases, is_continuous_mode, set_continuous_mode
 
 
 def _was_not_understood(voice: dict) -> bool:
@@ -71,6 +71,14 @@ async def lifespan(_app: FastAPI):
     # to the socket and accepts HTTP connections immediately without blocking.
     def _start_background_services():
         if settings.wake_word_autostart:
+            try:
+                # Load Whisper before the first "Naira wake up" (live run
+                # 2026-11-30: a cold 'tiny' load swallowed the first wake phrase).
+                from app.voice.stt import warm_up_stt_models_in_background
+
+                warm_up_stt_models_in_background()
+            except Exception as exc:  # optimisation only
+                logger.warning("STT warm-up could not start: %s", exc)
             try:
                 wake_word_service.start()
             except Exception as exc:
@@ -158,6 +166,7 @@ def _status_payload() -> dict:
         "ai_provider": _ai_provider_status(),
         "checks": _system_checks(sys_status, wake, voice),
         "wake_phrases": _parse_phrases(settings.wake_phrase) + list(VARIANT_PHRASES),
+        "continuous": _continuous_payload(),
         "last_computer_action": (
             __import__("app.windows.actions", fromlist=["get_action_executor"])
             .get_action_executor()
@@ -326,7 +335,12 @@ def _run_voice_test_job():
     """
     device_index = resolve_device_index(interactive=False)
     with wake_word_service.manual_input():
-        return run_voice_test(device_index=device_index)
+        result = run_voice_test(device_index=device_index)
+    # Hands-free: after a Talk-button turn, the background mic loop keeps
+    # listening for the next command (no further clicks needed).
+    if result.ok and wake_word_service.is_running():
+        begin_continuous_session()
+    return result
 
 
 @app.post("/api/voice/test")
@@ -368,6 +382,61 @@ async def voice_standby(request: Request) -> dict:
     _check_token(request)
     await asyncio.to_thread(wake_word_service.stand_down)
     return {"ok": True}
+
+
+def _continuous_payload() -> dict:
+    from app.ai.conversation import get_conversation_session
+
+    session = get_conversation_session()
+    enabled = is_continuous_mode()
+    return {
+        "enabled": enabled,
+        "active": bool(enabled and session.is_active() and (session.continuous or session.stay_awake)),
+        "timeout_seconds": settings.continuous_listen_timeout_seconds,
+    }
+
+
+@app.get("/api/voice/continuous")
+async def voice_continuous(request: Request) -> dict:
+    _check_token(request)
+    return _continuous_payload()
+
+
+@app.post("/api/voice/continuous")
+async def voice_continuous_set(request: Request) -> dict:
+    """Turn hands-free continuous conversation ON/OFF at runtime."""
+    _check_token(request)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    enabled = bool(body.get("enabled", not is_continuous_mode()))
+    set_continuous_mode(enabled)
+    log_activity("dashboard", "Continuous mode " + ("ON" if enabled else "OFF"))
+    return _continuous_payload()
+
+
+@app.get("/api/assistant/profile")
+async def assistant_profile_get(request: Request) -> dict:
+    _check_token(request)
+    from app.core.assistant_profile import get_profile
+
+    return get_profile()
+
+
+@app.post("/api/assistant/profile")
+async def assistant_profile_set(request: Request) -> dict:
+    """Persona / tone / name / role / language picked in the dashboard."""
+    _check_token(request)
+    from app.core.assistant_profile import update_profile
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    profile = await asyncio.to_thread(update_profile, body if isinstance(body, dict) else {})
+    log_activity("dashboard", f"Assistant profile: {profile['persona']} / {profile['tone']}")
+    return profile
 
 
 @app.post("/api/voice/sound-check")
@@ -611,11 +680,27 @@ async def nyra_glass_page() -> FileResponse:
         headers={
             "Cache-Control": "no-cache",
             "Content-Security-Policy": (
-                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-                "img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+                # cdn.jsdelivr.net: pinned three@0.160.0 for the 3D avatar when it isn't vendored
+                # under static/vendor/three. blob:/data: in connect-src: GLTFLoader reads embedded textures.
+                "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+                "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; "
+                "object-src 'none'; base-uri 'none'; form-action 'none'"
             ),
         },
     )
+
+
+@app.get("/api/avatar/3d-assets")
+async def avatar_3d_assets() -> dict:
+    """Public: which optional 3D avatar files exist (lets the HUD skip 404 probes)."""
+    model = STATIC_DIR / "nyra_3d.glb"
+    has_model = model.is_file() and model.stat().st_size > 0
+    return {
+        "model": has_model,
+        "model_url": "/static/nyra_3d.glb" if has_model else "",
+        "three_local": (STATIC_DIR / "vendor" / "three" / "build" / "three.module.js").is_file()
+        and (STATIC_DIR / "vendor" / "three" / "examples" / "jsm" / "loaders" / "GLTFLoader.js").is_file(),
+    }
 
 
 @app.get("/api/token-hint")
@@ -1582,5 +1667,9 @@ async def save_whatsapp_contact(body: ContactCreateRequest) -> dict:
 
 
 # Some Windows MIME registries omit WebP.
+# Windows' registry can map .js to text/plain; ES modules (vendored three.js) need a JS MIME type.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("model/gltf-binary", ".glb")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

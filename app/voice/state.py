@@ -25,11 +25,21 @@ class VoiceState(str, Enum):
     ERROR = "ERROR"
 
 
+# A failed voice turn shows ERROR briefly, then the orb settles back to
+# STANDBY on its own (last_error is kept) so one failure never leaves
+# the HUD stuck in a red error state until the next turn.
+ERROR_HOLD_SECONDS = 6.0
+
+
 @dataclass
 class _VoiceStatus:
     state: VoiceState = VoiceState.STANDBY
     last_transcript: str = ""
     last_response: str = ""
+    # Wall-clock time (epoch s) and counter of the last reply, so the HUD
+    # bubble can tell a new reply from an old one even with the same text.
+    last_response_at: float = 0.0
+    response_seq: int = 0
     last_error: str = ""
     # Live "N seconds remaining" countdown while state == LISTENING —
     # driven by app.voice.microphone's on_progress callback, polled by
@@ -44,6 +54,8 @@ class _VoiceStatus:
     interruption_count: int = 0
     current_chunk: int = 0
     total_chunks: int = 0
+    error_at: float = 0.0
+    state_changed_at: float = 0.0
 
 
 class VoiceStateHolder:
@@ -95,6 +107,14 @@ class VoiceStateHolder:
     def set_state(self, state: VoiceState) -> None:
         with self._lock:
             self._status.state = state
+            self._status.state_changed_at = time.monotonic()
+
+    def state_age(self) -> float:
+        """Seconds since the last set_state() call (0 if never set)."""
+        with self._lock:
+            if not self._status.state_changed_at:
+                return 0.0
+            return time.monotonic() - self._status.state_changed_at
 
     def set_result(self, transcript: str = "", response: str = "") -> None:
         with self._lock:
@@ -102,11 +122,14 @@ class VoiceStateHolder:
                 self._status.last_transcript = transcript
             if response:
                 self._status.last_response = response
+                self._status.last_response_at = time.time()
+                self._status.response_seq += 1
 
     def set_error(self, message: str) -> None:
         with self._lock:
             self._status.state = VoiceState.ERROR
             self._status.last_error = message
+            self._status.error_at = time.monotonic()
 
     def set_listen_progress(self, elapsed: float, total: float) -> None:
         with self._lock:
@@ -139,11 +162,18 @@ class VoiceStateHolder:
 
     def snapshot(self) -> dict:
         with self._lock:
+            if (
+                self._status.state == VoiceState.ERROR
+                and time.monotonic() - self._status.error_at > ERROR_HOLD_SECONDS
+            ):
+                self._status.state = VoiceState.STANDBY
             remaining = max(0.0, self._status.listen_total - self._status.listen_elapsed)
             return {
                 "state": self._status.state.value,
                 "last_transcript": self._status.last_transcript,
                 "last_response": self._status.last_response,
+                "last_response_at": self._status.last_response_at,
+                "response_seq": self._status.response_seq,
                 "last_error": self._status.last_error,
                 "listen_elapsed": round(self._status.listen_elapsed, 1),
                 "listen_remaining": round(remaining, 1),

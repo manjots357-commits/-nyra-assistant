@@ -14,15 +14,69 @@
 
 ---
 
-## 🌟 Overview
+## 🌟 What is NYRA?
 
-**NYRA ASSISTANT** is a production-grade, voice-driven AI companion and computer-control layer for Windows. Built with a local-first philosophy and a strict security boundary, NYRA combines low-latency offline speech recognition, multi-model AI intelligence (Claude, OpenAI, Gemini), real-time computer vision, and desktop automation into a unified assistant.
+**NYRA** is a hands-free voice assistant for Windows 11 that speaks **Majha Punjabi (Gurmukhi) and English**.
+You say *"NYRA, wake up"* and then just talk: she opens apps and websites, drafts and sends email
+(after you approve it by voice), searches the web, controls media and answers questions. You don't
+need a keyboard, mouse or button press. A **Google Gemini** brain plans the actions, and a strict
+permission-gated command registry carries them out. Raw speech is never passed to a shell.
 
-NYRA features a **bilingual personality (English & Roman Punjabi / Majha dialect)**, realistic neural voice synthesis, a 3D holographic Second Brain HUD, and continuous background wake-word listening.
+## ✨ Features
+
+| | Feature | What it does |
+|---|---|---|
+| 🎙️ | **Zero-click, hands-free wake-up** | Always-on local wake word. After *"NYRA, wake up"* she stays in a continuous conversation, and silence doesn't end it. She returns to standby only on *"NYRA, sleep"* / *"stop"* or after a configurable idle timeout (`CONTINUOUS_LISTEN_TIMEOUT_SECONDS`, default 15 min, `0` = never). |
+| 🗣️ | **Gurmukhi Punjabi + English voice control** | Understands mixed Punjabi/English speech (local `faster-whisper` or Gemini STT). She replies in natural Gurmukhi Punjabi with neural TTS and falls back to offline Windows voices. |
+| 🤖 | **Gemini-powered automation** | A Gemini function-calling agent (`gemini-3.5-flash-lite` by default) drives OS, browser and email actions. It opens apps and sites visibly in Chrome, closes tabs and apps, finds files, gives a daily briefing, and dictates emails that you confirm by voice before they're sent. |
+| 🌐 | **3D holographic HUD** | A glass-orb dashboard at `http://127.0.0.1:8756` with a lip-synced Three.js 3D avatar. Three.js (r160) is vendored, so the HUD works offline. |
+| 🔒 | **Local-first and permission-gated** | The dashboard binds to `127.0.0.1` with a local token. Risky actions (sending email, deleting, publishing) need spoken confirmation, and logs are redacted. |
 
 ---
 
-## ⚡ Key Highlights & Architecture
+## 🚀 Setup in 3 steps
+
+> Requires Windows 10/11 and Python 3.10+ (3.12 recommended). A free [Gemini API key](https://aistudio.google.com/apikey) unlocks the AI agent. Offline voice commands work without any key.
+
+**1. Install the dependencies**
+
+```powershell
+git clone https://github.com/manjots357-commits/-nyra-assistant.git
+cd -nyra-assistant
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+**2. Configure `.env`**
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Then open `.env` and set at least:
+
+```dotenv
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-3.5-flash-lite
+CONTINUOUS_LISTEN_TIMEOUT_SECONDS=900
+```
+
+All other keys (Gmail app password, Telegram, Spotify, ElevenLabs…) are optional and documented in `.env.example`.
+
+**3. Start NYRA**
+
+```powershell
+.\start_nyra.bat
+```
+
+The dashboard opens at **http://127.0.0.1:8756**. Say ***"NYRA, wake up"*** and start talking.
+`start_nyra.bat` supervises the app and restarts it after a crash. You can also run `python main.py`, or `python main.py --check` for a preflight diagnostic.
+`.\scripts\setup.ps1` automates steps 1–2.
+
+---
+
+## 🏗️ Architecture
 
 ```text
                                   ┌─────────────────────────────┐
@@ -64,62 +118,6 @@ NYRA features a **bilingual personality (English & Roman Punjabi / Majha dialect
 - **Deep File & Application Indexing**: Fast SQLite-backed desktop search across user directories, documents, media, and external drives.
 - **3D Second Brain HUD**: Interactive Three.js graphical node explorer visualizing memory, connected services, and conversation topology.
 
----
-
-## 🚀 Quickstart Guide
-
-### 1. Prerequisites
-- **Operating System**: Windows 10 or Windows 11
-- **Python**: Version 3.10 or higher (Python 3.12 recommended)
-- **Git**: Installed and accessible on PATH
-
-### 2. Installation
-Clone the repository and run the automated PowerShell setup script:
-
-```powershell
-git clone https://github.com/manjots357-commits/-nyra-assistant.git
-cd -nyra-assistant
-.\scripts\setup.ps1
-```
-
-The setup script automatically:
-1. Creates a dedicated `.venv` virtual environment.
-2. Upgrades `pip` and installs dependencies from `requirements.txt`.
-3. Creates a `.env` template if not present.
-4. Executes the automated preflight diagnostic check (`main.py --check`).
-
-### 3. Configuration
-Copy `.env.example` to `.env` and fill in your preferred API keys:
-
-```dotenv
-# Provider keys (configure one or all)
-GEMINI_API_KEY=your_gemini_api_key_here
-ANTHROPIC_API_KEY=your_claude_api_key_here
-OPENAI_API_KEY=your_openai_api_key_here
-
-# Speech & Voice
-TTS_PROVIDER=edge
-STT_PROVIDER=local
-WAKE_PHRASE=nyra wake up
-```
-
-> [!NOTE]
-> NYRA works out of the box for offline voice commands, Windows application control, and local dashboard navigation **without requiring any paid API keys**.
-
-### 4. Running NYRA
-Activate the environment and launch:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-python main.py
-```
-
-Or double-click:
-```powershell
-.\start_nyra.bat
-```
-
-The browser will open **http://127.0.0.1:8756** displaying the NYRA Live Dashboard and Holographic Core.
 
 ---
 

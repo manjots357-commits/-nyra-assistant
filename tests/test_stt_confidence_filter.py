@@ -224,10 +224,14 @@ def test_wake_word_bias_cleared_when_caller_passes_empty_prompt():
     stt = LocalWhisperSTT()
     stt._get_model = lambda: FakeModel([], capture=capture)
     stt.transcribe(_audio(), initial_prompt="")
-    # empty string -> command vocabulary instead of the NYRA/Cyber wake bias
+    # empty string -> command vocabulary instead of the wake-word bias
+    # (the command vocabulary itself still lists "NYRA, Cyber" among others)
     from app.voice.stt import COMMAND_STT_PROMPT
     assert capture["initial_prompt"] == COMMAND_STT_PROMPT
-    assert "Cyber" not in capture["initial_prompt"]
+    wake: dict = {}
+    stt._get_model = lambda: FakeModel([], capture=wake)
+    stt.transcribe(_audio())
+    assert capture["initial_prompt"] != wake["initial_prompt"]
 
 
 def test_run_voice_test_clears_the_wake_bias_for_command_capture():

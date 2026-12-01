@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -118,10 +119,57 @@ def _chrome_argv() -> list[str]:
     return [_resolve_chrome_executable()]
 
 
+# Standard Windows install locations for VS Code, checked in order when
+# VSCODE_PATH is left at the default bare "code". On Windows, "code" on PATH
+# is typically a `code.cmd` batch script, which `subprocess.Popen(["code"],
+# shell=False)` cannot launch directly (raising WinError 2). Resolving the
+# real `Code.exe` fixes launching without ever launching through a shell.
+_VSCODE_INSTALL_CANDIDATES = [
+    r"C:\Program Files\Microsoft VS Code\Code.exe",
+    r"C:\Program Files (x86)\Microsoft VS Code\Code.exe",
+]
+
+
+def _local_appdata_vscode_path() -> str | None:
+    local_appdata = os.environ.get("LOCALAPPDATA")
+    if not local_appdata:
+        return None
+    return str(Path(local_appdata) / "Programs" / "Microsoft VS Code" / "Code.exe")
+
+
+def _resolve_vscode_executable() -> str:
+    """Resolve VS Code's real executable path on Windows (and PATH fallback)."""
+    configured = (settings.vscode_path or "").strip()
+    if configured and configured.lower() not in ("code", "code.cmd", "code.exe"):
+        return configured
+    if configured and Path(configured).is_file():
+        return configured
+
+    local_candidate = _local_appdata_vscode_path()
+    if local_candidate and Path(local_candidate).is_file():
+        return local_candidate
+
+    for candidate in _VSCODE_INSTALL_CANDIDATES:
+        if Path(candidate).is_file():
+            return candidate
+
+    for name in ("code.exe", "code"):
+        found = shutil.which(name)
+        if found:
+            # Prefer sibling Code.exe if PATH points to ...\bin\code.cmd
+            if found.lower().endswith((".cmd", ".bat")):
+                sibling_exe = Path(found).resolve().parent.parent / "Code.exe"
+                if sibling_exe.is_file():
+                    return str(sibling_exe)
+            return found
+
+    return configured or "code"
+
+
 def _vscode_argv() -> list[str]:
-    # settings.vscode_path is a config VALUE (default "code"), same
-    # pattern as _chrome_argv() above — never derived from voice input.
-    return [settings.vscode_path or "code"]
+    # Never derived from voice input -- only settings (.env), standard Windows
+    # install paths, or PATH lookup.
+    return [_resolve_vscode_executable()]
 
 
 def _notepad_argv() -> list[str]:
@@ -231,13 +279,326 @@ def open_application(name: str) -> None:
     argv = factory()
     logger.info("Launching allowlisted application %r: %r", key, argv)
     try:
+        before = snapshot_windows()
         subprocess.Popen(argv, shell=False)
+        focus_new_window_async(before)
     except Exception as exc:
         raise LaunchError(f"Could not start '{key}': {exc}") from exc
 
 
 _SCHEME_RE = re.compile(r"^https?://", re.IGNORECASE)
 _DANGEROUS_SCHEMES = ("javascript:", "file:", "data:", "vbscript:", "about:", "blob:", "shell:")
+
+
+# --------------------------------------------------------------------
+# Foreground forcing. Windows' foreground lock stops a background process
+# (NYRA) from activating windows, so Chrome tabs / Explorer folders opened
+# BEHIND the NYRA dashboard. These helpers find the window that a launch
+# created and push it to the front (AttachThreadInput + topmost flip, with
+# an Alt-tap fallback). Off in tests (conftest) so nothing real is focused.
+# --------------------------------------------------------------------
+_FOREGROUND_ENABLED = sys.platform.startswith("win")
+_FOCUS_TIMEOUT_SECONDS = 6.0
+# After the new window is in front, keep guarding it this long: the
+# launched app, or the NYRA HUD window it opened over, can still take the
+# foreground back (live run: Chrome opened, then fell behind the HUD).
+_FOCUS_GUARD_SECONDS = 4.0
+
+
+def _user32():
+    import ctypes
+    from ctypes import wintypes
+
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                               ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    u.GetWindowThreadProcessId.restype = wintypes.DWORD
+    u.GetForegroundWindow.restype = wintypes.HWND
+    for name in ("ShowWindow", "IsIconic", "BringWindowToTop", "SetForegroundWindow",
+                 "SetFocus", "SetActiveWindow"):
+        getattr(u, name).argtypes = [wintypes.HWND] + ([ctypes.c_int] if name == "ShowWindow" else [])
+    u.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+    return u
+
+
+def bring_window_to_front(hwnd) -> bool:
+    """Force `hwnd` to the foreground. Returns True if it ended up in front."""
+    if not sys.platform.startswith("win") or not hwnd:
+        return False
+    import ctypes
+
+    try:
+        u = _user32()
+        kernel32 = ctypes.WinDLL("kernel32")
+        try:
+            u.AllowSetForegroundWindow(-1)  # ASFW_ANY
+        except Exception:
+            pass
+        # Restore only when minimized: SW_RESTORE would un-maximize a maximized window.
+        u.ShowWindow(hwnd, 9 if u.IsIconic(hwnd) else 5)  # SW_RESTORE / SW_SHOW
+
+        def _attempt(alt_tap: bool) -> bool:
+            cur_tid = kernel32.GetCurrentThreadId()
+            fg_tid = u.GetWindowThreadProcessId(u.GetForegroundWindow(), None)
+            tgt_tid = u.GetWindowThreadProcessId(hwnd, None)
+            attached = []
+            for tid in {fg_tid, tgt_tid}:
+                if tid and tid != cur_tid and u.AttachThreadInput(cur_tid, tid, True):
+                    attached.append(tid)
+            try:
+                if alt_tap:
+                    # A synthetic Alt press lifts the foreground lock.
+                    u.keybd_event(0x12, 0, 0x1, 0)        # VK_MENU down (extended)
+                flags = 0x0001 | 0x0002 | 0x0040          # NOSIZE | NOMOVE | SHOWWINDOW
+                u.SetWindowPos(hwnd, -1, 0, 0, 0, 0, flags)  # HWND_TOPMOST
+                u.SetWindowPos(hwnd, -2, 0, 0, 0, 0, flags)  # HWND_NOTOPMOST
+                u.BringWindowToTop(hwnd)
+                u.SetForegroundWindow(hwnd)
+                u.SetActiveWindow(hwnd)
+                u.SetFocus(hwnd)
+                if alt_tap:
+                    u.keybd_event(0x12, 0, 0x1 | 0x2, 0)  # VK_MENU up
+            finally:
+                for tid in attached:
+                    u.AttachThreadInput(cur_tid, tid, False)
+            return u.GetForegroundWindow() == hwnd
+
+        ok = _attempt(alt_tap=False) or _attempt(alt_tap=True)
+        if not ok:
+            try:
+                u.SwitchToThisWindow(hwnd, True)  # last resort (Alt-Tab style)
+                time.sleep(0.05)
+                ok = u.GetForegroundWindow() == hwnd
+            except Exception:
+                pass
+        if not ok:
+            logger.warning("Foreground: window %s could not be brought to front.", hwnd)
+        return ok
+    except Exception as exc:
+        logger.warning("Foreground: bring_window_to_front(%s) failed: %s", hwnd, exc)
+        return False
+
+
+def _visible_windows() -> list[tuple[int, str, str, str]]:
+    """(hwnd, process_name, class_name, title) for visible, titled top-level
+    windows, in Z-order (topmost first)."""
+    import psutil
+    import win32gui
+    import win32process
+
+    names: dict[int, str] = {}
+    out: list[tuple[int, str, str, str]] = []
+
+    def _cb(hwnd, _):
+        if not win32gui.IsWindowVisible(hwnd):
+            return True
+        title = win32gui.GetWindowText(hwnd)
+        if not title or not title.strip():
+            return True
+        _, pid = win32process.GetWindowThreadProcessId(hwnd)
+        if pid not in names:
+            try:
+                names[pid] = (psutil.Process(pid).name() or "").lower()
+            except Exception:
+                names[pid] = ""
+        out.append((hwnd, names[pid], win32gui.GetClassName(hwnd), title))
+        return True
+
+    win32gui.EnumWindows(_cb, None)
+    return out
+
+
+# ---- Close ONE website tab (never chrome.exe, never the NYRA HUD) ----------
+# Chrome's window title is "<active tab title> - Google Chrome"; open_url opens
+# each site in its own window, so the site's tab is that window's active tab.
+WEBSITE_TITLE_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "youtube": ("youtube",),
+    "facebook": ("facebook",),
+    "instagram": ("instagram",),
+    "chatgpt": ("chatgpt",),
+    "gmail": ("gmail",),
+    "google": ("google search", "- google"),
+    "github": ("github",),
+    "linkedin": ("linkedin",),
+    "twitter": ("twitter", "/ x"),
+    "whatsapp": ("whatsapp",),
+}
+_PROTECTED_TAB_MARKERS = ("nyra", "127.0.0.1:8756", "localhost:8756")
+_BROWSER_PROCESSES = ("chrome.exe",)
+
+
+def is_protected_window_title(title: str) -> bool:
+    low = (title or "").lower()
+    return any(marker in low for marker in _PROTECTED_TAB_MARKERS)
+
+
+def _tab_keywords(site: str) -> tuple[str, ...]:
+    key = (site or "").strip().lower()
+    key = re.sub(r"^(?:https?://)?(?:www\.)?", "", key).split("/")[0]
+    key = re.sub(r"\.(?:com|org|net|in|io|ai)$", "", key).strip()
+    if key in WEBSITE_TITLE_KEYWORDS:
+        return WEBSITE_TITLE_KEYWORDS[key]
+    return (key,) if len(key) >= 3 else ()
+
+
+def _title_matches_site(title: str, keywords: tuple[str, ...]) -> bool:
+    low = (title or "").lower()
+    if low.endswith(" - google chrome"):
+        low = low[: -len(" - google chrome")]
+    return any(k in low for k in keywords)
+
+
+def find_website_tab_windows(site: str, windows=None) -> list[tuple[int, str]]:
+    """Chrome windows whose active tab is `site`, topmost first. NYRA's own
+    HUD (title "NYRA" / 127.0.0.1:8756) is NEVER returned."""
+    keywords = _tab_keywords(site)
+    if not keywords:
+        return []
+    if windows is None:
+        windows = _visible_windows() if _FOREGROUND_ENABLED else []
+    return [(hwnd, title) for hwnd, proc, _cls, title in windows
+            if proc in _BROWSER_PROCESSES and not is_protected_window_title(title)
+            and _title_matches_site(title, keywords)]
+
+
+def _foreground_title() -> tuple[int, str]:
+    import win32gui
+    hwnd = win32gui.GetForegroundWindow()
+    return hwnd, win32gui.GetWindowText(hwnd) or ""
+
+
+def _send_ctrl_w() -> None:
+    u = _user32()
+    u.keybd_event(0x11, 0, 0, 0)        # VK_CONTROL down
+    u.keybd_event(0x57, 0, 0, 0)        # 'W' down
+    u.keybd_event(0x57, 0, 0x2, 0)      # 'W' up
+    u.keybd_event(0x11, 0, 0x2, 0)      # VK_CONTROL up
+
+
+VK_MEDIA_PLAY_PAUSE = 0xB3
+
+
+def send_media_play_pause() -> None:
+    """Press the Windows media Play/Pause key (works for Chrome/YouTube,
+    Spotify, VLC... whatever owns the media session). Never mutes audio."""
+    if not sys.platform.startswith("win"):
+        raise LaunchError("Media keys only work on Windows.")
+    u = _user32()
+    u.keybd_event(VK_MEDIA_PLAY_PAUSE, 0, 0, 0)    # key down
+    u.keybd_event(VK_MEDIA_PLAY_PAUSE, 0, 0x2, 0)  # key up (KEYEVENTF_KEYUP)
+
+
+def close_website_tab(site: str) -> str | None:
+    """Close the ONE Chrome tab showing `site` with Ctrl+W. Returns the closed
+    window title, or None when no such tab was found. Never terminates
+    chrome.exe and never touches a NYRA/127.0.0.1:8756 window: the foreground
+    title is re-checked right before the keystroke."""
+    keywords = _tab_keywords(site)
+    if not keywords:
+        raise LaunchError(f"'{site}' is not a website name.")
+    for hwnd, title in find_website_tab_windows(site):
+        if not bring_window_to_front(hwnd):
+            continue
+        fg, fg_title = _foreground_title()
+        if fg != hwnd or is_protected_window_title(fg_title) or not _title_matches_site(fg_title, keywords):
+            logger.warning("close_website_tab: foreground changed (%r); not sending Ctrl+W.", fg_title)
+            continue
+        _send_ctrl_w()
+        logger.info("close_website_tab: closed %r", fg_title)
+        return fg_title
+    return None
+
+
+def snapshot_windows() -> set[int]:
+    """Handles of the windows visible right now (taken before a launch)."""
+    if not _FOREGROUND_ENABLED:
+        return set()
+    try:
+        return {w[0] for w in _visible_windows()}
+    except Exception:
+        return set()
+
+
+def focus_new_window(before: set[int], process_names=(), class_names=(),
+                     title_hint: str = "", timeout: float = _FOCUS_TIMEOUT_SECONDS) -> bool:
+    """Wait for the window a launch created (not in `before`) and force it
+    to the front. If none appears (e.g. Explorer reused a window), focus the
+    best existing match instead. Returns True if a window was focused."""
+    procs = {p.lower() for p in process_names}
+    classes = set(class_names)
+    hint = (title_hint or "").strip().lower()
+
+    def _matches(w) -> bool:
+        return (not procs or w[1] in procs) and (not classes or w[2] in classes)
+
+    import win32gui
+
+    deadline = time.monotonic() + timeout
+    first_seen = None
+    hold_until = None
+    target = None
+    while time.monotonic() < deadline:
+        now = time.monotonic()
+        try:
+            new = [w for w in _visible_windows() if w[0] not in before and _matches(w)]
+        except Exception:
+            new = []
+        if new:
+            first_seen = first_seen or now
+            hinted = [w for w in new if hint and hint in w[3].lower()]
+            # Explorer first shows a bare "File Explorer" title, then navigates
+            # and may re-activate; wait (max 1s) for the real folder title.
+            if hint and not hinted and now - first_seen < 1.0:
+                time.sleep(0.1)
+                continue
+            pick = (hinted or new)[0]
+            if target != pick[0]:
+                target = pick[0]
+                logger.info("Foreground: focusing new window %r", pick[3])
+            fg = win32gui.GetForegroundWindow()
+            # Re-assert while guarding if an older window (e.g. the NYRA HUD)
+            # took the foreground back; a window that is new since the launch
+            # (a dialog of the opened app) is left alone.
+            if fg != target and (hold_until is None or fg in before or not fg):
+                if hold_until is not None:
+                    logger.info("Foreground: %r lost focus; bringing it back.", pick[3])
+                bring_window_to_front(target)
+            if hold_until is None:
+                hold_until = now + _FOCUS_GUARD_SECONDS
+                deadline = max(deadline, hold_until + 0.5)
+            if now >= hold_until:
+                ok = win32gui.GetForegroundWindow() == target
+                if ok:
+                    logger.info("Foreground: %r is in front.", pick[3])
+                else:
+                    logger.warning("Foreground: %r did not stay in front.", pick[3])
+                return ok
+        time.sleep(0.15)
+    if target is not None:
+        return bring_window_to_front(target)
+    try:
+        candidates = [w for w in _visible_windows() if _matches(w)]
+    except Exception:
+        candidates = []
+    if hint:
+        named = [w for w in candidates if hint in w[3].lower()]
+        candidates = named or candidates
+    if candidates:
+        logger.info("Foreground: no new window; focusing existing %r", candidates[0][3])
+        return bring_window_to_front(candidates[0][0])
+    logger.warning("Foreground: no window found to focus (procs=%s).", sorted(procs))
+    return False
+
+
+def focus_new_window_async(before: set[int], **kwargs) -> None:
+    """focus_new_window() on a daemon thread, so NYRA speaks immediately."""
+    if not _FOREGROUND_ENABLED:
+        return
+    import threading
+
+    threading.Thread(target=focus_new_window, args=(before,), kwargs=kwargs,
+                     name="nyra-foreground", daemon=True).start()
 
 
 def open_url(url: str) -> None:
@@ -258,10 +619,14 @@ def open_url(url: str) -> None:
     logger.info("Opening URL: %s", url)
     # Prefer the user's real, visible Google Chrome (their active profile
     # picks up the logged-in session). Never the headless automation browser.
+    # --new-window + a forced foreground: a background Python process is
+    # otherwise refused focus by Windows and the page opens BEHIND NYRA.
     chrome = _resolve_chrome_executable()
     if chrome and Path(chrome).is_file():
         try:
-            subprocess.Popen([chrome, url], shell=False)
+            before = snapshot_windows()
+            subprocess.Popen([chrome, "--new-window", url], shell=False)
+            focus_new_window_async(before, process_names=("chrome.exe",))
             return
         except Exception as exc:
             logger.warning("Chrome launch for %s failed (%s); falling back to default browser.", url, exc)
@@ -283,9 +648,16 @@ def open_folder(path: str) -> None:
     logger.info("Opening folder: %s", folder)
     try:
         if sys.platform.startswith("win"):
-            import os
-
-            os.startfile(str(folder))  # type: ignore[attr-defined]
+            # explorer.exe <path> + forced foreground (os.startfile opened
+            # the window behind the NYRA dashboard).
+            before = snapshot_windows()
+            subprocess.Popen(["explorer.exe", str(folder)], shell=False)
+            focus_new_window_async(
+                before,
+                process_names=("explorer.exe",),
+                class_names=("CabinetWClass",),
+                title_hint=folder.name or str(folder),
+            )
         elif sys.platform == "darwin":
             subprocess.Popen(["open", str(folder)], shell=False)
         else:
@@ -544,9 +916,7 @@ def focus_application(key: str) -> bool:
         win32gui.EnumWindows(enum_window_callback, None)
 
         if found_hwnd:
-            target_hwnd = found_hwnd[0]
-            win32gui.ShowWindow(target_hwnd, win32con.SW_RESTORE)
-            win32gui.SetForegroundWindow(target_hwnd)
+            bring_window_to_front(found_hwnd[0])
             return True
 
         return False

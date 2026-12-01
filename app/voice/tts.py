@@ -216,6 +216,43 @@ def _humanize(text: str) -> str:
     return result
 
 
+# Old alias the user does not want to be called. Matched as a whole word so
+# "ਪਰਮਾਤਮਾ", "parameter" and the "Param World AI" channel name are untouched.
+_USER_ALIAS_SUBS = (
+    (re.compile(r"ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ(?![\u0A00-\u0A7F])"), "ਮਨਜੋਤ ਸਿੰਘ"),
+    (re.compile(r"(?<![\u0A00-\u0A7F])ਪਰਮ(?![\u0A00-\u0A7F])"), "ਮਨਜੋਤ"),
+    (re.compile(r"(?<![\u0900-\u0963\u0966-\u097F])परम(?![\u0900-\u0963\u0966-\u097F])"), "मनजोत"),
+    (re.compile(r"(?i)\bparam\b(?!\s+world)"), "Manjot"),
+)
+
+
+def scrub_user_alias(text: str) -> str:
+    """Replace the retired alias with the user's name before it is spoken."""
+    if not text:
+        return text
+    for pattern, repl in _USER_ALIAS_SUBS:
+        text = pattern.sub(repl, text)
+    return text
+
+
+# Words the voices mispronounce. In a Punjabi sentence "VS Code" was read
+# "versus code" and "ਸਕਰੀਨਸ਼ਾਟ" as "ਸਕਰੀਨ ਸਾਠ"; English-only text just
+# gets the letters spaced so it is never "versus".
+_GURMUKHI_ANY_RE = re.compile(r"[਀-੿]")
+_VS_CODE_RE = re.compile(r"\b(?:vs\.?\s*code|vscode|v\.\s*s\.\s*code|versus\s+code)\b", re.IGNORECASE)
+_SCREENSHOT_RE = re.compile(r"\bscreen\s*shots?\b|ਸਕਰੀਨ\s*(?:ਸ਼|ਸ਼)ਾਟ|ਸਕ੍ਰੀਨ\s+ਸ਼ਾਟ", re.IGNORECASE)
+
+
+def fix_pronunciation(text: str) -> str:
+    """Respell words the TTS voices get wrong (VS Code, screenshot)."""
+    if not text:
+        return text
+    if _GURMUKHI_ANY_RE.search(text):
+        text = _VS_CODE_RE.sub("ਵੀ ਐੱਸ ਕੋਡ", text)
+        return _SCREENSHOT_RE.sub("ਸਕ੍ਰੀਨਸ਼ਾਟ", text)
+    return _VS_CODE_RE.sub("V S Code", text)
+
+
 def humanize_for_speech(text: str) -> str:
     """
     Rewrite `text` for the ear. Returns `text` unchanged when it is empty
@@ -227,6 +264,7 @@ def humanize_for_speech(text: str) -> str:
     """
     if not text or not text.strip():
         return text
+    text = fix_pronunciation(scrub_user_alias(text))
     if not getattr(settings, "tts_humanize", True):
         return text
     try:
@@ -814,6 +852,25 @@ ROMAN_TO_GURMUKHI_WORDS = {
     "bahut": "ਬਹੁਤ", "vaari": "ਵਾਰੀ", "galat": "ਗ਼ਲਤ", "koshish": "ਕੋਸ਼ਿਸ਼",
     "sat": "ਸਤਿ", "sri": "ਸ੍ਰੀ", "akal": "ਅਕਾਲ", "sab": "ਸਭ", "haal": "ਹਾਲ",
     "chaal": "ਚਾਲ", "saare": "ਸਾਰੇ",
+    # Everyday reply words (Gemini replies in Roman Punjabi; left in Latin,
+    # hi-IN-SwaraNeural reads "Main" as English "main").
+    "kar": "ਕਰ", "ditta": "ਦਿੱਤਾ", "dita": "ਦਿੱਤਾ", "ditti": "ਦਿੱਤੀ", "diti": "ਦਿੱਤੀ",
+    "kholo": "ਖੋਲ੍ਹੋ", "khol": "ਖੋਲ੍ਹ", "kholi": "ਖੋਲ੍ਹੀ", "kholeya": "ਖੋਲ੍ਹਿਆ",
+    "khul": "ਖੁੱਲ੍ਹ", "khulli": "ਖੁੱਲ੍ਹੀ", "khulla": "ਖੁੱਲ੍ਹਾ", "band": "ਬੰਦ",
+    "rahi": "ਰਹੀ", "raha": "ਰਿਹਾ", "rahe": "ਰਹੇ", "hai": "ਹੈ", "han": "ਹਨ",
+    "aa": "ਆ", "aan": "ਹਾਂ", "ki": "ਕੀ", "ke": "ਕੇ", "da": "ਦਾ", "di": "ਦੀ", "de": "ਦੇ",
+    "nu": "ਨੂੰ", "te": "ਤੇ", "vich": "ਵਿੱਚ", "layi": "ਲਈ", "lai": "ਲਈ", "ho": "ਹੋ",
+    "gaya": "ਗਿਆ", "gya": "ਗਿਆ", "gayi": "ਗਈ", "gai": "ਗਈ", "sun": "ਸੁਣ",
+    "suno": "ਸੁਣੋ", "sunao": "ਸੁਣਾਓ", "ajj": "ਅੱਜ", "aj": "ਅੱਜ", "mausam": "ਮੌਸਮ",
+    "kithe": "ਕਿੱਥੇ", "kado": "ਕਦੋਂ", "kyon": "ਕਿਉਂ", "kiven": "ਕਿਵੇਂ", "eh": "ਇਹ",
+    "tuhanu": "ਤੁਹਾਨੂੰ", "tuhannu": "ਤੁਹਾਨੂੰ", "mainu": "ਮੈਨੂੰ", "sanu": "ਸਾਨੂੰ",
+    "chalo": "ਚੱਲੋ", "karke": "ਕਰਕੇ", "kitta": "ਕੀਤਾ", "kita": "ਕੀਤਾ", "kiti": "ਕੀਤੀ",
+    "chalu": "ਚਾਲੂ", "madad": "ਮਦਦ", "kam": "ਕੰਮ", "kamm": "ਕੰਮ", "hukam": "ਹੁਕਮ",
+    "vadha": "ਵਧਾ", "ghata": "ਘਟਾ", "bhej": "ਭੇਜ", "bhejo": "ਭੇਜੋ", "bhejna": "ਭੇਜਣਾ",
+    "likh": "ਲਿਖ", "likhya": "ਲਿਖਿਆ", "tayyar": "ਤਿਆਰ", "tyar": "ਤਿਆਰ",
+    "milya": "ਮਿਲਿਆ", "labh": "ਲੱਭ", "labhya": "ਲੱਭਿਆ", "nahin": "ਨਹੀਂ",
+    "haigi": "ਹੈਗੀ", "haiga": "ਹੈਗਾ", "pehlan": "ਪਹਿਲਾਂ", "baad": "ਬਾਅਦ",
+    "sakde": "ਸਕਦੇ", "chahida": "ਚਾਹੀਦਾ", "jao": "ਜਾਓ",
 }
 
 PUNJABI_MARKERS = frozenset({
@@ -821,6 +878,10 @@ PUNJABI_MARKERS = frozenset({
     "vadiya", "theek", "thik", "dasso", "changa", "laggya", "karna", "karange",
     "sakdi", "sakda", "maaf", "karin", "samajh", "aayi", "kehna", "awaaz",
     "tuhadi", "tuhada", "mannangi", "akal", "chaal", "sat", "sri",
+    "kar", "ditta", "dita", "ditti", "diti", "kholo", "kholi", "kholeya", "rahi",
+    "gaya", "gayi", "sunao", "ajj", "tuhanu", "mainu", "kitta", "kiti", "karke",
+    "vich", "layi", "nu", "haigi", "mausam", "kithe", "kyon", "chahida", "hai",
+    "ki", "da", "di", "te", "khol", "khulli", "khulla", "madad", "hukam", "tyar", "tayyar",
 })
 
 _DEVA_RE = re.compile(r"[\u0900-\u097F]")
@@ -834,6 +895,7 @@ def normalize_for_speech_output(text: str) -> str:
     """
     if not text or not text.strip():
         return text
+    text = fix_pronunciation(text)
     clean = text.strip()
     if clean in PUNJABI_SPEECH_MAP:
         return PUNJABI_SPEECH_MAP[clean]

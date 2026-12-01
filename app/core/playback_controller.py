@@ -175,6 +175,15 @@ class PlaybackController:
                 pass
             return None, time.perf_counter() - start
 
+    def _synthesize_with_retry(self, chunk: TextChunk, provider: TTSProvider) -> tuple[Optional[str], float]:
+        """Synthesize a chunk, retrying once so a transient network blip
+        does not cut NYRA off mid-reply."""
+        path, latency = self._synthesize_chunk_to_temp(chunk, provider)
+        if path or self._interrupted.is_set():
+            return path, latency
+        logger.warning("TTS: retrying chunk %d once.", chunk.index)
+        return self._synthesize_chunk_to_temp(chunk, provider)
+
     def speak_async(
         self,
         text: str,
@@ -215,6 +224,15 @@ class PlaybackController:
         """
         if not text or not text.strip():
             return True
+
+        # Every spoken reply becomes the HUD's latest reply (the speech
+        # bubble used to stay on an older line for paths that never added a
+        # conversation turn).
+        try:
+            from app.voice.state import voice_state
+            voice_state.set_result(response=text.strip())
+        except Exception:
+            pass
 
         if os.environ.get("PYTEST_CURRENT_TEST") and tts_provider is None and self._tts_provider is None:
             return True
@@ -266,11 +284,15 @@ class PlaybackController:
             try:
                 # 1. Synthesize the first chunk
                 first_chunk = chunks[0]
-                tmp_path_0, _ = self._synthesize_chunk_to_temp(first_chunk, provider)
-                if not tmp_path_0 or self._interrupted.is_set():
+                tmp_path_0, _ = self._synthesize_with_retry(first_chunk, provider)
+                if self._interrupted.is_set():
                     return False
+                if not tmp_path_0 and len(chunks) == 1:
+                    return False
+                skipped = 0
 
-                temp_files_to_clean.append(tmp_path_0)
+                if tmp_path_0:
+                    temp_files_to_clean.append(tmp_path_0)
                 first_audio_latency = time.perf_counter() - overall_start
                 logger.info(
                     "TTS first audio ready in %.2fs (%d chunk(s), %d chars).",
@@ -296,14 +318,26 @@ class PlaybackController:
                         current_path = tmp_path_0
                     else:
                         if next_future is None:
-                            current_path, _ = self._synthesize_chunk_to_temp(chunk, provider)
+                            current_path, _ = self._synthesize_with_retry(chunk, provider)
                         else:
                             current_path, _ = next_future.result()
+                            next_future = None
+                            if not current_path and not self._interrupted.is_set():
+                                current_path, _ = self._synthesize_with_retry(chunk, provider)
                         if current_path:
                             temp_files_to_clean.append(current_path)
 
-                    if not current_path or self._interrupted.is_set():
+                    if self._interrupted.is_set():
                         return False
+                    if not current_path:
+                        # One bad chunk must not silence the rest of the
+                        # reply: log it loudly and carry on with the next.
+                        skipped += 1
+                        logger.error(
+                            "TTS: chunk %d/%d could not be spoken, skipping it: %r",
+                            i + 1, len(chunks), chunk.text[:80],
+                        )
+                        continue
 
                     # Launch pre-synthesis of next chunk concurrently in background
                     if i + 1 < len(chunks) and not self._interrupted.is_set():
@@ -325,12 +359,15 @@ class PlaybackController:
                         if interrupted_during_pause:
                             return False
 
-                return True
+                return skipped == 0
 
             finally:
                 self._last_playback_end_time = time.monotonic()
                 voice_state.set_speaking_end()
-                voice_state.set_state(VoiceState.STANDBY)
+                # interrupt() already moved the state to LISTENING (barge-in);
+                # don't overwrite that with STANDBY.
+                if not self._interrupted.is_set():
+                    voice_state.set_state(VoiceState.STANDBY)
                 with self._lock:
                     self._is_speaking = False
 

@@ -106,9 +106,24 @@ def _reset_pyttsx3_engine_cache(tmp_path, monkeypatch):
         # Voice lock state is process-wide too (verified flag, lockout).
         # Isolate session path to tmp_path so tests NEVER overwrite or clear
         # the user's real data/voice_unlock_session.json on disk!
+        from app.voice import speaker_verify as _sv
         from app.voice.speaker_verify import speaker_gate
         test_session_file = tmp_path / "test_voice_unlock_session.json"
         monkeypatch.setattr(speaker_gate, "_session_path", test_session_file)
+        # Gates created inside tests use the default path: isolate it too, so
+        # a live NYRA unlock for this boot never leaks into the tests. A path
+        # a test sets itself (voice_unlock_session_path) still wins.
+        _real_default = _sv.default_boot_session_path.__wrapped__ if hasattr(
+            _sv.default_boot_session_path, "__wrapped__") else _sv.default_boot_session_path
+
+        def _isolated_default():
+            from app.core.config import settings as _s
+            if (getattr(_s, "voice_unlock_session_path", "") or "").strip() or \
+               (getattr(_s, "speaker_profile_path", "") or "").strip():
+                return _real_default()
+            return test_session_file
+        _isolated_default.__wrapped__ = _real_default
+        monkeypatch.setattr(_sv, "default_boot_session_path", _isolated_default)
         speaker_gate.reset()
 
     _reset()
@@ -187,6 +202,13 @@ def set_setting():
     yield _set
     for name, value in originals.items():
         object.__setattr__(settings, name, value)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_window_focus(monkeypatch):
+    """Launch helpers must never push a real window to the front during tests."""
+    from app.windows import launcher
+    monkeypatch.setattr(launcher, "_FOREGROUND_ENABLED", False)
 
 
 @pytest.fixture(autouse=True)

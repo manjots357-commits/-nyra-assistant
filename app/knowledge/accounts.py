@@ -3,7 +3,7 @@ Phase 26: Connected Accounts and Project Resource Metadata.
 
 Maintains NON-SECRET project identifiers, URLs, channel IDs, social handles,
 email-to-service mappings, domain renewal records, and Notion portfolio project registries
-for Manjot Singh (Param) & Cyber Singh.
+for Manjot Singh & Cyber Singh.
 
 NEVER stores or exposes:
 - passwords
@@ -56,7 +56,7 @@ def redact_secrets(data: Any) -> Any:
 EMAIL_ACCOUNTS_MAP: dict[str, dict[str, Any]] = {
     "manjots357@gmail.com": {
         "name": "Primary Google & Developer Flow",
-        "owner": "Manjot Singh (Param)",
+        "owner": "Manjot Singh",
         "role": "Primary master identity for Google ecosystems, cloud, AI engineering and coding",
         "services": [
             "Primary Google Flow",
@@ -133,7 +133,7 @@ EMAIL_ACCOUNTS_MAP: dict[str, dict[str, Any]] = {
 
 OFFICIAL_DOMAIN: dict[str, str] = {
     "domain": "cybersingh.in",
-    "owner": "Manjot Singh (Param)",
+    "owner": "Manjot Singh",
     "owner_email": "manjots357@gmail.com",
     "renewal_date": "27 October 2027",
     "status": "Active & Secured",
@@ -154,7 +154,7 @@ SOCIAL_MEDIA_CHANNELS: dict[str, Any] = {
         {
             "name": "Param World AI",
             "handle": "@paramworldai",
-            "owner": "Manjot Singh (Param)",
+            "owner": "Manjot Singh",
             "purpose": "AI engineering, autonomous agent demonstrations, agentic workflows",
         },
         {
@@ -401,10 +401,10 @@ def get_notion_portfolio() -> dict[str, Any]:
 def format_full_master_accounts_summary_punjabi() -> str:
     """
     Comprehensive untruncated spoken summary of all 27+ notebook accounts,
-    emails, projects, domain renewal, and social handles for Manjot Singh (Param).
+    emails, projects, domain renewal, and social handles for Manjot Singh.
     """
     return (
-        "ਮਨਜੋਤ ਸਿੰਘ ਪਰਮ ਜੀ, ਤੁਹਾਡੇ ਨੋਟਬੁੱਕ ਅਤੇ ਸਾਰੇ ਕਨੈਕਟਡ ਪਲੇਟਫਾਰਮਸ ਦੀ ਕੁੱਲ ਮਾਸਟਰ ਲਿਸਟ ਅਤੇ IDs ਇਸ ਤਰ੍ਹਾਂ ਹਨ: "
+        "ਮਨਜੋਤ ਸਿੰਘ ਜੀ, ਤੁਹਾਡੇ ਨੋਟਬੁੱਕ ਅਤੇ ਸਾਰੇ ਕਨੈਕਟਡ ਪਲੇਟਫਾਰਮਸ ਦੀ ਕੁੱਲ ਮਾਸਟਰ ਲਿਸਟ ਅਤੇ IDs ਇਸ ਤਰ੍ਹਾਂ ਹਨ: "
         "ਤੁਹਾਡੇ 6 ਮੁੱਖ ਈਮੇਲ ਅਕਾਊਂਟਸ: "
         "1. manjots357@gmail.com — Google Flow, Gemini, Antigravity, Android Developer, Claude, AWS, LinkedIn, GitHub (manjots357), Behance, Notion, Replit ਪ੍ਰੋਜੈਕਟਸ (Heaven Beauty Salon, Cyber Singh Portfolio) ਅਤੇ ਅਧਿਕਾਰਤ ਵੈੱਬਸਾਈਟ https://cybersingh.in (ਰਿਨਿਊਅਲ 27 ਅਕਤੂਬਰ 2027)। "
         "2. cybersinghai0506@gmail.com (alias cybersingh0506@gmail.com) — Fiverr, PromptBase AI ਮਾਰਕੀਟਪਲੇਸ, Vercel, Twitter/X @cybersinghai, Pinterest cybersingh0506, Beacons, PayPal ਅਤੇ Rook Saloon (3D Saloon) Replit। "
@@ -566,7 +566,7 @@ def build_full_accounts_markdown() -> str:
     displaying all 27+ notebook accounts, emails, projects, and handles for the HUD.
     """
     return (
-        "### 📋 Manjot Singh (Param) — Master Notebook Registry (27+ Accounts & Projects)\n\n"
+        "### 📋 Manjot Singh — Master Notebook Registry (27+ Accounts & Projects)\n\n"
         "#### 📧 6 Master Email Accounts & Associated Platforms\n"
         "1. **`manjots357@gmail.com`** *(Primary Google & AI Engineering Flow)*\n"
         "   - **Services**: Google Flow, Gemini, Google AI Studio, Antigravity, Android Developer, Claude, AWS Account, LinkedIn, GitHub (`manjots357`), Behance, Notion, Replit\n"

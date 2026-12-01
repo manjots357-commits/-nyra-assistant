@@ -30,7 +30,6 @@ DATA_DIR = PROJECT_ROOT / "data"
 CONTACTS_PATH = DATA_DIR / "contacts.json"
 
 DEFAULT_CONTACTS = {
-    "Param": "919876543210",
     "Manjot": "919876543210",
     "Self": "919876543210",
     "Home": "919876543210",

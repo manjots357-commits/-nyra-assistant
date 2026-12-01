@@ -19,6 +19,8 @@ Run with:
 """
 from __future__ import annotations
 
+import re
+
 import sys
 from pathlib import Path
 
@@ -478,7 +480,8 @@ def test_hud_never_simulates_state_transitions():
         assert forbidden not in script
     # The displayed state is assigned from the backend payload only.
     assert "document.body.dataset.state = state;" in script
-    assert 'const state = data.ai_status' in script
+    # state comes from data.ai_status (hands-free CONVERSATION shows as LISTENING)
+    assert re.search(r"const state = [^;]*data\.ai_status", script)
 
 
 def test_hud_never_adds_an_empty_class_token():
@@ -529,7 +532,7 @@ def test_hud_has_no_external_network_dependencies():
 def test_hud_pauses_work_when_the_tab_is_hidden():
     html = _hud()
     assert "visibilitychange" in html
-    assert "animation-play-state:paused" in html
+    assert re.search(r"animation-play-state:\s*paused", html)
 
 
 def test_hud_renders_transcript_text_safely():
@@ -736,3 +739,39 @@ def test_elevenlabs_scribe_is_opt_in_and_wake_word_stays_local(monkeypatch, set_
     provider = stt.get_stt_provider()
     assert provider.transcribe(np.zeros(4000)) == "hello"
     assert isinstance(stt.get_wake_stt_provider(), stt.LocalWhisperSTT)
+
+
+# --- Speech bubble must follow every spoken reply --------------------------
+
+def test_every_set_result_stamps_reply_time_and_sequence():
+    from app.voice.state import VoiceStateHolder
+
+    vs = VoiceStateHolder()
+    vs.set_result(response="Main Facebook khol ditta hai.")
+    first = vs.snapshot()
+    vs.set_result(response="ਮੌਸਮ ਵਧੀਆ ਹੈ।")
+    second = vs.snapshot()
+    assert second["last_response"] == "ਮੌਸਮ ਵਧੀਆ ਹੈ।"
+    assert second["response_seq"] == first["response_seq"] + 1
+    assert second["last_response_at"] >= first["last_response_at"] > 0
+    vs.set_result(transcript="only a transcript")
+    assert vs.snapshot()["response_seq"] == second["response_seq"]
+
+
+def test_speak_text_publishes_reply_to_hud_state():
+    from app.core.playback_controller import PlaybackController
+    from app.voice.state import voice_state
+
+    before = voice_state.snapshot()["response_seq"]
+    PlaybackController().speak_text("ਨਵਾਂ ਜਵਾਬ")
+    snap = voice_state.snapshot()
+    assert snap["last_response"] == "ਨਵਾਂ ਜਵਾਬ"
+    assert snap["response_seq"] == before + 1
+
+
+def test_hud_bubble_prefers_newer_spoken_reply_over_old_turn():
+    html = HUD_PATH.read_text(encoding="utf-8")
+    body = html[html.index("function renderBubble"):]
+    body = body[:body.index("\n}\n")]
+    assert "last_response_at" in body and "v.last_response" in body
+    assert "Date.parse(t.at)" in body

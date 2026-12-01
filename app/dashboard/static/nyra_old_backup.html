@@ -1354,7 +1354,6 @@
       <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:280px;">
         <label style="font-size:12px; color:var(--accent); font-weight:700;">WHATSAPP RECIPIENT:</label>
         <select id="whatsappContactSelect" style="background:#131013; border:1px solid var(--accent-border); color:#fff; border-radius:8px; padding:6px 10px; font-size:12.5px; outline:none;">
-          <option value="Param">Param (919876543210)</option>
           <option value="Manjot">Manjot</option>
           <option value="Self">Self</option>
           <option value="Home">Home</option>
@@ -1792,7 +1791,7 @@ $("laptopFileSearchInput").addEventListener("input", () => {
 async function sendTargetFileToWhatsApp(filePath) {
   const direct = $("whatsappDirectPhone").value.trim();
   const select = $("whatsappContactSelect").value;
-  const recipient = direct || select || "Param";
+  const recipient = direct || select || "Manjot";
 
   const btn = $("quickSendLastFoundBtn");
   const origText = btn.textContent;

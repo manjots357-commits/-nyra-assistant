@@ -428,7 +428,9 @@ def test_short_reply_is_spoken_in_one_piece_for_one_consistent_voice():
              "vandeya gya, baaki sab pata hi aa kinna ujaada hoya si.")
     assert len(reply) <= SINGLE_PASS_MAX_CHARS
     assert ctl.speak_text(reply) is True
-    assert synthesized == [reply]
+    # One synthesis call for the whole reply (the text itself is normalised
+    # to Indic script for the hi-IN voice before synthesis).
+    assert len(synthesized) == 1
 
 
 def test_long_reply_still_streams_in_chunks():
@@ -449,6 +451,9 @@ def test_long_reply_still_streams_in_chunks():
     ctl = PlaybackController(tts_provider=TTS())
     ctl._play_single_file = lambda p: True
     reply = " ".join(["Eh ik lambi gal aa jo bahut saare vaakan vich chaldi aa."] * 8)
-    assert len(reply) > SINGLE_PASS_MAX_CHARS
-    assert ctl.speak_text(reply) is True
+    # clean_text_for_speech caps spoken text at 1100 chars, below
+    # SINGLE_PASS_MAX_CHARS, so streaming only happens when the caller
+    # asks for a short first chunk explicitly.
+    assert len(reply) < SINGLE_PASS_MAX_CHARS
+    assert ctl.speak_text(reply, first_chunk_max_chars=60) is True
     assert len(synthesized) > 1

@@ -198,7 +198,7 @@ _FILLER_RE_ANY_CASE = re.compile(_FILLER_RE.pattern, re.IGNORECASE)
 # unrelated Punjabi speech that merely happens to mention an app name
 # into a command (see test_hinglish_phrase_requires_verb_immediately_
 # after_target and the "does not widen what can match" tests).
-_HINGLISH_OPEN_SUFFIX = r"\s*(?:nu\s+)?(?:kholo|khol\s+de|khol|chalao|open\s+karo)\b"
+_HINGLISH_OPEN_SUFFIX = r"\s*(?:nu\s+)?(?:kholo|khol\s+de|khol\s+do|khol|chalao|open\s+kar(?:o|\s+do|\s+de)?)\b"
 # Optional Punjabi/Hindi "do it" ending after a verb: "search karo",
 # "search kar do", "labh de" ...
 _KAR_SUFFIX = r"(?:\s+(?:kar\s+do|kar\s+de|kar\s+dyo|karo|kardo|karde|kar|karna|kariye|de|do|dyo))?"
@@ -207,6 +207,9 @@ _YT_ON = r"youtube\s+(?:te|pe|par|on|vich|ch|utte|uttey)"
 # "gaana laa / chalaa" on YouTube -- without this, "youtube te gaana laa"
 # fell through to spotify_search_play (it only needs "<X> laa").
 _PLAY_VERB = r"(?:laa|la|chalaa|chala|lagaa|laga|play|sunaa|suna)"
+
+# Common STT mishearings normalized in command matching ("versus code" / "v.s. code" -> "vs code").
+_STT_APP_MISHEARS_RE = re.compile(r"\b(?:versus|v\.?\s*s\.?|we\s+s|vi\s+es)\s+code\b", re.IGNORECASE)
 
 
 def normalize(text: str, *, keep_case: bool = False) -> str:
@@ -222,12 +225,13 @@ def normalize(text: str, *, keep_case: bool = False) -> str:
     filler_re = _FILLER_RE_ANY_CASE if keep_case else _FILLER_RE
     cleaned = strip_re.sub(" ", no_apostrophes).strip()
     cleaned = filler_re.sub(" ", cleaned).strip()
+    cleaned = _STT_APP_MISHEARS_RE.sub("VS Code" if keep_case else "vs code", cleaned)
     return cleaned
 
 
-# Wake prefix stripping pattern for multilingual speech
+# Wake prefix stripping pattern for multilingual speech (never strips "Cyber" from "Cyber Singh")
 _WAKE_PREFIX_RE = re.compile(
-    r"^(?:ਨਾਇਰਾ|ਨੈਰਾ|ਨਾਇਰਾ\s*ਜੀ|नायरा|नायरा\s*जी|nyra|naira|laira|myra|hey\s+nyra|hey\s+naira)[,\s]+",
+    r"^(?:(?:hey|hi|oye)\s+)?(?:(?:ਨਾਇਰਾ|ਨੈਰਾ|ਨਾਇਰਾ\s*ਜੀ|नायरा|नायरा\s*जी|nyra|naira|laira|myra|kyra|cyber(?!\s+singh\b))(?:\s*ji)?[,\s]+)+",
     re.IGNORECASE,
 )
 
@@ -471,6 +475,9 @@ def _handle_open_chrome(match: "re.Match[str]", ctx: CommandContext) -> str:
 
 def _handle_open_youtube(match: "re.Match[str]", ctx: CommandContext) -> str:
     result = ctx.youtube_open_verified()
+    if not isinstance(result, dict):
+        ctx.open_url("https://www.youtube.com/")
+        return "Opening YouTube."
     outcome = result.get("outcome")
     if outcome in ("launched_verified", "request_sent"):
         return "Opening YouTube."
@@ -483,8 +490,13 @@ def _handle_open_youtube(match: "re.Match[str]", ctx: CommandContext) -> str:
 # word order puts the verb LAST, and the wake word is often still at the
 # front. These helpers turn that into a clean query ("cyber singh").
 # "cyber" is only a wake word when it is NOT the brand name "Cyber Singh".
-_LEADING_WAKE_RE = re.compile(r"^(?:(?:hey|oye|nyra|naira|myra|ji|cyber(?!\s+singh\b))\s+)+")
-_TRAILING_POLITE_RE = re.compile(r"\s+(?:ji|please|zara|jaldi)$")
+# Also strips bare wake-only strings ("nyra", "cyber", "cyber nyra") -> ""
+# so the assistant's own name is never used as a search query.
+_LEADING_WAKE_RE = re.compile(
+    r"^(?:(?:hey|hi|oye|nyra|naira|myra|laira|kyra|ji|cyber(?!\s+singh\b))(?:\s+|$))+",
+    re.IGNORECASE,
+)
+_TRAILING_POLITE_RE = re.compile(r"\s+(?:ji|please|zara|jaldi)$", re.IGNORECASE)
 
 
 def _clean_spoken_query(text: str) -> str:
@@ -503,8 +515,10 @@ def _handle_youtube_search(match: "re.Match[str]", ctx: CommandContext) -> str:
         "",
     )
     query = _clean_spoken_query(raw)
-    if not query:
-        return "YouTube te ki labhan? Naam dass."
+    if not query or query.lower() in ("youtube", "you tube", "yt"):
+        # No real search query (e.g. only the wake word "NYRA" or "Cyber" was
+        # captured) -- simply open YouTube homepage rather than searching for it.
+        return _handle_open_youtube(match, ctx)
     # Fixed https URL on youtube.com only; the spoken words are URL-encoded
     # as a search term, never executed.
     ctx.open_url("https://www.youtube.com/results?search_query=" + quote_plus(query))
@@ -624,11 +638,11 @@ def _handle_telegram_stop(match: "re.Match[str]", ctx: CommandContext) -> str:
 def _handle_telegram_status(match: "re.Match[str]", ctx: CommandContext) -> str:
     from app.telegram.bot import get_telegram_bot, is_configured
     if not is_configured():
-        return "Telegram bot token set nai hoya. .env vich TELEGRAM_BOT_TOKEN paa deyi."
+        return "ਟੈਲੀਗ੍ਰਾਮ ਬੋਟ ਟੋਕਨ ਸੈੱਟ ਨਹੀਂ ਹੈ। .env ਵਿੱਚ TELEGRAM_BOT_TOKEN ਪਾ ਦਿਓ।"
     bot = get_telegram_bot()
     if bot.running:
-        return "Telegram bot chal reha aa. Phone toh message bhej sakde ho."
-    return "Telegram bot hun band aa. 'telegram chalu kar' bol ke start karo."
+        return "ਟੈਲੀਗ੍ਰਾਮ ਬੋਟ ਚੱਲ ਰਿਹਾ ਹੈ। ਫ਼ੋਨ ਤੋਂ ਮੈਸੇਜ ਭੇਜ ਸਕਦੇ ਹੋ।"
+    return "ਟੈਲੀਗ੍ਰਾਮ ਬੋਟ ਹੁਣ ਬੰਦ ਹੈ। ਚਾਲੂ ਕਰਨ ਲਈ “ਟੈਲੀਗ੍ਰਾਮ ਚਾਲੂ ਕਰੋ” ਬੋਲੋ।"
 
 
 # --- Phase 5: Gmail & Google Drive (app/google/) ---------------------
@@ -646,9 +660,9 @@ def _handle_email_send(match: "re.Match[str]", ctx: CommandContext) -> str:
     body = (groups.get("body") or groups.get("body2") or "").strip()
 
     if not to:
-        return "Email kinnu bhejna? Email address dasso."
+        return "ਈਮੇਲ ਕਿਸ ਨੂੰ ਭੇਜਣੀ ਹੈ? ਈਮੇਲ ਐਡਰੈੱਸ ਦੱਸੋ।"
     if not subject:
-        return "Email da subject ki rakhna?"
+        return "ਈਮੇਲ ਦਾ ਵਿਸ਼ਾ ਕੀ ਰੱਖਣਾ ਹੈ?"
     if not body:
         body = subject  # Use subject as body if none given
 
@@ -662,14 +676,23 @@ def _handle_email_draft(match: "re.Match[str]", ctx: CommandContext) -> str:
     groups = match.groupdict() if match.groupdict() else {}
     to = (groups.get("to") or groups.get("to2") or "").strip().rstrip(".,")
     topic = (groups.get("topic") or groups.get("topic2") or "").strip()
-    if not to or not topic:
-        return "Email kinnu te kis bare likhni aa? Address te topic dasso."
+    # A body dictated word-for-word by the user (multi-turn agent drafting) is
+    # used verbatim -- no Gemini rewrite.
+    given_body = (groups.get("body") or "").strip()
+    given_subject = (groups.get("subject") or "").strip()
+    if not to or not (topic or given_body):
+        return "ਈਮੇਲ ਕਿਸ ਨੂੰ ਭੇਜਣੀ ਹੈ ਅਤੇ ਉਸ ਵਿੱਚ ਕੀ ਲਿਖਣਾ ਹੈ? ਈਮੇਲ ਐਡਰੈੱਸ ਅਤੇ ਗੱਲ ਦੱਸੋ।"
 
     from app.google.drafting import draft_email, send_approved
-    draft = draft_email(to, topic)
-    if draft is None:
-        return "Draft nahi ban sakya, Gemini jawab nahi de reha. Thodi der baad try karo."
-    subject, body = draft
+    if given_body:
+        subject = given_subject or (topic or given_body.splitlines()[0])[:60]
+        body = given_body
+    else:
+        draft = draft_email(to, topic)
+        if draft is None:
+            return "ਡਰਾਫਟ ਨਹੀਂ ਬਣ ਸਕਿਆ, Gemini ਜਵਾਬ ਨਹੀਂ ਦੇ ਰਿਹਾ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
+        subject, body = draft
+        subject = given_subject or subject
 
     def _send(_m: "re.Match[str]", _ctx: CommandContext) -> str:
         return send_approved(to, subject, body)
@@ -683,7 +706,8 @@ def _handle_email_draft(match: "re.Match[str]", ctx: CommandContext) -> str:
     )
     from app.google.drafting import remember_draft
     from app.security.confirmation import PendingConfirmation, audit_log_entry, get_confirmation_store
-    pending = PendingConfirmation(command=send_cmd, match=None, context=ctx, transcript=f"draft to {to}: {topic}")
+    pending = PendingConfirmation(command=send_cmd, match=None, context=ctx,
+                                  transcript=f"draft to {to}: {topic or subject}")
     remember_draft(pending.id, to, subject, body)
     previous = get_confirmation_store().set(pending)
     if previous is not None:
@@ -692,9 +716,9 @@ def _handle_email_draft(match: "re.Match[str]", ctx: CommandContext) -> str:
     audit_log_entry(send_cmd.name, send_cmd.permission, confirmed=False, result="pending",
                     detail=f"to={to} subject={subject}")
     return (
-        f"{to} nu email da draft tayyar hai. Subject: {subject}. "
+        f"{to} ਨੂੰ ਈਮੇਲ ਦਾ ਡਰਾਫਟ ਤਿਆਰ ਹੈ। ਵਿਸ਼ਾ: {subject}। "
         f"{body} "
-        'Bhejan layi "yes" bolo, ya cancel layi "no".'
+        "ਭੇਜਣ ਲਈ “ਹਾਂ” ਜਾਂ “ਭੇਜ ਦਿਓ” ਬੋਲੋ, ਰੱਦ ਕਰਨ ਲਈ “ਨਹੀਂ” ਬੋਲੋ।"
     )
 
 
@@ -702,7 +726,7 @@ def _handle_email_search(match: "re.Match[str]", ctx: CommandContext) -> str:
     groups = match.groupdict() if match.groupdict() else {}
     query = (groups.get("query") or "").strip()
     if not query:
-        return "Ki search karna email vich? Query dasso."
+        return "ਈਮੇਲ ਵਿੱਚ ਕੀ ਲੱਭਣਾ ਹੈ? ਦੱਸੋ।"
     from app.google.gmail import search_emails
     return search_emails(query)
 
@@ -731,7 +755,7 @@ def _handle_drive_search(match: "re.Match[str]", ctx: CommandContext) -> str:
     groups = match.groupdict() if match.groupdict() else {}
     query = (groups.get("query") or "").strip()
     if not query:
-        return "Ki search karna Drive vich? File da naam dasso."
+        return "ਡਰਾਈਵ ਵਿੱਚ ਕੀ ਲੱਭਣਾ ਹੈ? ਫ਼ਾਈਲ ਦਾ ਨਾਂ ਦੱਸੋ।"
     from app.google.drive import search_files
     return search_files(query)
 
@@ -745,15 +769,15 @@ def _handle_google_status(match: "re.Match[str]", ctx: CommandContext) -> str:
     from app.google.auth import is_configured, has_token
     if not is_configured():
         return (
-            "Google credentials set nai hoye. .env vich GOOGLE_CLIENT_ID te "
-            "GOOGLE_CLIENT_SECRET paa deyi."
+            "ਗੂਗਲ ਕ੍ਰੈਡੈਂਸ਼ੀਅਲ ਸੈੱਟ ਨਹੀਂ ਹਨ। .env ਵਿੱਚ GOOGLE_CLIENT_ID ਅਤੇ "
+            "GOOGLE_CLIENT_SECRET ਪਾ ਦਿਓ।"
         )
     if not has_token():
         return (
-            "Google authorize nai hoya ajehi. Dashboard te 'Google Authorize' "
-            "click karo ya python -m app.google.auth chalao."
+            "ਗੂਗਲ ਹਾਲੇ ਅਥੋਰਾਈਜ਼ ਨਹੀਂ ਹੋਇਆ। ਡੈਸ਼ਬੋਰਡ ਤੇ 'Google Authorize' "
+            "ਦਬਾਓ ਜਾਂ python -m app.google.auth ਚਲਾਓ।"
         )
-    return "Google connected aa — Gmail, Drive, te Calendar teeno kaam kar rahe ne."
+    return "ਗੂਗਲ ਕਨੈਕਟ ਹੈ — ਜੀਮੇਲ, ਡਰਾਈਵ ਅਤੇ ਕੈਲੰਡਰ ਤਿੰਨੋਂ ਕੰਮ ਕਰ ਰਹੇ ਹਨ।"
 
 
 # --- Phase 6: 3D Second Brain (app/brain3d/engine.py) -----------------
@@ -795,7 +819,7 @@ def _handle_calendar_create(match: "re.Match[str]", ctx: CommandContext) -> str:
     groups = match.groupdict() if match.groupdict() else {}
     text = (groups.get("text") or groups.get("text2") or "").strip()
     if not text:
-        return "Ki event banana? Event da detail dasso."
+        return "ਕਿਹੜਾ ਇਵੈਂਟ ਬਣਾਉਣਾ ਹੈ? ਇਵੈਂਟ ਦੀ ਡਿਟੇਲ ਦੱਸੋ।"
     from app.google.calendar import quick_add_event
     return quick_add_event(text)
 
@@ -820,6 +844,46 @@ def _handle_spotify_pause(match: "re.Match[str]", ctx: CommandContext) -> str:
     return pause()
 
 
+# --- Generic media Play/Pause key (any player: YouTube in Chrome, Spotify, VLC) ---
+# Whole-utterance match only: "pause song" / "SONG PAUSE KRO" / "gaana roko" /
+# "resume song" / "pause". "play tum hi ho" (a song NAME) never matches, and
+# "spotify ..." / "band karo" stay with the Spotify / mute commands.
+_MEDIA_OBJ = r"(?:the\s+)?(?:song|songs|gaana|gana|gaane|gane|music|video|track|ਗਾਣਾ|ਗਾਣੇ|ਗੀਤ|ਵੀਡੀਓ|ਮਿਊਜ਼ਿਕ)"
+_MEDIA_PAUSE = r"(?:pause|paus|roko|rok|ruko|ruk|ਰੋਕੋ|ਰੋਕ|ਪੌਜ਼|ਪੌਜ)"
+_MEDIA_PLAY = r"(?:play|resume|chalao|chalaa|chala|start|ਪਲੇ|ਚਲਾਓ|ਚਲਾ)"
+_MEDIA_DO = r"(?:\s+(?:kro|karo|kar\s+do|kar\s+de|kar\s+dyo|kardo|karde|kar|do|de|dyo|ਕਰੋ|ਕਰ\s+ਦਿਓ|ਕਰ|ਦਿਓ|ਦੇ))?"
+_MEDIA_PLAY_PAUSE_RE = re.compile(
+    r"^(?:"
+    r"(?:(?P<obj1>" + _MEDIA_OBJ + r")\s+(?:(?:nu|ko|ਨੂੰ)\s+)?)?"
+    r"(?:(?P<pause1>" + _MEDIA_PAUSE + r")|(?P<play1>" + _MEDIA_PLAY + r"))" + _MEDIA_DO +
+    r"|(?:(?P<pause2>" + _MEDIA_PAUSE + r")|(?P<play2>play|resume))\s+(?P<obj2>" + _MEDIA_OBJ + r")"
+    r")$"
+)
+
+
+def _handle_media_play_pause(match: "re.Match[str]", ctx: CommandContext) -> str:
+    """Press the Windows Play/Pause media key -- never mutes audio."""
+    from app.windows import launcher
+    g = match.groupdict()
+    pausing = bool(g.get("pause1") or g.get("pause2"))
+    obj = (g.get("obj1") or g.get("obj2") or "").replace("the ", "").strip()
+    try:
+        launcher.send_media_play_pause()
+    except Exception as exc:
+        logger.warning("Media play/pause key failed: %s", exc)
+        return "ਮੀਡੀਆ ਪਲੇ/ਪੌਜ਼ ਨਹੀਂ ਹੋ ਸਕਿਆ।"
+    if obj in ("video", "ਵੀਡੀਓ"):
+        return "ਵੀਡੀਓ ਰੋਕ ਦਿੱਤੀ।" if pausing else "ਵੀਡੀਓ ਚਲਾ ਦਿੱਤੀ।"
+    if not obj:
+        return "ਮੀਡੀਆ ਰੋਕ ਦਿੱਤਾ।" if pausing else "ਮੀਡੀਆ ਫਿਰ ਚਲਾ ਦਿੱਤਾ।"
+    return "ਗਾਣਾ ਰੋਕ ਦਿੱਤਾ।" if pausing else "ਗਾਣਾ ਚਲਾ ਦਿੱਤਾ।"
+
+
+def media_play_pause_match(transcript: str) -> "re.Match[str] | None":
+    """The match for a whole-utterance play/pause request, else None."""
+    return MEDIA_PLAY_PAUSE_COMMAND.match(transcript)
+
+
 def _handle_spotify_next(match: "re.Match[str]", ctx: CommandContext) -> str:
     """Next track on Spotify."""
     from app.spotify.player import next_track
@@ -837,7 +901,7 @@ def _handle_spotify_search_play(match: "re.Match[str]", ctx: CommandContext) -> 
     groups = match.groupdict() if match.groupdict() else {}
     query = (groups.get("query") or groups.get("query2") or "").strip()
     if not query:
-        return "Ki gaana sunaava? Gaane da naam dasso."
+        return "ਕਿਹੜਾ ਗਾਣਾ ਸੁਣਾਵਾਂ? ਗਾਣੇ ਦਾ ਨਾਂ ਦੱਸੋ।"
     from app.spotify.player import search_and_play
     return search_and_play(query)
 
@@ -884,9 +948,9 @@ def _handle_whatsapp_send(match: "re.Match[str]", ctx: CommandContext) -> str:
     to = (groups.get("to") or groups.get("to2") or "").strip()
     msg = (groups.get("msg") or groups.get("msg2") or "").strip()
     if not to:
-        return "WhatsApp message kinnu bhejna? Phone number dasso."
+        return "ਵਟਸਐਪ ਮੈਸੇਜ ਕਿਸ ਨੂੰ ਭੇਜਣਾ ਹੈ? ਫ਼ੋਨ ਨੰਬਰ ਦੱਸੋ।"
     if not msg:
-        return "Ki message bhejni? Message dasso."
+        return "ਕੀ ਮੈਸੇਜ ਭੇਜਣਾ ਹੈ? ਮੈਸੇਜ ਦੱਸੋ।"
     from app.whatsapp.client import send_message
     return send_message(to, msg)
 
@@ -973,7 +1037,7 @@ def _handle_scheduler_cancel(match: "re.Match[str]", ctx: CommandContext) -> str
     groups = match.groupdict() if match.groupdict() else {}
     task_id = (groups.get("id") or groups.get("id2") or "").strip()
     if not task_id:
-        return "Kihra task cancel karna? Task ID dasso."
+        return "ਕਿਹੜਾ ਟਾਸਕ ਕੈਂਸਲ ਕਰਨਾ ਹੈ? ਟਾਸਕ ID ਦੱਸੋ।"
     from app.scheduler.scheduler import cancel_task
     return cancel_task(task_id)
 
@@ -1759,7 +1823,7 @@ def _handle_open_davinci(match: "re.Match[str]", ctx: CommandContext) -> str:
     if outcome == "already_running":
         return "DaVinci Resolve is already running."
     if outcome == "launched_verified":
-        return "DaVinci Resolve open ho gaya."
+        return "DaVinci Resolve ਖੁੱਲ੍ਹ ਗਿਆ।"
     if outcome == "launched_unverified":
         return "Opening DaVinci Resolve -- could not confirm it has started yet."
     return f"Could not open DaVinci Resolve: {result.get('error', 'unknown error')}"
@@ -1783,6 +1847,7 @@ _APP_RUNNING_STATUS_NAMES: dict[str, tuple[str, str]] = {
     "davinci resolve": ("davinci", "DaVinci Resolve"),
     "vscode": ("vscode", "VS Code"),
     "vs code": ("vscode", "VS Code"),
+    "versus code": ("vscode", "VS Code"),
     "visual studio code": ("vscode", "VS Code"),
 }
 
@@ -1912,7 +1977,7 @@ def _handle_command_center_image_to_video_ambiguous(match: "re.Match[str]", ctx:
 
 # --------------------- Phase 4: JARVIS computer control handlers ---------------------
 
-_ALLOWLISTED_APP_NAMES = r"chrome|google\s+chrome|vscode|vs\s*code|visual\s+studio\s+code|notepad|calculator|spotify|terminal|settings|davinci(?:\s+resolve)?|explorer"
+_ALLOWLISTED_APP_NAMES = r"chrome|google\s+chrome|vscode|vs\s*code|versus\s+code|visual\s+studio\s+code|notepad|calculator|spotify|terminal|settings|davinci(?:\s+resolve)?|explorer"
 
 
 def _normalize_app_name(raw: str) -> str:
@@ -1961,8 +2026,8 @@ def _handle_close_application(match: "re.Match[str]", ctx: CommandContext) -> st
         try:
             ok = ctx.app_close(app)
             if not ok:
-                return f"{app.capitalize()} pehla hi band hai."
-            return f"{app.capitalize()} band ho gaya."
+                return f"{app.capitalize()} ਪਹਿਲਾਂ ਹੀ ਬੰਦ ਹੈ।"
+            return f"{app.capitalize()} ਬੰਦ ਕਰ ਦਿੱਤਾ।"
         except Exception as exc:
             raise CommandError(f"{app.capitalize()} close nahi ho sakya: {exc}") from exc
 
@@ -2332,6 +2397,50 @@ def _handle_list_laptop_folders(match: "re.Match[str]", ctx: CommandContext) -> 
     return get_laptop_indexer().list_folders_and_projects_punjabi()
 
 
+def _handle_open_drive(match: "re.Match[str]", ctx: CommandContext) -> str:
+    """Open a local drive root in Explorer, or Google Drive in Chrome."""
+    d = match.groupdict()
+    if d.get("gdrive"):
+        ctx.open_url("https://drive.google.com/")
+        return "Google Drive khol rahi aan."
+    letter = (d.get("letter") or "").upper()
+    from pathlib import Path
+    root = f"{letter}:\\"
+    if not Path(root).exists():
+        return f"{letter} ਡਰਾਈਵ laptop ਤੇ ਨਹੀਂ ਲੱਭੀ।"
+    ctx.open_folder(root)
+    return f"{letter} ਡਰਾਈਵ ਖੋਲ੍ਹ ਦਿੱਤੀ।"
+
+
+_KNOWN_FOLDERS = (
+    ("downloads", r"downloads?|ਡਾਊਨਲੋਡ(?:ਸ|(?:ਜ਼|ਜ਼?))?|डाउनलोड(?:्स|s)?"),
+    ("documents", r"documents?|docs?|ਡਾਕੂਮੈਂਟ(?:ਸ|(?:ਜ਼|ਜ਼?))?|ਡਾਕੁਮੈਂਟ(?:ਸ)?|ਦਸਤਾਵੇਜ਼|डॉक्यूमेंट(?:्स|s)?|दस्तावेज़?"),
+    ("desktop", r"desktop|ਡੈਸਕਟਾਪ|डेस्कटॉप"),
+    ("pictures", r"pictures?|photos?|images?|ਪਿਕਚਰ(?:(?:ਜ਼|ਜ਼?)|ਸ)?|ਫੋਟੋ(?:ਆਂ|(?:ਜ਼|ਜ਼?)|ਸ)?|ਤਸਵੀਰਾਂ|पिक्चर(?:्स|s)?|फोटो"),
+    ("music", r"music|songs?|ਮਿਊ(?:ਜ਼|ਜ਼?)ਿਕ|ਗਾਣੇ|ਸੰਗੀਤ|म्यूज़?िक|गाने"),
+    ("videos", r"videos?|ਵੀਡੀਓ(?:(?:ਜ਼|ਜ਼?)|ਸ|ਆਂ)?|वीडियो(?:ज़|s)?"),
+)
+_KNOWN_FOLDER_RE = "|".join(f"(?P<{k}>{v})" for k, v in _KNOWN_FOLDERS)
+
+
+def _handle_open_known_folder(match: "re.Match[str]", ctx: CommandContext) -> str:
+    """Open a standard user folder (Documents, Downloads, Desktop, ...) in Explorer."""
+    from pathlib import Path
+    key = next((k for k, _ in _KNOWN_FOLDERS if match.groupdict().get(k)), "")
+    names = {"downloads": "Downloads", "documents": "Documents", "desktop": "Desktop",
+             "pictures": "Pictures", "music": "Music", "videos": "Videos"}
+    name = names.get(key)
+    if not name:
+        return "ਕਿਹੜਾ folder ਖੋਲ੍ਹਣਾ ਹੈ?"
+    home = Path.home()
+    for base in (home, home / "OneDrive"):
+        folder = base / name
+        if folder.is_dir():
+            ctx.open_folder(str(folder))
+            return f"{name} folder ਖੋਲ੍ਹ ਦਿੱਤਾ।"
+    return f"{name} folder laptop ਤੇ ਨਹੀਂ ਲੱਭਿਆ।"
+
+
 def _handle_open_laptop_item(match: "re.Match[str]", ctx: CommandContext) -> str:
     d = match.groupdict()
     target = (d.get("item") or d.get("item2") or d.get("item3") or d.get("item4") or d.get("item5") or "").strip()
@@ -2357,6 +2466,94 @@ def _handle_social_media_upload(match: "re.Match[str]", ctx: CommandContext) -> 
     from app.agents.social_publisher import get_social_publisher
     res = get_social_publisher().upload_post(platform=platform)
     return res.get("message", f"{platform.capitalize()} ਤੇ ਪੋਸਟ ਅਪਲੋਡ ਸ਼ੁਰੂ ਕਰ ਦਿੱਤੀ ਗਈ ਹੈ।")
+
+
+# "CYBER SINGH ek video D drive chhun ke Facebook te upload karo": needs a
+# video word + an upload verb + (Facebook or a drive/folder). Plain
+# "instagram te video upload karo" stays with social_media_upload.
+_SOCIAL_VIDEO_UPLOAD_RE = re.compile(
+    r"^(?=.*(?:\bvideos?\b|\bvid\b|ਵੀਡੀਓ|ਵੀਡਿਓ|वीडियो))"
+    r"(?=.*(?:\bupload\b|\bpost\b|\bpao\b|\bpaa\s+do\b|ਅਪਲੋਡ|ਪੋਸਟ|ਪਾ\s*ਦਿਓ|ਪਾਓ))"
+    r"(?=.*(?:\bfacebook\b|\bfb\b|ਫੇਸਬੁੱਕ|ਫੇਸਬੁਕ|\b[a-e]\s*(?:drive|folder)\b|ਡਰਾਈਵ))"
+    r"(?=.*(?:\bfacebook\b|\bfb\b|\binstagram\b|\binsta\b|\byoutube\b|ਫੇਸਬੁੱਕ|ਫੇਸਬੁਕ|ਇੰਸਟਾਗ੍ਰਾਮ|ਯੂਟਿਊਬ))",
+    re.IGNORECASE | re.DOTALL,
+)
+_VIDEO_UPLOAD_PLATFORMS = (
+    ("facebook", ("facebook", "fb", "ਫੇਸਬੁੱਕ", "ਫੇਸਬੁਕ"), "ਫੇਸਬੁੱਕ"),
+    ("instagram", ("instagram", "insta", "ਇੰਸਟਾਗ੍ਰਾਮ"), "ਇੰਸਟਾਗ੍ਰਾਮ"),
+    ("youtube", ("youtube", "ਯੂਟਿਊਬ"), "ਯੂਟਿਊਬ"),
+)
+_VIDEO_DRIVE_WORDS_RE = re.compile(
+    r"\b[a-e]\s*(?:drive|folder)\b|\b[a-e]:\\?|(?:ਡੀ|ਈ|ਸੀ)\s*(?:ਡਰਾਈਵ|ਫੋਲਡਰ)|\b(?:desktop|downloads?|documents?|videos)\b",
+    re.IGNORECASE,
+)
+_VIDEO_QUERY_NOISE_RE = re.compile(
+    r"\b(?:nyra|naira|ek|ikk|ik|koi|video|videos|vid|di|da|de|wali|wala|ton|chon|chhon|chhun|chun|cho|"
+    r"vich|ch|ke|kar|karo|kro|krdo|kardo|do|te|upload|post|pao|paa|facebook|fb|instagram|insta|youtube|"
+    r"mere|meri|mera|laptop|please|plz)\b"
+    r"|ਨਾਇਰਾ|ਵੀਡੀਓ|ਵੀਡਿਓ|ਇੱਕ|ਕੋਈ|ਦੀ|ਦਾ|ਤੋਂ|ਚੋਂ|ਵਿੱਚੋਂ|ਵਿੱਚ|ਤੇ|ਅਪਲੋਡ|ਪੋਸਟ|ਕਰੋ|ਕਰ|ਦਿਓ|ਕੇ|ਫੇਸਬੁੱਕ|ਫੇਸਬੁਕ|ਮੇਰੀ|ਮੇਰੇ",
+    re.IGNORECASE,
+)
+
+
+def _handle_social_video_upload(match: "re.Match[str]", ctx: CommandContext) -> str:
+    """Find a real video (never an image) and set up the platform upload."""
+    import subprocess
+
+    text = match.string or ""
+    low = text.lower()
+    platform, label = "facebook", "ਫੇਸਬੁੱਕ"
+    for key, words, pa in _VIDEO_UPLOAD_PLATFORMS:
+        if any(w in low for w in words):
+            platform, label = key, pa
+            break
+    from app.files.deep_indexer import extract_location_hint, get_deep_indexer
+
+    _, loc = extract_location_hint(text)
+    query = _VIDEO_QUERY_NOISE_RE.sub(" ", _VIDEO_DRIVE_WORDS_RE.sub(" ", text))
+    query = " ".join(query.split())
+    where = f"{loc.upper()} ਡਰਾਈਵ" if loc and len(loc) == 1 else "ਲੈਪਟਾਪ"
+    item = get_deep_indexer().find_video_file(query, loc)
+    if not item:
+        about = f"‘{query}’ ਵਾਲੀ " if query else ""
+        return f"{where} ਵਿੱਚ {about}ਕੋਈ ਵੀਡੀਓ (mp4, mov, mkv, avi, webm) ਨਹੀਂ ਮਿਲੀ, ਇਸ ਲਈ {label} ਨਹੀਂ ਖੋਲ੍ਹੀ। ਵੀਡੀਓ ਦਾ ਨਾਂ ਜਾਂ ਫ਼ੋਲਡਰ ਦੱਸੋ।"
+
+    path = item["path"]
+    try:  # show the video selected in Explorer; nothing is opened or played
+        subprocess.Popen(["explorer", f"/select,{path}"])
+    except Exception:
+        logger.warning("explorer /select failed for %s", path, exc_info=True)
+    copied = False
+    try:
+        from app.automation.whatsapp_sender import copy_file_to_windows_clipboard
+
+        copied = bool(copy_file_to_windows_clipboard(path))
+    except Exception:
+        logger.debug("clipboard copy failed for %s", path, exc_info=True)
+    opened = False
+    try:
+        from app.automation.chrome_bridge import open_social_platform
+
+        opened = bool(open_social_platform(platform)[0])
+    except Exception:
+        logger.warning("open_social_platform(%s) failed", platform, exc_info=True)
+
+    reply = f"{where} ਵਿੱਚੋਂ ਵੀਡੀਓ ‘{item['name']}’ ਲੱਭ ਲਈ, ਫ਼ੋਲਡਰ ਵਿੱਚ ਚੁਣੀ ਹੋਈ ਹੈ। "
+    if opened:
+        reply += f"{label} ਖੋਲ੍ਹ ਦਿੱਤੀ ਹੈ। "
+    else:
+        reply += f"{label} ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕੀ, Chrome ਵਿੱਚ ਆਪ ਖੋਲ੍ਹੋ। "
+    if platform == "facebook":
+        reply += "ਅਪਲੋਡ ਪੂਰਾ ਕਰਨ ਲਈ ‘ਫ਼ੋਟੋ/ਵੀਡੀਓ’ ਦਬਾਓ, ਇਹ ਵੀਡੀਓ ਚੁਣੋ, ਫਿਰ ‘ਪੋਸਟ’ ਦਬਾਓ।"
+    else:
+        reply += "ਅਪਲੋਡ ਪੂਰਾ ਕਰਨ ਲਈ ‘ਬਣਾਓ/ਅਪਲੋਡ’ ਦਬਾਓ, ਇਹ ਵੀਡੀਓ ਚੁਣੋ, ਫਿਰ ਪੋਸਟ ਕਰੋ।"
+    if copied:
+        reply += " ਵੀਡੀਓ ਕਲਿੱਪਬੋਰਡ ਤੇ ਵੀ ਕਾਪੀ ਹੈ।"
+    return reply
+
+
+def social_video_upload_match(transcript: str) -> "re.Match[str] | None":
+    return SOCIAL_VIDEO_UPLOAD_COMMAND.match(transcript)
 
 
 def _handle_list_drive_or_folder_files(match: "re.Match[str]", ctx: CommandContext) -> str:
@@ -2449,12 +2646,6 @@ def _handle_whatsapp_send_named_media(match: "re.Match[str]", ctx: CommandContex
     return res.get("message", "WhatsApp ਸੁਨੇਹਾ ਭੇਜਣ ਦੀ ਕੋਸ਼ਿਸ਼ ਕੀਤੀ ਗਈ ਹੈ।")
 
 
-def _handle_whatsapp_open_chrome(match: "re.Match[str]", ctx: CommandContext) -> str:
-    from app.automation.chrome_bridge import open_whatsapp_web
-    ok, msg = open_whatsapp_web()
-    return "ਹਾਂਜੀ ਮਨਜੋਤ ਜੀ, WhatsApp Web Google Chrome ਵਿੱਚ ਖੋਲ੍ਹ ਦਿੱਤਾ ਗਿਆ ਹੈ।"
-
-
 def _handle_live_web_search_and_summarize(match: "re.Match[str]", ctx: CommandContext) -> str:
     raw_prompt = match.string
     from app.automation.web_search_reader import search_web_and_summarize, extract_search_query
@@ -2515,7 +2706,25 @@ def _handle_hud_controls(match: "re.Match[str]", ctx: CommandContext) -> str:
     return "ਹੋ ਗਿਆ ਜੀ।"
 
 
+MEDIA_PLAY_PAUSE_COMMAND = Command(
+    name="media_play_pause",
+    permission=PermissionLevel.SAFE,
+    pattern=_MEDIA_PLAY_PAUSE_RE,
+    handle=_handle_media_play_pause,
+    description='"pause song" / "SONG PAUSE KRO" / "gaana roko" / "resume song" / "pause" — presses the Windows Play/Pause media key.',
+)
+
+SOCIAL_VIDEO_UPLOAD_COMMAND = Command(
+    name="social_video_upload",
+    permission=PermissionLevel.LOW_RISK,
+    pattern=_SOCIAL_VIDEO_UPLOAD_RE,
+    handle=_handle_social_video_upload,
+    description='"CYBER SINGH ek video D drive chhun ke Facebook te upload karo" — finds a video (never an image), selects it in Explorer and opens the platform with upload steps.',
+)
+
 COMMAND_REGISTRY: list[Command] = [
+    MEDIA_PLAY_PAUSE_COMMAND,
+    SOCIAL_VIDEO_UPLOAD_COMMAND,
     Command(
         name="hud_image",
         permission=PermissionLevel.SAFE,
@@ -2926,14 +3135,30 @@ COMMAND_REGISTRY: list[Command] = [
         description='"mere laptop ch kehre folders te projects ne" — indexes and lists top user folders and active projects.',
     ),
     Command(
+        name="open_known_folder",
+        permission=PermissionLevel.SAFE,
+        pattern=re.compile(
+            r"^(?!.*\bdownloads?\b)(?!.*\b(?:file|files|project|in|cyber|fiverr)\b)(?=.*(?:\b(?:open|kholo|khol|launch|chalao|show|dikhao|dikha)\b|ਖੋਲ੍ਹ|ਖੋਲ|ਦਿਖਾ|खोल|दिखा))"
+            r"(?:.*?\b)?(?:" + _KNOWN_FOLDER_RE + r")(?:\s*(?:folder|ਫੋਲਡਰ|फोल्डर))?\b(?!\.\w)",
+            re.IGNORECASE,
+        ),
+        handle=_handle_open_known_folder,
+        description='"Documents kholo", "ਡਾਊਨਲੋਡ ਖੋਲ੍ਹੋ", "open Desktop", "Pictures folder kholo" — opens a standard user folder in Explorer.',
+    ),
+    Command(
         name="open_laptop_item",
         permission=PermissionLevel.SAFE,
         pattern=re.compile(
-            r"\b(?:open|kholo|show)\s+(?:folder|file|project)\s+(?P<item>[a-zA-Z0-9_\-\.\s]+)"
+            # Leave phrases that dedicated commands own (File Explorer, the
+            # Cyber Singh / project folders, "open file X in <folder>").
+            r"^(?!.*\b(?:file\s+explorer|cyber\s+singh|project\s+folder)\b)"
+            r"(?!.*\bopen\s+file\s+\S+\s+in\s+\w+)"
+            r"(?!\s*downloads?\s+folder\s+(?:kholo|open)\s*$)"  # open_downloads owns this
+            r"(?:.*?\b(?:open|kholo|show)\s+(?:folder|file|project)\s+(?P<item>[a-zA-Z0-9_\-\.\s]+)"
             r"|^(?P<item2>[a-zA-Z0-9_\-\.\s]+?)\s+(?:folder|file|project)\s+(?:kholo|open)$"
-            r"|\bfind\s+file\s+(?P<item3>[a-zA-Z0-9_\-\.\s]+)"
+            r"|.*?\bfind\s+file\s+(?P<item3>[a-zA-Z0-9_\-\.\s]+)"
             r"|^(?P<item4>[a-zA-Z0-9_\-\.\s]+?)\s+file\s+labho\b"
-            r"|^(?P<item5>.+?)\s+(?:ਫੋਲਡਰ\s+ਖੋਲ੍ਹੋ|ਫਾਈਲ\s+ਲੱਭੋ|ਫਾਈਲ\s+ਖੋਲ੍ਹੋ|ਫੋਲਡਰ\s+ਦਿਖਾਓ)\s*$",
+            r"|^(?P<item5>.+?)\s+(?:ਫੋਲਡਰ\s+ਖੋਲ੍ਹੋ|ਫਾਈਲ\s+ਲੱਭੋ|ਫਾਈਲ\s+ਖੋਲ੍ਹੋ|ਫੋਲਡਰ\s+ਦਿਖਾਓ)\s*$)",
             re.IGNORECASE,
         ),
         handle=_handle_open_laptop_item,
@@ -3002,17 +3227,6 @@ COMMAND_REGISTRY: list[Command] = [
         ),
         handle=_handle_whatsapp_send_named_media,
         description='"whatsapp te <name/number> nu <file> photo bhejo" — searches media, copies to clipboard and opens WhatsApp Web.',
-    ),
-    Command(
-        name="whatsapp_open_chrome",
-        permission=PermissionLevel.SAFE,
-        pattern=re.compile(
-            r"\bwhatsapp\s+(?:kholo|chalao|open|start|launch|chalu\s+karo)\b"
-            r"|\bopen\s+whatsapp(?:\s+web)?\b",
-            re.IGNORECASE,
-        ),
-        handle=_handle_whatsapp_open_chrome,
-        description='"whatsapp kholo", "open whatsapp" — opens WhatsApp Web in Google Chrome logged-in profile.',
     ),
     # --- NYRA Live Google Search & Spoken Summarizer ---
     Command(
@@ -3441,6 +3655,17 @@ COMMAND_REGISTRY: list[Command] = [
         description='"CPU status" / "RAM status" / "storage status" — speaks CPU/RAM/storage usage (no battery).',
     ),
     Command(
+        name="open_drive",
+        permission=PermissionLevel.SAFE,
+        pattern=re.compile(
+            r"^(?=.*(?:\b(?:open|kholo|khol|launch|chalao)\b|ਖੋਲ੍ਹ|खोल))"
+            r".*?(?<![a-z0-9])(?:(?P<gdrive>google\s*drive|gdrive)|(?P<letter>[a-z])\s*(?:drive|ਡਰਾਈਵ|ड्राइव))(?![a-z0-9])",
+            re.IGNORECASE,
+        ),
+        handle=_handle_open_drive,
+        description='"E drive open karo", "mere laptop di D drive kholo", "open Google Drive" — opens a drive in Explorer (or Google Drive in Chrome).',
+    ),
+    Command(
         name="open_url",
         permission=PermissionLevel.LOW_RISK,
         pattern=re.compile(
@@ -3495,7 +3720,8 @@ COMMAND_REGISTRY: list[Command] = [
             r"|(?:ਮੇਰੀਆਂ|ਮੇਰੇ|ਸਾਰੀਆਂ)\s*ਆਈਡੀਆਂ(?:\s*ਦੱਸੋ|\s*ਬਾਰੇ\s*ਦੱਸੋ)?"
             r"|(?:मेरियां|ਮੇਰੀਆਂ|ਕੁੱਲ|ਟੋਟਲ|total|ਸਾਰੀਆਂ)\s*(?:total\s+)?(?:ਕਿੰਨੀਆਂ|ਕਿੰਨੇ|किन्नियां|कितनी|कितने)?\s*(?:social\s*media|ਸੋਸ਼ਲ\s*ਮੀਡੀਆ|सोशल\s*मीडिया)?\s*(?:ਦੀਆਂ|ਦੇ|ਦਿਆਂ|दियां|के)?\s*(?:IDs|ids|ਆਈਡੀਆਂ|आईडी|accounts|ਅਕਾਊਂਟ|अकाउंट)(?:\s*ਆ|\s*ਆਂ|\s*ਹੈ|\s*ਨੇ|\s*ਹਨ)?"
             r"|(?:मेरे|मेरा|मेरी)\s*सोशल\s*मीडिया(?:\s*के\s*बारे\s*में(?:\s*क्या\s*पता\s*है|\s*बताओ)?)?|(?:मेरे|मेरा|मेरी)\s*अकाउंट्स?"
-            r"|\b(?:promptbase|fiverr|replit|facebook\s+pages?|instagram\s+accounts?)\s*(?:bare|dasso|kinne|details|ਦੱਸੋ)?"
+            # "Fiverr kholo" / "open fiverr" is a site-open, not an accounts question.
+            r"|^(?!.*\b(?:open|kholo|khol|launch|chalao)\b).*?\b(?:promptbase|fiverr|replit|facebook\s+pages?|instagram\s+accounts?)\s*(?:bare|dasso|kinne|details|ਦੱਸੋ)?"
             r"|(?:instagram|facebook|youtube)\s+de\s+kinne\s+(?:accounts|pages|channels)"
             r"|(?:ਇੰਸਟਾਗ੍ਰਾਮ|ਫੇਸਬੁੱਕ|ਯੂਟਿਊਬ)\s+ਦੇ\s+ਕਿੰਨੇ\s+(?:ਅਕਾਊਂਟ|ਪੇਜ|ਚੈਨਲ))",
             re.IGNORECASE,

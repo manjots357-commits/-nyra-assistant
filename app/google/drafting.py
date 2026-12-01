@@ -71,5 +71,5 @@ def send_approved(to: str, subject: str, body: str) -> str:
             s.send_message(msg)
     except Exception as exc:
         logger.warning("SMTP send failed: %s", exc)
-        return f"Email nahi gayi: {exc}"
-    return f"Email bhej ditti {to} nu. Subject: {subject}"
+        return f"ਈਮੇਲ ਨਹੀਂ ਗਈ: {exc}"
+    return f"ਈਮੇਲ {to} ਨੂੰ ਭੇਜ ਦਿੱਤੀ। ਵਿਸ਼ਾ: {subject}"

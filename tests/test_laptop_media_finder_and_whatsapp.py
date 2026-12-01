@@ -110,10 +110,10 @@ def test_whatsapp_phone_normalization_and_contacts(tmp_path):
     assert normalize_phone_number("nine eight seven six five four three two one zero") == "919876543210"
 
     # Contact lookup
-    with patch("app.automation.whatsapp_sender.get_contacts", return_value={"Param": "919876543210", "Client": "1234567890"}):
-        phone, label = resolve_recipient_phone("Param")
+    with patch("app.automation.whatsapp_sender.get_contacts", return_value={"Manjot": "919876543210", "Client": "1234567890"}):
+        phone, label = resolve_recipient_phone("Manjot")
         assert phone == "919876543210"
-        assert label == "Param"
+        assert label == "Manjot"
 
         phone_direct, label_direct = resolve_recipient_phone("9876543210")
         assert phone_direct == "919876543210"
@@ -185,7 +185,7 @@ def test_all_voice_and_text_commands_matching_and_execution(tmp_path):
         "find_image_punjabi": "ਨਾਇਰਾ, Cyber Singh ਵਾਲੀ ਇਮੇਜ ਕੱਢੋ",
         "whatsapp_send_this_image": "ਇਹ ਇਮੇਜ 9876543210 ਵਟਸਐਪ ਨੰਬਰ ਤੇ ਸੈਂਡ ਕਰੋ",
         "whatsapp_send_this_image_en": "send this image to 9876543210 on whatsapp",
-        "whatsapp_send_named_media": "whatsapp te Param nu report photo bhejo",
+        "whatsapp_send_named_media": "whatsapp te Manjot nu report photo bhejo",
         "whatsapp_open_chrome": "whatsapp kholo",
     }
 
@@ -195,7 +195,7 @@ def test_all_voice_and_text_commands_matching_and_execution(tmp_path):
         "whatsapp_send_this_image": "whatsapp_send_this_image",
         "whatsapp_send_this_image_en": "whatsapp_send_this_image",
         "whatsapp_send_named_media": "whatsapp_send_named_media",
-        "whatsapp_open_chrome": "whatsapp_open_chrome",
+        "whatsapp_open_chrome": "open_url",  # plain open goes through the generic, focus-aware open_url
     }
 
     for key, query in command_queries.items():
@@ -244,7 +244,7 @@ def test_server_rest_api_endpoints():
     # 3. WhatsApp Contacts API
     res_contacts = client.get("/api/contacts")
     assert res_contacts.status_code == 200
-    assert "Param" in res_contacts.json()["contacts"]
+    assert "Manjot" in res_contacts.json()["contacts"]
 
     res_add_contact = client.post("/api/contacts", json={"name": "TestFriend", "phone": "9999888877"})
     assert res_add_contact.status_code == 200

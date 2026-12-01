@@ -182,8 +182,8 @@ class _HallucinatedRefusalProvider(LLMProvider):
     "query,expected_keywords",
     [
         (
-            "Manjot Singh Param baare dasso",
-            ["ਮਨਜੋਤ ਸਿੰਘ", "ਪਰਮ", "cybersingh.in"],
+            "Manjot Singh baare dasso",
+            ["ਮਨਜੋਤ ਸਿੰਘ", "cybersingh.in"],
         ),
         (
             "Cyber Singh bare ki pata hai?",
@@ -254,7 +254,7 @@ def test_build_conversational_reply_and_orchestrator_never_return_error_string_o
     )
 
     prompts = [
-        "Manjot Singh Param kaun hai?",
+        "Manjot Singh kaun hai?",
         "Cyber Singh website te instagram ki hai?",
         "Social media agent team de 9 agents te 8 playbooks bare dasso",
         "Mere saare social media accounts bare dasso",
@@ -274,8 +274,8 @@ def test_build_conversational_reply_and_orchestrator_never_return_error_string_o
 
 
 def test_direct_local_punjabi_brain_responder_covers_all_core_domains():
-    r_param = build_local_punjabi_brain_reply("Tell me about Manjot Singh Param")
-    assert "ਮਨਜੋਤ ਸਿੰਘ" in r_param and "ਪਰਮ" in r_param
+    r_param = build_local_punjabi_brain_reply("Tell me about Manjot Singh")
+    assert "ਮਨਜੋਤ ਸਿੰਘ" in r_param
 
     r_cyber = build_local_punjabi_brain_reply("Tell me about Cyber Singh")
     assert "https://cybersingh.in" in r_cyber and "@cyber_singh.official" in r_cyber

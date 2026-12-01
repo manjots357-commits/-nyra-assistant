@@ -222,7 +222,7 @@ def test_wake_session_stays_listening_until_explicit_standby(monkeypatch, set_se
     wake_provider = WhisperWakeWordProvider(
         phrases=["nyra wake up"], record_fn=lambda *args, **kwargs: audio, stt_provider=WakeSTT(),
     )
-    turns = iter([None, None, None, "bye nyra", "NYRA stop", "notepad kholo", off_phrase])
+    turns = iter([None, None, None, "bye nyra", "stop", "notepad kholo", off_phrase])
     run_turn = service.run_conversation_turn
 
     def feed_turn(**kwargs):
@@ -249,7 +249,7 @@ def test_wake_session_stays_listening_until_explicit_standby(monkeypatch, set_se
     for _ in range(6):
         assert run_wake_loop_iteration(wake_provider, session=session)
         assert session.stay_awake
-    assert spoken == ["ਹਾਂ ਜੀ, ਮੈਂ ਸੁਣ ਰਹੀ ਆਂ।", "Theek aa."]
+    assert spoken == ["ਹਾਂਜੀ, ਮੈਂ ਸੁਣ ਰਹੀ ਹਾਂ। ਦੱਸੋ ਕੀ ਕਰਨਾ ਹੈ?", "Theek aa."]
     assert executed == ["notepad kholo"]
 
     assert not run_wake_loop_iteration(wake_provider, session=session)

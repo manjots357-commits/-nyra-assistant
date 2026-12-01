@@ -225,15 +225,15 @@ def test_whisper_wake_provider_fast_vad_when_boot_unlocked(monkeypatch):
     assert recorded_calls[0]["duration"] == provider.chunk_seconds
     assert "dynamic" not in recorded_calls[0]["kwargs"]
 
-    # 2. When boot unlocked, fast VAD (dynamic=True, silence_timeout_ms=700, duration=5.5) is used
+    # 2. When boot unlocked, fast VAD (dynamic=True, silence_timeout_ms=1200, up to 12s) is used
     recorded_calls.clear()
     monkeypatch.setattr(sv, "is_boot_unlocked", lambda *a, **k: True)
     detected = provider.listen_once()
     assert detected is True
     assert len(recorded_calls) == 1
-    assert recorded_calls[0]["duration"] == 5.5
+    assert recorded_calls[0]["duration"] == 12.0
     assert recorded_calls[0]["kwargs"].get("dynamic") is True
-    assert recorded_calls[0]["kwargs"].get("silence_timeout_ms") == 700
+    assert recorded_calls[0]["kwargs"].get("silence_timeout_ms") == 1200
     assert provider.last_transcript == "Facebook open karo"
 
 

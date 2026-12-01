@@ -136,7 +136,8 @@ def test_command_registry_matching_and_execution():
         assert "ai agents" in reply.lower()
         assert "ਮਨਜੋਤ ਜੀ" in reply
         assert "https://example.com/agents" in reply
-        mock_speak.assert_called_once()
+        # The orchestrator speaks the returned reply; the handler must not too.
+        mock_speak.assert_not_called()
 
 
 def test_fetch_web_results_live():

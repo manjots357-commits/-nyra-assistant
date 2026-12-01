@@ -48,7 +48,7 @@ SPEAKER_MODEL = "microsoft/wavlm-base-plus-sv"
 SAMPLE_RATE = 16_000
 # From the model card ("dataset-dependent"); SPEAKER_VERIFY_THRESHOLD in
 # .env overrides it after the real enrollment scores are seen.
-DEFAULT_THRESHOLD = 0.86
+DEFAULT_THRESHOLD = 0.75
 MIN_SPEECH_SECONDS = 1.0
 MIN_ENROLL_SAMPLES = 3
 MAX_FAILED_ATTEMPTS = 3

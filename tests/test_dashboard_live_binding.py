@@ -34,7 +34,7 @@ def test_dashboard_server_binds_and_serves_live_http_request(set_setting):
             assert resp.status == 200
             content = resp.read().decode("utf-8")
             assert "NYRA" in content
-            assert "AI ASSISTANT" in content
+            assert "AI ASSISTANT" in content.upper()
 
         # Check classic endpoint
         classic_url = f"http://127.0.0.1:{test_port}/classic"

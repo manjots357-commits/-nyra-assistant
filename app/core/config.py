@@ -60,6 +60,13 @@ def _parse_float(raw: str | None, default: float) -> float:
         return default
 
 
+def _idle_timeout(raw: str | None, default: float) -> float:
+    """Continuous-session idle timeout: 0 or negative disables it (0.0);
+    any positive value is floored at 5 s so one mic timeout can't end a session."""
+    value = _parse_float(raw, default)
+    return 0.0 if value <= 0 else max(5.0, value)
+
+
 # Baseline pyttsx3 rate (words/minute) that TTS_RATE="normal" resolves to,
 # and the reference point used to translate a numeric TTS_RATE into an
 # edge-tts prosody percentage (see app/voice/tts.py::edge_rate_percent()).
@@ -123,7 +130,7 @@ class Settings:
         default_factory=lambda: os.getenv("CLAUDE_MODEL", "claude-3-5-sonnet-20241022")
     )
     openai_model: str = field(default_factory=lambda: os.getenv("OPENAI_MODEL", "gpt-4o"))
-    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
     ai_timeout_seconds: float = field(
         default_factory=lambda: max(1.0, _parse_float(os.getenv("AI_TIMEOUT_SECONDS"), 25.0))
     )
@@ -222,7 +229,7 @@ class Settings:
     # matches the voice print saved by enroll_my_voice.bat.
     speaker_verify_enabled: bool = field(default_factory=lambda: _bool(os.getenv("SPEAKER_VERIFY_ENABLED"), False))
     speaker_verify_threshold: float = field(
-        default_factory=lambda: min(0.99, max(0.5, _parse_float(os.getenv("SPEAKER_VERIFY_THRESHOLD"), 0.86)))
+        default_factory=lambda: min(0.99, max(0.5, _parse_float(os.getenv("SPEAKER_VERIFY_THRESHOLD"), 0.75)))
     )
     # Empty = <data_dir>/voice_profile.json
     speaker_profile_path: str = field(default_factory=lambda: os.getenv("SPEAKER_PROFILE_PATH", ""))
@@ -285,6 +292,16 @@ class Settings:
     )
     nyra_smart_response: bool = field(
         default_factory=lambda: _bool(os.getenv("NYRA_SMART_RESPONSE"), False)
+    )
+    # Hands-free continuous conversation: after each reply NYRA goes straight
+    # back to listening (no wake word, no click) until the user says a sleep
+    # phrase or stays silent for CONTINUOUS_LISTEN_TIMEOUT_SECONDS
+    # (default 15 min; 0 or negative = never time out, only "NYRA sleep/stop").
+    nyra_continuous_mode: bool = field(
+        default_factory=lambda: _bool(os.getenv("NYRA_CONTINUOUS_MODE"), True)
+    )
+    continuous_listen_timeout_seconds: float = field(
+        default_factory=lambda: _idle_timeout(os.getenv("CONTINUOUS_LISTEN_TIMEOUT_SECONDS"), 900.0)
     )
     # Preferred TTS voice gender. "female" is the default per the master
     # spec ("sound like a professional female AI assistant"); set to

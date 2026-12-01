@@ -63,7 +63,7 @@ from app.voice.conversation_state import conversation_state
 
 from app.voice.errors import NoSpeechDetectedError, VoiceError
 
-from app.voice.microphone import record_audio, record_audio_stream
+from app.voice.microphone import record_audio, record_audio_stream, resolve_device_index
 
 from app.voice.pipeline import _build_response, run_voice_test
 
@@ -84,8 +84,11 @@ from app.voice.wakeword import _normalize as _wake_normalize
 from app.voice.wakeword import (
     enter_quiet_mode,
     get_wake_word_provider,
+    is_continuous_mode,
+    is_addressed_stop,
     is_silence_command,
     is_standby_command,
+    is_bare_wake_up,
     is_wake_up_phrase,
     set_quiet_mode,
 )
@@ -109,6 +112,27 @@ logger = get_logger("voice.wake_service")
 IDLE_POLL_SECONDS = 0.05
 
 ERROR_BACKOFF_SECONDS = 1.0
+
+# A LISTENING/THINKING state left behind by a turn that died (stream error,
+# dropped dashboard request) would block the wake loop until a UI click reset
+# it. The loop only checks this between its own turns, so after this long with
+# nothing speaking the state is stale and is reset to STANDBY/CONVERSATION.
+STALE_BUSY_STATE_SECONDS = 30.0
+
+
+def recover_stale_voice_state(session=None) -> bool:
+    """Reset a stuck LISTENING/THINKING state so wake detection resumes."""
+    state = voice_state.snapshot().get("state")
+    if state not in (VoiceState.LISTENING.value, VoiceState.THINKING.value):
+        return False
+    if voice_state.state_age() < STALE_BUSY_STATE_SECONDS:
+        return False
+    awake = session is not None and (
+        getattr(session, "stay_awake", False) or getattr(session, "continuous", False)
+    )
+    logger.warning("Voice state stuck at %s -- resuming wake loop without a UI click.", state)
+    voice_state.set_state(VoiceState.CONVERSATION if awake else VoiceState.STANDBY)
+    return True
 
 
 
@@ -394,6 +418,68 @@ def reset_first_wake_greeter() -> None:
 
 
 
+def _start_session(session, *, stay_awake: bool = False) -> None:
+    """Start a conversation session, flagged hands-free when continuous mode is ON."""
+    if session is None:
+        return
+    try:
+        session.start(stay_awake=stay_awake, continuous=is_continuous_mode())
+    except TypeError:  # simple test doubles
+        if stay_awake:
+            session.start(stay_awake=True)
+        else:
+            session.start()
+
+
+def begin_continuous_session(session=None) -> bool:
+    """
+    After a reply that did NOT come through the wake loop (e.g. the UI
+    Talk/orb button), hand the microphone back to the background wake
+    loop in an active hands-free session so the next command needs no
+    click. Returns True if a continuous session is now active.
+    """
+    if not is_continuous_mode():
+        return False
+    if session is None:
+        from app.ai.conversation import get_conversation_session
+
+        session = get_conversation_session()
+    if not session.is_active():
+        _start_session(session)
+    else:
+        session.continuous = True
+        session.mark_heard()
+    set_quiet_mode(False)
+    if voice_state.snapshot()["state"] in (VoiceState.STANDBY.value, VoiceState.LISTENING.value):
+        voice_state.set_state(VoiceState.CONVERSATION)
+    return True
+
+
+def _continuous_active(session) -> bool:
+    return bool(session is not None and getattr(session, "continuous", False) and is_continuous_mode())
+
+
+def _safe_transcribe(stt, audio) -> tuple[str, bool]:
+    """(transcript, failed). A crashing STT (cloud timeout whose local fallback
+    also failed) must not end the turn silently -- the caller says NOT_HEARD_REPLY."""
+    try:
+        try:
+            return stt.transcribe(audio, initial_prompt="") or "", False
+        except TypeError:
+            return stt.transcribe(audio) or "", False
+    except Exception as exc:
+        logger.warning("STT failed for this turn (%s: %s); asking the user to repeat.", type(exc).__name__, exc)
+        return "", True
+
+
+def _continuous_timed_out(session) -> bool:
+    # 0/negative = no idle timeout: only "NYRA sleep/stop" (or shutdown) ends it.
+    timeout = float(getattr(settings, "continuous_listen_timeout_seconds", 900.0))
+    if timeout <= 0:
+        return False
+    return session.silence_seconds() >= timeout
+
+
 def end_session_with_memory(session) -> None:
 
     """Persists recent conversation turns to personal memory before ending session."""
@@ -498,7 +584,7 @@ CONVERSATIONAL_PHRASES = [
 
 ]
 
-CONVERSATIONAL_REPLY = "Changa laggya sun ke. Dass, ki karna?"
+CONVERSATIONAL_REPLY = "ਚੰਗਾ ਲੱਗਿਆ ਸੁਣ ਕੇ। ਦੱਸੋ, ਕੀ ਕਰਨਾ ਹੈ?"
 
 
 
@@ -527,10 +613,13 @@ LOW_SIGNAL_HALLUCINATIONS = {
     "thank you", "thank you very much", "thanks", "yeah", "um", "uh", "pardon", "hmm",
 
     "naira", "myra", "laira", "ryder", "ira", "kyra", "nyra", "cyber", "hey nyra", "hey cyber",
+    "cyber nyra", "nyra cyber", "cyber naira", "naira cyber",
 
 } | set(VARIANT_PHRASES)
 
-LOW_SIGNAL_REPLY = "Maaf karin, samajh nai aayi. Fer to kehna?"
+LOW_SIGNAL_REPLY = "ਮਾਫ਼ ਕਰਨਾ, ਸਮਝ ਨਹੀਂ ਆਈ। ਫਿਰ ਤੋਂ ਕਹਿਣਾ?"
+# STT failed or a handled turn produced no text: never stay silent.
+NOT_HEARD_REPLY = "ਮਾਫ਼ ਕਰਨਾ, ਮੈਨੂੰ ਸਾਫ਼ ਸੁਣਿਆ ਨਹੀਂ। ਦੁਬਾਰਾ ਦੱਸੋ।"
 
 
 
@@ -660,17 +749,12 @@ def run_first_wake_turn(
 
             stt = stt_provider or get_stt_provider()
 
-            try:
-
-                transcript = stt.transcribe(audio, initial_prompt="")
-
-            except TypeError:
-
-                transcript = stt.transcribe(audio)
+            transcript, stt_failed = _safe_transcribe(stt, audio)
 
         else:
 
             transcript = ""
+            stt_failed = False
 
         from app.voice.echo_guard import is_self_echo
         if is_self_echo(transcript):
@@ -692,7 +776,7 @@ def run_first_wake_turn(
 
         kind = classify_post_greeting_transcript(transcript)
 
-        keep_session = not no_speech
+        keep_session = not no_speech or _continuous_active(session)
 
         intent = None
 
@@ -700,6 +784,10 @@ def run_first_wake_turn(
         if gate_reply is not None:
 
             response = gate_reply
+
+        elif stt_failed:
+
+            response = NOT_HEARD_REPLY
 
         elif kind == "low_signal":
 
@@ -731,7 +819,8 @@ def run_first_wake_turn(
 
                 response = build_conversational_reply(transcript, session)
 
-
+        if not (response or "").strip() and intent is ConversationIntent.CONVERSATION:
+            response = NOT_HEARD_REPLY  # never a silent turn
 
         voice_state.set_result(response=response)
 
@@ -944,6 +1033,10 @@ def run_conversation_turn(
     session = session if session is not None else get_conversation_session()
 
     stay_awake = getattr(session, "stay_awake", False)
+    # Hands-free: a stay-awake (wake phrase) or continuous session keeps
+    # listening after every reply; silence never speaks "didn't catch that".
+    continuous = _continuous_active(session)
+    hands_free = stay_awake or continuous
     duration = settings.voice_listen_seconds
 
 
@@ -984,17 +1077,12 @@ def run_conversation_turn(
 
             stt = stt_provider or get_stt_provider()
 
-            try:
-
-                transcript = stt.transcribe(audio, initial_prompt="")
-
-            except TypeError:
-
-                transcript = stt.transcribe(audio)
+            transcript, stt_failed = _safe_transcribe(stt, audio)
 
         else:
 
             transcript = ""
+            stt_failed = False
 
         voice_state.set_result(transcript=transcript)
 
@@ -1009,7 +1097,11 @@ def run_conversation_turn(
         except Exception:
             pass
 
-        if is_standby_command(transcript) or (not stay_awake and is_silence_command(transcript)):
+        if (
+            is_standby_command(transcript)
+            or (hands_free and is_addressed_stop(transcript))
+            or (not hands_free and is_silence_command(transcript))
+        ):
             logger.info("Standby requested in conversation: %r", transcript)
             enter_quiet_mode()
             if session is not None:
@@ -1017,12 +1109,30 @@ def run_conversation_turn(
             log_activity("voice", "Quiet mode", transcript)
             return False
 
-        if stay_awake and is_silence_command(transcript):
+        if hands_free and is_silence_command(transcript):
+            if continuous:
+                session.mark_heard()
             voice_state.set_state(VoiceState.CONVERSATION)
             return True
 
-        wake_up = is_wake_up_phrase(transcript)
+        # Inside a session a name-less "wake up" (STT dropped "Naira") is still the wake ack.
+        wake_up = is_wake_up_phrase(transcript) or is_bare_wake_up(transcript)
         intent = None if wake_up else classify_intent(transcript)
+
+        timed = continuous or (stay_awake and is_continuous_mode())
+        if timed and hasattr(session, "silence_seconds"):
+            if wake_up or stt_failed or (transcript.strip() and intent is not ConversationIntent.AMBIGUOUS):
+                session.mark_heard()
+            elif _continuous_timed_out(session):
+                logger.info("Continuous session: silence timeout -- back to standby.")
+                enter_quiet_mode()
+                end_session_with_memory(session)
+                log_activity("voice", "Continuous session timed out", "silence")
+                return False
+            else:
+                # Silence / noise inside the window: listen again quietly.
+                voice_state.set_state(VoiceState.CONVERSATION)
+                return True
         gate_reply = None
         if intent is not None:
             logger.info("Conversation turn intent=%s transcript=%r", intent.value, transcript)
@@ -1037,10 +1147,15 @@ def run_conversation_turn(
             keep_active = speaker_gate.blocked_reply(transcript) is None
             set_quiet_mode(not keep_active)
             if keep_active:
-                session.start(stay_awake=True)
+                _start_session(session, stay_awake=True)
                 stay_awake = True
+                hands_free = True
                 if not response:
-                    response = "ਹਾਂ ਜੀ, ਮੈਂ ਸੁਣ ਰਹੀ ਆਂ।"
+                    response = "ਹਾਂਜੀ, ਮੈਂ ਸੁਣ ਰਹੀ ਹਾਂ। ਦੱਸੋ ਕੀ ਕਰਨਾ ਹੈ?"
+        elif stt_failed:
+
+            response = NOT_HEARD_REPLY
+
         elif gate_reply is not None:
 
             if hasattr(session, "reset_ambiguous"):
@@ -1051,7 +1166,7 @@ def run_conversation_turn(
 
             intent = None
 
-        elif stay_awake and intent in (ConversationIntent.EXIT, ConversationIntent.AMBIGUOUS):
+        elif hands_free and intent in (ConversationIntent.EXIT, ConversationIntent.AMBIGUOUS):
 
             response = ""
 
@@ -1105,7 +1220,8 @@ def run_conversation_turn(
 
             session.add_turn("nyra", response)
 
-
+        if not (response or "").strip() and intent is ConversationIntent.CONVERSATION:
+            response = NOT_HEARD_REPLY  # never a silent turn
 
         voice_state.set_result(response=response)
 
@@ -1175,7 +1291,7 @@ def run_conversation_turn(
 
                 end_session_with_memory(session)
 
-        elif not stay_awake and voice_state.snapshot().get("interrupted"):
+        elif not hands_free and voice_state.snapshot().get("interrupted"):
 
             voice_state.set_state(VoiceState.LISTENING)
 
@@ -1201,7 +1317,7 @@ def run_conversation_turn(
 
         log_activity("voice", "Conversation turn failed", message, level="error")
 
-        if stay_awake:
+        if stay_awake or (continuous and not _continuous_timed_out(session)):
             wake_word_state.set_error(message)
             voice_state.set_state(VoiceState.CONVERSATION)
         else:
@@ -1222,7 +1338,7 @@ def run_conversation_turn(
 
         log_activity("voice", "Conversation turn failed (unexpected)", message, level="error")
 
-        if stay_awake:
+        if stay_awake or (continuous and not _continuous_timed_out(session)):
             wake_word_state.set_error(message)
             voice_state.set_state(VoiceState.CONVERSATION)
         else:
@@ -1593,7 +1709,11 @@ def run_wake_loop_iteration(
 
     if session is not None and session.is_active():
         use_active_turn = True
-        if conversation_turn_fn is None and not getattr(session, "stay_awake", False):
+        if (
+            conversation_turn_fn is None
+            and not getattr(session, "stay_awake", False)
+            and not _continuous_active(session)
+        ):
             try:
                 from app.voice.speaker_verify import is_boot_unlocked
                 if is_boot_unlocked():
@@ -1737,7 +1857,7 @@ def run_wake_loop_iteration(
 
             if session is not None:
 
-                session.start()
+                _start_session(session)
 
             time.sleep(0.1 if trailing_text is not None else 1.0)
 
@@ -1797,7 +1917,7 @@ def run_wake_loop_iteration(
 
     if session is not None and (conversation_turn_fn is not None or run_test_fn is run_voice_test):
 
-        session.start()
+        _start_session(session)
 
         # If we have trailing text, use it directly as the command
 
@@ -2013,6 +2133,9 @@ class WakeWordService:
 
         session = get_conversation_session()
         close_capture = getattr(provider, "close_capture", None)
+        # Hands-free turns record on the same configured mic as the wake word
+        # and the Talk button (VOICE_INPUT_DEVICE), not the Windows default.
+        device_index = resolve_device_index(interactive=False)
         set_quiet_mode(True)
         try:
             while not self._stop_event.is_set():
@@ -2054,10 +2177,12 @@ class WakeWordService:
                     with self._input_lock:
                         if self._manual_pending.is_set() or self._stop_event.is_set():
                             continue
+                        recover_stale_voice_state(session)
                         detected = run_wake_loop_iteration(
                             provider,
                             greeter=first_wake_greeter,
                             session=session,
+                            device_index=device_index,
                         )
                 except Exception as exc:  # pragma: no cover - safety net
                     logger.exception("Unexpected error in wake-word loop: %s", exc)
