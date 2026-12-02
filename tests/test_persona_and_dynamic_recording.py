@@ -62,7 +62,7 @@ def test_nyra_persona_defined_and_is_default_instruction():
     assert "Punjabi" in NYRA_PERSONA
     assert "Hinglish" in NYRA_PERSONA
     assert "English" in NYRA_PERSONA
-    assert "1-3" in NYRA_PERSONA
+    assert "1-2" in NYRA_PERSONA
     assert "markdown" in NYRA_PERSONA.lower()
     assert DEFAULT_SYSTEM_INSTRUCTION == NYRA_PERSONA
 

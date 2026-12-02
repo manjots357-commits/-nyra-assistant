@@ -850,7 +850,14 @@ function renderState(data) {
   // so show the idle-awake state as LISTENING (SPEAKING -> LISTENING, no click).
   const handsFree = cont.active === true && (data.ai_status === "CONVERSATION");
   const state = softenStaleError(handsFree ? "LISTENING" : (data.ai_status || "STANDBY"));
+  const prevState = lastState;
   lastState = state;
+  // A new wake-up, a new listen, or thinking that did not come from a listen
+  // (typed command) starts a new turn: clear the previous reply/transcript.
+  if (state !== prevState && (
+      (prevState === "STANDBY" && state !== "STANDBY") ||
+      state === "LISTENING" ||
+      (state === "THINKING" && prevState !== "LISTENING"))) markTurnStart();
   document.body.dataset.state = state;
   $("coreStateText").textContent = state === "CONVERSATION" ? "AWAKE" : state;
   let hint = HINTS[state] || "";
@@ -956,6 +963,7 @@ async function sendCommand(text) {
   text = (text || "").trim();
   if (!text) return;
   $("sendBtn").disabled = true;
+  markTurnStart();   // typed/clicked command: clear the old reply right away
   try {
     await api("/api/command", {
       method: "POST",
@@ -1225,26 +1233,48 @@ $("openWhatsAppWebOnlyBtn").addEventListener("click", () => { closeFilesModal();
 
 /* ==================== SPEECH BUBBLE ==================== */
 const IDLE_TEXT = "Hello! I'm NYRA, your AI Assistant. Say 'NYRA wake up' to start.";
+// New-turn reset: anything at or before staleAt (server seconds), and the
+// transcript that was on screen then, belongs to the previous turn and is
+// hidden. Only server timestamps are compared, never the browser clock.
+let bubbleSeenAt = 0, staleAt = 0, seenTranscript = "", staleTranscript = "";
+function bubblePlaceholder() {
+  return lastState === "STANDBY" ? IDLE_TEXT : (HINTS[lastState] || IDLE_TEXT);
+}
+function markTurnStart() {
+  staleAt = bubbleSeenAt;
+  staleTranscript = seenTranscript;
+  const u = $("bubbleUser");
+  u.hidden = true; u.textContent = "";
+  $("bubbleReply").textContent = bubblePlaceholder();
+}
 function renderBubble(data) {
   const turns = (data && data.conversation && data.conversation.turns) || [];
-  let lastUser = "", lastNyra = "", lastNyraAt = 0;
+  let lastUser = "", lastUserAt = 0, lastNyra = "", lastNyraAt = 0;
   for (let i = turns.length - 1; i >= 0 && (!lastUser || !lastNyra); i--) {
     const t = turns[i];
     if (t.role === "nyra") {
       if (!lastNyra) { lastNyra = t.text || ""; lastNyraAt = (Date.parse(t.at) || 0) / 1000; }
     }
-    else if (!lastUser) lastUser = t.text || "";
+    else if (!lastUser) { lastUser = t.text || ""; lastUserAt = (Date.parse(t.at) || 0) / 1000; }
   }
   // Every spoken reply sets voice.last_response (+ last_response_at) the
   // moment it is spoken; a conversation turn only lands after speech ends,
   // and some spoken paths never add one. Show whichever reply is newer so
   // the bubble never sticks on an old line.
   const v = (data && data.voice) || {};
-  if (v.last_response && (v.last_response_at || 0) > lastNyraAt) lastNyra = v.last_response;
+  if (v.last_response && (v.last_response_at || 0) > lastNyraAt) {
+    lastNyra = v.last_response; lastNyraAt = v.last_response_at || 0;
+  }
+  bubbleSeenAt = Math.max(bubbleSeenAt, lastUserAt, lastNyraAt);
+  seenTranscript = v.last_transcript || "";
+  // Drop text from before the current turn started.
+  if (lastNyraAt <= staleAt) lastNyra = "";
+  if (lastUserAt <= staleAt) lastUser = "";
+  if (!lastUser && seenTranscript && seenTranscript !== staleTranscript) lastUser = seenTranscript;
   const u = $("bubbleUser"), r = $("bubbleReply");
   u.hidden = !lastUser;
   u.textContent = lastUser ? "“" + lastUser + "”" : "";
-  r.textContent = lastNyra || IDLE_TEXT;
+  r.textContent = lastNyra || bubblePlaceholder();
 }
 
 /* ==================== PROFILE (persona / tone / personalize) ==================== */

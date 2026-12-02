@@ -48,7 +48,14 @@ function setState(s){
   if (!s) return;
   if (s === "IDLE") s = "STANDBY";
   if (AV.state !== s){
+    const prev = AV.state;
     AV.state = s;
+    // New wake-up / new listen: clear the old subtitle. lastReplyShown is kept,
+    // so polling does not put the same old reply back.
+    if ((prev === "STANDBY" && s !== "STANDBY") || s === "LISTENING") {
+      const el = document.getElementById("subtitle");
+      if (el) el.textContent = "";
+    }
     if (s === "LISTENING" || s === "SPEAKING") AV.pulse = 1.0;
   }
   document.body.dataset.state = s;
