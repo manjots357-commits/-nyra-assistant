@@ -516,7 +516,16 @@ _EMAIL_TRAILING_SEND_RE = re.compile(
     r"(?:\s+(?:karo|kar|do|deo|dio|dena|ਕਰੋ|ਕਰ|ਦਿਓ|ਦੋ|ਦੇਣਾ|दो|करो|ਜੀ|ji))*[\s.!?।]*$",
     re.IGNORECASE,
 )
+# "new mail type karo" / "mail likho" / "ਨਵੀਂ ਮੇਲ" with nothing else: start the
+# draft flow (ask for the address) instead of letting the agent click Gmail's
+# Compose button, which the browser automation blocks.
+_EMAIL_NEW_RE = re.compile(
+    r"\bnew\s+e-?mail\b|\bnew\s+mail\b|\bcompose\b|\b(?:e-?mail|mail)\s+(?:type|likh|likho|likhna|write|compose|draft)\b|"
+    r"ਨਵੀਂ\s+ਈ?-?ਮੇਲ|ਨਵਾਂ\s+ਈ?-?ਮੇਲ|ਈ?-?ਮੇਲ\s+(?:ਟਾਈਪ|ਲਿਖ)|नया\s+ई?-?मेल|नई\s+ई?-?मेल|ई?-?मेल\s+(?:टाइप|लिख)",
+    re.IGNORECASE,
+)
 _EMAIL_TOPIC_WORDS = (" about ", " bare ", " baare ", " regarding ", " ਬਾਰੇ ", " बारे ")
+EMAIL_AGENT_FAILED_REPLY = "ਮਾਫ਼ ਕਰਨਾ, ਮੇਲ ਉੱਥੇ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕੀ। ਈਮੇਲ ਐਡਰੈੱਸ ਦੱਸੋ, ਮੈਂ ਡਰਾਫਟ ਬਣਾ ਦਿੰਦੀ ਹਾਂ।"
 
 
 def _email_now() -> float:
@@ -598,8 +607,11 @@ def _email_compose_plan(transcript: str) -> tuple[str, str | None, str] | None:
         if any(c.name in ("email_send", "email_draft") and c.match(text) for c in COMMAND_REGISTRY):
             return None
         return ("draft" if _remembered_email_body() else "noted", address, _remembered_email_body() or "")
-    if mail_word and recipient and _EMAIL_COMPOSE_RE.search(text) and not any(w in low for w in _EMAIL_TOPIC_WORDS):
+    compose_intent = _EMAIL_COMPOSE_RE.search(text) or _EMAIL_NEW_RE.search(text)
+    if mail_word and recipient and compose_intent and not any(w in low for w in _EMAIL_TOPIC_WORDS):
         return ("ask_body", recipient, "")
+    if mail_word and not recipient and _EMAIL_NEW_RE.search(text) and not any(w in low for w in _EMAIL_TOPIC_WORDS):
+        return ("ask_recipient", None, "")
     if _awaiting_email_body() and not mail_word and not _NO_WORDS.match(text.lower().strip(" .!?।"))\
             and not _other_registry_hit(text) and not is_bare_wake_word(text):
         return ("draft", recipient, text.strip(" \"'“”.,।"))
@@ -677,7 +689,8 @@ def handle_email_compose(transcript: str) -> CommandResult | None:
         return CommandResult(ok=True, command_name="email_ask_body",
                              response=f"{to} ਨੂੰ ਈਮੇਲ ਵਿੱਚ ਕੀ ਲਿਖਣਾ ਹੈ? ਦੱਸੋ।")
     if kind == "ask_recipient":
-        _EMAIL_MEMORY.update(body=body, body_at=now)
+        if body:
+            _EMAIL_MEMORY.update(body=body, body_at=now)
         return CommandResult(ok=True, command_name="email_ask_recipient",
                              response="ਈਮੇਲ ਕਿਸ ਨੂੰ ਭੇਜਣੀ ਹੈ? ਈਮੇਲ ਐਡਰੈੱਸ ਦੱਸੋ।")
     from app.ai.gemini_agent import draft_email
@@ -717,6 +730,11 @@ def _try_gemini_agent(transcript: str) -> CommandResult | None:
     names = "+".join(name for name, _a, _r in reply.tool_calls) or "chat"
     if reply.ok:
         return CommandResult(ok=True, command_name=f"agent:{names}", response=reply.text)
+    if _MAIL_WORD_RE.search(transcript or ""):
+        # A blocked/failed Gmail click is not shown as a raw error: one short
+        # Gurmukhi line that hands over to the spoken-yes draft flow.
+        logger.info("Agent mail action failed (%s: %r); offering the draft flow.", names, (reply.text or "")[:120])
+        return CommandResult(ok=True, command_name="email_ask_recipient", response=EMAIL_AGENT_FAILED_REPLY)
     return CommandResult(ok=False, command_name=f"agent:{names}", error=reply.text)
 
 

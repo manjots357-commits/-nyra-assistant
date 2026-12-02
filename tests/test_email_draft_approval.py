@@ -243,3 +243,36 @@ def test_agent_plain_text_send_claim_is_blocked(_clean):
     models = _ScriptedModels([([], "ਮੈਂ ਉਹੀ ਈਮੇਲ ਭੇਜ ਰਹੀ ਹਾਂ")])
     reply = _agent(models, "oh wali email bhej")
     assert reply.text == ga._ASK_EMAIL_MSG and _clean == []
+
+
+# ---- "new mail type karo": draft flow, never a blocked Gmail click --------------------------
+
+@pytest.mark.parametrize("phrase", ["new mail type karo", "NYRA new mail type karo", "mail likho",
+                                    "compose mail", "ਨਵੀਂ ਮੇਲ ਲਿਖੋ"])
+def test_new_mail_without_recipient_asks_for_address(phrase, monkeypatch, _clean):
+    from app.ai import gemini_agent as ga, orchestrator
+    orchestrator.clear_email_memory()
+    agent_calls: list = []
+    monkeypatch.setattr(ga, "run_agent", lambda *a, **k: agent_calls.append(a))
+    r = execute_command(phrase, speak=False)
+    assert r.ok and r.command_name == "email_ask_recipient"
+    assert "ਈਮੇਲ ਐਡਰੈੱਸ" in r.response and r.response.count("?") <= 1
+    assert agent_calls == [] and _clean == [] and get_confirmation_store().get() is None
+    orchestrator.clear_email_memory()
+
+
+@pytest.mark.parametrize("phrase", ["gmail kholo", "whatsapp message type karo"])
+def test_open_gmail_and_other_channels_are_not_hijacked(phrase):
+    from app.ai import orchestrator
+    orchestrator.clear_email_memory()
+    assert orchestrator._email_compose_plan(phrase) is None
+
+
+def test_failed_agent_mail_action_gives_short_gurmukhi_not_raw_error(monkeypatch, _clean):
+    from app.ai import gemini_agent as ga, orchestrator
+    orchestrator.clear_email_memory()
+    raw = "Action blocked: could not click the Compose button in Chrome (automation refused)."
+    monkeypatch.setattr(ga, "run_agent", lambda *a, **k: ga.AgentReply(ok=False, text=raw, tool_calls=[]))
+    r = execute_command("gmail kholo", speak=False)
+    assert r.ok and r.command_name == "email_ask_recipient"
+    assert r.response == orchestrator.EMAIL_AGENT_FAILED_REPLY and "blocked" not in r.response.lower()
