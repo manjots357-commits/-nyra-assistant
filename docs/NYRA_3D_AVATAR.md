@@ -2,7 +2,7 @@
 
 The HUD (`/` → `app/dashboard/static/nyra.html`) renders NYRA as a **3D particle point-cloud
 talking face** (`app/dashboard/static/nyra-avatar3d.js`, Three.js `THREE.Points` with a custom
-additive glow shader). About 15k glowing dots (cyan / violet / gold / soft white) start scattered
+additive glow shader). About 20k glowing dots (cyan / violet / gold / soft white) start scattered
 at the outer screen edges and swirl inward, wave by wave, into a face, hair, neck and shoulders
 (~2 s). The HUD panels then glide in one by one: left cards from the left, right cards from the
 right, top pills from above, and the speech bubble and command bar from below (`intro-wait` /
@@ -45,6 +45,18 @@ per-point offsets (names matched case-insensitively; any subset works):
 
 Without morphs, the same motion falls back to geometric regions (PNG cloud uses ellipses).
 
+Clean-up and detail passes (GLB cloud only):
+
+- **Hidden-point filter:** the shader has no depth test, so forward-facing surfaces inside the
+  face (mouth cavity, eye sockets, nostrils) used to glow through as stray clumps. Points more
+  than ~1.3 cm behind the front surface of a front-view depth map are dropped (skipped if it would
+  remove >15%, i.e. an unexpected pose).
+- **Lips / eyelids** get extra sampling density so lip-sync and blinks read crisply.
+- **Flowing hair locks:** ~150 procedural locks (6k points) start at a centre part, arc over the
+  measured skull to the temples, hug the cheeks, then fall past the jaw and flare over the
+  shoulders. Roots stay fixed; tips sway with idle breathing, swing faster and glint while NYRA
+  speaks (`aHair` attribute). The scalp above the hairline is tinted as a soft hair cap.
+
 **Licence:** only use a model you are allowed to use (CC0 / CC-BY with attribution, or your
 own). Do not commit models with unclear licensing (`nyra_3d.glb` is git-ignored).
 
@@ -65,7 +77,7 @@ parse; the starfield shows meanwhile.
   `/api/avatar/speech` (syllable-shaped), with head micro-nods and a voice-energy pulse from the
   mouth; shuts as soon as the level drops to 0
 
-`NyraAvatar.info` (what the cloud was built from) and `NyraAvatar.live` (current jaw / blink /
+`NyraAvatar.info` (what the cloud was built from, incl. `strands` and `occluded` counts) and `NyraAvatar.live` (current jaw / blink /
 voice / listen / think values) are read-only debugging hooks. `NyraAvatar.replay()` restarts the
 assembly; the HUD's replay button (↻, next to Settings) replays the whole intro.
 

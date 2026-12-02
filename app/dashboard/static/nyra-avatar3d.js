@@ -22,7 +22,8 @@
   const LOCAL_BASE = "/static/vendor/three/";
   const ASSETS_URL = "/api/avatar/3d-assets";
   const PNG_URL = "/static/nyra_avatar.png";
-  const N_FACE = 15000, N_STARS = 5200;
+  // N_FACE points are sampled from the model; N_STRAND more form procedural flowing hair locks.
+  const N_FACE = 15000, N_STRAND = 6000, N_STARS = 5200;
 
   // Particle kinds (shader branches on these).
   const SKIN = 0, LIPS = 1, EYE = 2, BROW = 3, HAIR = 4, BODY = 5;
@@ -107,13 +108,14 @@
     let frame = { cx: 0, cy: 0, cz: 0, span: 0.45, width: 0.5, eyeY: 0.06 };
 
     /* ---------------- face points ---------------- */
-    const F = N_FACE;
+    const F = N_FACE + N_STRAND;
     const geo = new THREE.BufferGeometry();
     const attr = (name, size) => { const a = new THREE.BufferAttribute(new Float32Array(F * size), size); geo.setAttribute(name, a); return a.array; };
     const A = {
       position: attr("position", 3), normal: attr("normal", 3), aStart: attr("aStart", 3),
       aJaw: attr("aJaw", 3), aBlink: attr("aBlink", 3), aSmile: attr("aSmile", 3), aBrow: attr("aBrow", 3),
       aColor: attr("aColor", 3), aColor0: attr("aColor0", 3), aInfo: attr("aInfo", 4), aMisc: attr("aMisc", 2),
+      aHair: attr("aHair", 2),   // flowing hair locks: (sway weight 0 root -> 1 tip, phase); 0 = not a lock
     };
     // Initial scatter: dots spread along the outer edges of the screen (aStart is in screen-edge
     // units: x/y = ±1 at the viewport border, scaled by uEdge in the shader). They drift there while
@@ -140,7 +142,7 @@
       uniforms: U, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
       vertexShader: `
         attribute vec3 aStart; attribute vec3 aJaw; attribute vec3 aBlink; attribute vec3 aSmile; attribute vec3 aBrow;
-        attribute vec3 aColor; attribute vec3 aColor0; attribute vec4 aInfo; attribute vec2 aMisc;
+        attribute vec3 aColor; attribute vec3 aColor0; attribute vec4 aInfo; attribute vec2 aMisc; attribute vec2 aHair;
         uniform float uTime, uAsm, uScale, uJaw, uBlink, uSmile, uBrow, uListen, uThink, uVoice, uGlow, uEyeY, uSc;
         uniform mat3 uHeadRot; uniform vec3 uPivot, uCenter, uMouth; uniform vec2 uEdge;
         varying vec3 vColor; varying float vAlpha;
@@ -148,9 +150,17 @@
           float kind = aInfo.w, ph = aInfo.y;
           float isEye = 1.0 - step(0.5, abs(kind - 2.0));
           float isHair = 1.0 - step(0.5, abs(kind - 4.0));
+          float strand = step(0.005, aHair.x);                            // procedural flowing lock
           // Anatomy: the model's own morph deltas, weighted live.
           vec3 p = position + aJaw * uJaw + aSmile * uSmile + aBrow * uBrow + aBlink * uBlink;
           p.y = mix(p.y, uEyeY, isEye * uBlink * 0.8);                  // eyes compress on blink
+          // Flowing locks: roots stay put, tips sway with breathing and swing livelier while speaking.
+          float hph = aHair.y * 6.283;
+          vec3 hsw = vec3(sin(uTime * 0.9 + hph) * 0.007 + sin(uTime * 2.3 + hph * 1.7) * 0.0015,
+                          sin(uTime * 1.5 + hph * 0.3) * 0.0012,
+                          cos(uTime * 0.7 + hph) * 0.004);
+          hsw.x += sin(uTime * 11.0 + hph * 3.0) * 0.0025 * uVoice;
+          p += hsw * uSc * pow(aHair.x, 1.3) * (1.0 + uVoice * 0.8) * strand;
           // Thinking: an orbital wave flows over hair + forehead.
           float upper = max(isHair, smoothstep(uEyeY + 0.02 * uSc, uEyeY + 0.07 * uSc, position.y));
           float ang = atan(position.x - uCenter.x, position.z - uCenter.z);
@@ -172,17 +182,19 @@
           vec4 mv = modelViewMatrix * vec4(pos, 1.0);
           gl_Position = projectionMatrix * mv;
           // Fade points on the far side so the face reads crisply (hair/brows softer).
-          vec3 fn = isHair > 0.5 ? normalize(pos - uCenter) : n;   // hair cards are two-sided: face them radially
+          vec3 fn = isHair > 0.5 && strand < 0.5 ? normalize(pos - uCenter) : n;   // hair cards are two-sided: face them radially
           float facing = dot(normalize(normalMatrix * fn), normalize(-mv.xyz));
           float cull = kind > 2.5 && kind < 3.5 ? 1.0 : smoothstep(-0.12, 0.32, facing);
-          cull = mix(cull, max(cull, 0.15), isHair);
+          cull = mix(cull, max(cull, 0.15), isHair * (1.0 - strand));
+          cull = mix(cull, smoothstep(-0.55, 0.05, facing), strand);     // locks: visible at the silhouette, hidden behind the head
           cull = mix(1.0, cull, e);
           float tw = 0.8 + 0.2 * sin(uTime * (1.2 + ph * 2.2) + ph * 40.0);
           float d = distance(position, uCenter) / uSc;
           float ripple = exp(-pow((d - fract(uTime * 0.55) * 0.34) / 0.02, 2.0)) * uListen;
           float dm = distance(position, uMouth) / uSc;
           float pulse = uVoice * exp(-dm * 13.0) * (0.55 + 0.45 * sin(uTime * 14.0 - dm * 90.0));
-          float bright = tw * (1.0 + uGlow * 0.25 + ripple * 1.5 + pulse * 1.7) * (1.0 - isEye * uBlink * 0.7);
+          float glint = strand * pow(0.5 + 0.5 * sin(position.y / uSc * 70.0 + uTime * 2.4 + aHair.y * 12.0), 8.0);
+          float bright = tw * (1.0 + uGlow * 0.25 + ripple * 1.5 + pulse * 1.7 + glint * (0.8 + uVoice)) * (1.0 - isEye * uBlink * 0.7);
           vec3 col = mix(aColor0 * 0.75, aColor, e) * bright;
           col += vec3(0.45, 0.22, 0.78) * uThink * upper * (0.5 + 0.5 * wave) * 0.35;
           vColor = col;
@@ -289,6 +301,7 @@
           A[key][i * 3] = c[key][j * 3]; A[key][i * 3 + 1] = c[key][j * 3 + 1]; A[key][i * 3 + 2] = c[key][j * 3 + 2];
         }
         A.aMisc[i * 2] = c.head[j]; A.aMisc[i * 2 + 1] = i < n ? c.alpha[j] : 0;
+        A.aHair[i * 2] = c.aHair ? c.aHair[j * 2] : 0; A.aHair[i * 2 + 1] = c.aHair ? c.aHair[j * 2 + 1] : 0;
         // Wave-by-wave assembly: the face core first, then outward, with a little jitter.
         const px = c.position[j * 3] - c.center.x, py = c.position[j * 3 + 1] - c.center.y, pz = c.position[j * 3 + 2] - c.center.z;
         const dn = Math.min(1, Math.sqrt(px * px + py * py + pz * pz) / (0.3 * sc));
@@ -301,7 +314,7 @@
       try { onAssemble(); } catch (e) { /* HUD hook must never break the renderer */ }
       const kinds = [0, 0, 0, 0, 0, 0];
       for (let i = 0; i < n; i++) kinds[c.kind[i]]++;
-      cloudInfo = { source: c.source, count: n, kinds: { skin: kinds[0], lips: kinds[1], eyes: kinds[2], brows: kinds[3], hair: kinds[4], body: kinds[5] }, frame, parts: c.parts || null };
+      cloudInfo = { source: c.source, count: n, kinds: { skin: kinds[0], lips: kinds[1], eyes: kinds[2], brows: kinds[3], hair: kinds[4], body: kinds[5] }, strands: c.strands || 0, occluded: c.occluded || 0, frame, parts: c.parts || null };
     }
 
     /* ---------------- GLB sampling ---------------- */
@@ -331,7 +344,7 @@
         if (/eyebrow|brow/.test(s)) return { kind: BROW, share: 0.065, size: 0.0017 };
         if (/eyelash|lash/.test(s)) return { kind: BROW, share: 0.04, size: 0.0015 };
         if (/hair|ponytail|bun|bob/.test(s)) return { kind: HAIR, share: 0.19, size: 0.0025 };
-        if (/high-poly|eye/.test(s)) return { kind: EYE, share: 0.045, size: 0.0021 };
+        if (/high-poly|eye/.test(s)) return { kind: EYE, share: 0.055, size: 0.0021 };
         if (/^human\b|body|head|skin/.test(s)) return { kind: SKIN, share: 0.66, size: 0.0023 };
         return null;
       };
@@ -378,7 +391,8 @@
         const dBrow = delta(["browinnerup"]);
         const dLip = role.kind === SKIN ? (delta(["mouthrollupper", "mouthrolllower"]) || delta(["mouthpucker"])) : null;
         let lipMax = 0;
-        if (dLip) for (let i = 0; i < nv; i++) lipMax = Math.max(lipMax, Math.hypot(dLip[i * 3], dLip[i * 3 + 1], dLip[i * 3 + 2]));
+        const lipMag = dLip ? new Float32Array(nv) : null;
+        if (dLip) for (let i = 0; i < nv; i++) { lipMag[i] = Math.hypot(dLip[i * 3], dLip[i * 3 + 1], dLip[i * 3 + 2]); lipMax = Math.max(lipMax, lipMag[i]); }
 
         // Texture (colour detail + alpha mask for hair cards).
         let tex = null;
@@ -413,7 +427,13 @@
           const area = v.cross(v2).length() / 2;
           if (!(area > 0)) continue;
           let w = 1;
-          if (role.kind === SKIN) w = cy > chinY - 0.01 * sc ? (czw > 0 ? 3.2 : 1.1) : 0.5;   // dense face, lighter shoulders
+          if (role.kind === SKIN) {
+            w = cy > chinY - 0.01 * sc ? (czw > 0 ? 3.2 : 1.1) : 0.5;   // dense face, lighter shoulders
+            // Crisper lips and eyelid contours (they carry lip-sync and blinks).
+            if (lipMag && lipMax > 0) w *= 1 + 2.5 * smooth(0.5, 0.8, (lipMag[a] + lipMag[b] + lipMag[c]) / (3 * lipMax));
+            const ey = Math.abs(cy - eyeY), ex = Math.abs(cxw);
+            if (czw > 0 && ey < 0.022 * sc && ex > 0.008 * sc && ex < 0.06 * sc) w *= 1.6;
+          }
           total += area * w; tris.push(a, b, c); cum.push(total);
         }
         if (!cum.length) { partLog.push({ mesh: m.name, kind: role.kind, tris: 0 }); continue; }
@@ -442,7 +462,7 @@
           N3.crossVectors(v, v2).normalize();
           let kind = role.kind;
           const lipAmt = dLip && lipMax > 0 ? Math.hypot(lerp(dLip, 0), lerp(dLip, 1), lerp(dLip, 2)) / lipMax : 0;
-          if (kind === SKIN && lipAmt > 0.3 && N3.z > -0.2) kind = LIPS;
+          if (kind === SKIN && lipAmt > 0.45 && N3.z > -0.2) kind = LIPS;
           else if (kind === SKIN && y < chinY) kind = BODY;
           const lum = col ? 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2] : 0.6;
           if (kind === SKIN && col) { skinRef += lum; skinRefN++; }
@@ -458,13 +478,56 @@
         }
         partLog.push({ mesh: m.name, kind: role.kind, tris: cum.length, want, got, textured: !!tex, y0: +y0.toFixed(3), y1: +y1.toFixed(3) });
       }
-      const count = out.kind.length;
-      if (count < 500) throw new Error("too few surface samples");
+      if (out.kind.length < 500) throw new Error("too few surface samples");
       skinRef = skinRefN ? skinRef / skinRefN : 0.6;
+
+      // Head shape (skull ellipsoid) from the skin samples: drives the scalp tint and the hair locks.
+      let rx = 0, zF = -1e9, zB = 1e9, topY = -1e9;
+      for (let i = 0; i < out.kind.length; i++) {
+        if (out.kind[i] !== SKIN) continue;
+        const x = out.position[i * 3] - hp.x, dy = out.position[i * 3 + 1] - eyeY, z = out.position[i * 3 + 2];
+        if (dy > 0.035 * sc && dy < 0.06 * sc) { rx = Math.max(rx, Math.abs(x)); zF = Math.max(zF, z); zB = Math.min(zB, z); }
+        if (Math.abs(x) < 0.03 * sc) topY = Math.max(topY, eyeY + dy);
+      }
+      if (!(rx > 0.04 * sc && rx < 0.14 * sc)) rx = 0.075 * sc;
+      if (!(zF - zB > 0.1 * sc && zF - zB < 0.3 * sc)) { zF = hp.z + 0.1 * sc; zB = hp.z - 0.1 * sc; }
+      if (!(topY - eyeY > 0.07 * sc && topY - eyeY < 0.2 * sc)) topY = eyeY + 0.12 * sc;
+      const hs = { cx: hp.x, cy: eyeY + 0.02 * sc, cz: (zF + zB) / 2, rx, ry: topY - eyeY - 0.02 * sc, rz: (zF - zB) / 2 };
+
+      // Clean-up: with no depth test, forward-facing surfaces hidden *inside* the face (mouth cavity,
+      // eye sockets, nostrils, tear ducts) glow through as stray clumps. Drop points that sit well
+      // behind the front surface in a front-view depth map.
+      const cell = 0.0045 * sc, GX = 72, GY = 80, gx0 = hp.x - GX * cell / 2, gy0 = chinY - 0.03 * sc;
+      const zTop = new Float32Array(GX * GY).fill(-1e9);
+      const cellOf = (i) => {
+        const ix = Math.floor((out.position[i * 3] - gx0) / cell), iy = Math.floor((out.position[i * 3 + 1] - gy0) / cell);
+        return ix < 0 || iy < 0 || ix >= GX || iy >= GY ? -1 : iy * GX + ix;
+      };
+      const solid = (k) => k === SKIN || k === LIPS || k === EYE;
+      for (let i = 0; i < out.kind.length; i++) {
+        const ci = solid(out.kind[i]) ? cellOf(i) : -1;
+        if (ci >= 0) zTop[ci] = Math.max(zTop[ci], out.position[i * 3 + 2]);
+      }
+      const nRaw = out.kind.length, keep = new Uint8Array(nRaw).fill(1);
+      let occluded = 0;
+      for (let i = 0; i < nRaw; i++) {
+        if (!solid(out.kind[i]) || out.normal[i * 3 + 2] < 0.15) continue;
+        const ci = cellOf(i);
+        if (ci >= 0 && out.position[i * 3 + 2] < zTop[ci] - 0.013 * sc) { keep[i] = 0; occluded++; }
+      }
+      if (occluded && occluded < nRaw * 0.15) {          // a larger share means an unexpected model pose: keep all
+        const per = { position: 3, normal: 3, aJaw: 3, aBlink: 3, aSmile: 3, aBrow: 3, aColor: 3, head: 1, alpha: 1, size: 1, kind: 1, lip: 1 };
+        for (const [key, w] of Object.entries(per)) {
+          const src = out[key], dst = [];
+          for (let i = 0; i < nRaw; i++) if (keep[i]) for (let k = 0; k < w; k++) dst.push(src[i * w + k]);
+          out[key] = dst;
+        }
+      } else occluded = 0;
+      const nS = out.kind.length;
 
       // Region colours: cyan/white skin contours, violet edges + hair, gold lips + sparkles, bright eyes.
       let mx = 0, my = 0, mz = 0, mn = 0;
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < nS; i++) {
         const lum = out.aColor[i * 3], lamb = Math.max(0, out.aColor[i * 3 + 1]), front = Math.max(0, out.aColor[i * 3 + 2]);
         const kind = out.kind[i], rnd = Math.random();
         let c, br, al = 0.85;
@@ -486,18 +549,81 @@
           if (rnd < 0.06) c = GOLD;
           const lf = Math.max(0.35, Math.min(1.25, lum / skinRef));
           br = (0.62 + 0.55 * lamb) * Math.pow(lf, 1.4);
+          // Scalp above the hairline (lower toward the back) reads as a soft hair cap, not bare skin.
+          const hz = (out.position[i * 3 + 2] - hs.cz) / hs.rz;
+          if (out.position[i * 3 + 1] > eyeY + 0.085 * sc - 0.05 * sc * smooth(0.4, -0.3, hz)) {
+            c = rnd < 0.05 ? GOLD : mix3(VIOLET, CYAN, 0.3 + 0.35 * Math.random()); br = 0.6 + 0.3 * lamb; al = 0.55;
+          }
         }
         out.aColor[i * 3] = c[0] * br; out.aColor[i * 3 + 1] = c[1] * br; out.aColor[i * 3 + 2] = c[2] * br;
         out.alpha[i] *= al;
       }
+      out.aHair = new Array(nS * 2).fill(0);
+      const strands = addHairLocks(out, hs, sc, L);
+      const count = out.kind.length;
       const mouth = mn ? new THREE.Vector3(mx / mn, my / mn, mz / mn) : new THREE.Vector3(hp.x, eyeY - 0.072 * sc, hp.z + 0.1 * sc);
       let top = eyeY + 0.15 * sc;
       if (box.max.y > top - 0.03 * sc && box.max.y - eyeY < 0.3 * sc) top = box.max.y + 0.03 * sc;
       const fb = hp.y - 0.19 * sc;
       const fr = { cx: hp.x, cy: (top + fb) / 2, cz: hp.z, span: top - fb, width: 0.5 * sc, eyeY };
-      const res = { source: "glb", parts: partLog, count, sc, frame: fr, pivot, mouth, center: new THREE.Vector3(hp.x, eyeY - 0.03 * sc, hp.z + 0.03 * sc) };
+      const res = { source: "glb", parts: partLog, count, strands, occluded, sc, frame: fr, pivot, mouth, center: new THREE.Vector3(hp.x, eyeY - 0.03 * sc, hp.z + 0.03 * sc) };
       for (const k of Object.keys(out)) res[k] = out[k];
       return res;
+    }
+
+    /* ---------------- procedural flowing hair locks ----------------
+       Each lock leaves a centre part on the crown, arcs over the skull ellipsoid `hs` to the temple /
+       behind the ear, then falls past the jaw toward the shoulders with a gentle S-curve and flare.
+       Front locks frame the face; back locks give volume when the head turns. Appended to `out`. */
+    function addHairLocks(out, hs, sc, L) {
+      const locks = 150, per = Math.floor(N_STRAND / locks), tA = 0.26;   // tA: share of a lock on the scalp
+      const onSkull = (side, th, ps, r) => {
+        const sx = Math.sin(th) * Math.sin(ps), sy = Math.cos(th), sz = Math.sin(th) * Math.cos(ps);
+        const nx = side * sx / hs.rx, ny = sy / hs.ry, nz = sz / hs.rz, nl = Math.hypot(nx, ny, nz) || 1;
+        return [hs.cx + side * hs.rx * r * sx, hs.cy + hs.ry * r * sy, hs.cz + hs.rz * r * sz, nx / nl, ny / nl, nz / nl];
+      };
+      let made = 0;
+      for (let k = 0; k < locks; k++) {
+        const side = k % 2 ? 1 : -1, u = Math.min(1, ((k >> 1) + Math.random()) / (locks / 2)) * 0.85;   // front -> back
+        const psi0 = (0.12 + u * 0.8) * Math.PI, psiE = (0.36 + u * 0.5) * Math.PI;   // azimuth from the front
+        const th0 = 0.08 + Math.random() * 0.12, thE = 1.55 + Math.random() * 0.15;
+        const len = (0.16 + Math.random() * 0.1 + (1 - u) * 0.02) * sc;              // fall below the temple
+        const flare = (0.03 + Math.random() * 0.04) * sc, rE = 1.06 + Math.random() * 0.1, wav = Math.random() * 6.283, ph = Math.random();
+        const hue = Math.random(), lockA = 0.6 + Math.random() * 0.3, thick = (0.004 + Math.random() * 0.004) * sc;
+        const [ex, ey, ez] = onSkull(side, thE, psiE, rE);
+        const enx = side * Math.sin(psiE), enz = Math.cos(psiE);
+        for (let q = 0; q < per; q++) {
+          const t = Math.random();
+          let x, y, z, nx, ny, nz, fall = 0;
+          if (t < tA) {
+            const a = t / tA;
+            [x, y, z, nx, ny, nz] = onSkull(side, th0 + (thE - th0) * a, psi0 + (psiE - psi0) * Math.min(1, a * 1.6), 1.05 + (rE - 1.05) * a);
+          } else {
+            fall = (t - tA) / (1 - tA);
+            // Hug the cheek/jaw first (slight inward S), then flare out over the shoulders.
+            x = ex + side * (-hs.rx * 0.06 * Math.sin(Math.PI * smooth(0, 0.5, fall)) + flare * Math.pow(smooth(0.2, 1, fall), 1.3) + 0.006 * sc * Math.sin(fall * 4.5 + wav));
+            y = ey - len * fall;
+            z = ez - 0.02 * sc * fall * u + 0.004 * sc * Math.sin(fall * 3.7 + wav);
+            nx = enx; ny = 0; nz = enz;
+          }
+          // Soft lock thickness (a little looser toward the tips).
+          const j = thick * (1 + fall * 0.8);
+          x += (Math.random() - 0.5) * j * 2; y += (Math.random() - 0.5) * j; z += (Math.random() - 0.5) * j * 2;
+          out.position.push(x, y, z); out.normal.push(nx, ny, nz);
+          for (const key of ["aJaw", "aBlink", "aSmile", "aBrow"]) out[key].push(0, 0, 0);
+          out.kind.push(HAIR); out.lip.push(0);
+          out.head.push(1 - 0.3 * fall);                                    // tips trail the head a little
+          out.size.push(0.0021 * sc * (0.7 + Math.random() * 0.6) * (1 - 0.3 * fall));
+          out.alpha.push(lockA * (1 - smooth(0.75, 1, fall)));
+          out.aHair.push(t < tA ? 0.01 : 0.02 + 0.98 * fall, ph);
+          const rnd = Math.random(), lamb = Math.max(0, nx * L.x + ny * L.y + nz * L.z);
+          const c = rnd < 0.06 ? GOLD : rnd < 0.1 ? mix3(WHITE, CYAN, 0.3) : mix3(VIOLET, CYAN, Math.min(1, 0.15 + 0.5 * hue + 0.3 * fall));
+          const br = 0.7 + 0.35 * lamb;
+          out.aColor.push(c[0] * br, c[1] * br, c[2] * br);
+          made++;
+        }
+      }
+      return made;
     }
 
     /* ---------------- PNG fallback: depth-mapped cloud from the portrait ---------------- */
