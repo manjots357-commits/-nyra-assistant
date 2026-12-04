@@ -63,6 +63,7 @@
     transition: background 0.2s;
   }
   .top-bar .back-btn:hover { background: rgba(255,255,255,0.12); color: var(--text); }
+  .top-bar .back-btn:focus-visible { outline: 2px solid var(--ice); outline-offset: -2px; }
 
   /* Search */
   .search-box {
@@ -76,6 +77,7 @@
     outline: none; transition: border 0.2s;
   }
   .search-box input:focus { border-color: var(--ice); }
+  .search-box input:focus-visible { outline: 2px solid var(--ice); outline-offset: -2px; }
   .search-box input::placeholder { color: var(--text-dim); }
 
   /* Legend */
@@ -103,6 +105,7 @@
     background: none; border: none; color: var(--text-dim); font-size: 16px;
     cursor: pointer;
   }
+  .info-panel .close-btn:focus-visible { outline: 2px solid var(--ice); border-radius: 4px; }
   .info-panel h3 {
     font-size: 14px; font-weight: 600; margin-bottom: 8px;
     color: var(--ice);
@@ -130,6 +133,7 @@
     cursor: pointer; transition: color 0.15s;
   }
   .info-panel .conn-item:hover { color: var(--text); }
+  .info-panel .conn-item:focus-visible { outline: 2px solid var(--ice); border-radius: 2px; }
 
   /* Loading overlay */
   .loading {
@@ -172,7 +176,7 @@
     <span><span class="dot dot-conv"></span> <span id="stat-conv">0</span> conversations</span>
   </div>
   <div class="search-box">
-    <input type="text" id="search-input" placeholder="Search nodes..." />
+    <input type="text" id="search-input" aria-label="Search nodes" placeholder="Search nodes..." />
   </div>
 </div>
 
@@ -183,7 +187,7 @@
 </div>
 
 <div class="info-panel" id="info-panel">
-  <button class="close-btn" onclick="closePanel()">&times;</button>
+  <button class="close-btn" aria-label="Close panel" onclick="closePanel()">&times;</button>
   <h3 id="panel-title"></h3>
   <span class="tag" id="panel-tag"></span>
   <div class="detail" id="panel-detail"></div>
@@ -519,7 +523,15 @@ function selectNode(nodeInfo) {
       const div = document.createElement('div');
       div.className = 'conn-item';
       div.textContent = cn.data.label;
+      div.role = 'button';
+      div.tabIndex = 0;
       div.onclick = () => selectNode(cn);
+      div.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectNode(cn);
+        }
+      };
       connList.appendChild(div);
     });
   } else {
