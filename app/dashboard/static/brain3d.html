@@ -60,9 +60,10 @@
     padding: 6px 14px; border-radius: 6px;
     background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08);
     color: var(--text-dim); font-size: 12px; cursor: pointer;
-    transition: background 0.2s;
+    transition: background 0.2s, outline 0.2s;
   }
   .top-bar .back-btn:hover { background: rgba(255,255,255,0.12); color: var(--text); }
+  .top-bar .back-btn:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
 
   /* Search */
   .search-box {
@@ -73,9 +74,10 @@
     width: 200px; padding: 6px 12px; border-radius: 6px;
     background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
     color: var(--text); font-size: 12px; font-family: var(--font);
-    outline: none; transition: border 0.2s;
+    outline: none; transition: border 0.2s, outline 0.2s;
   }
   .search-box input:focus { border-color: var(--ice); }
+  .search-box input:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
   .search-box input::placeholder { color: var(--text-dim); }
 
   /* Legend */
@@ -102,7 +104,10 @@
     position: absolute; top: 10px; right: 12px;
     background: none; border: none; color: var(--text-dim); font-size: 16px;
     cursor: pointer;
+    border-radius: 4px;
+    transition: outline 0.2s;
   }
+  .info-panel .close-btn:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
   .info-panel h3 {
     font-size: 14px; font-weight: 600; margin-bottom: 8px;
     color: var(--ice);
@@ -172,7 +177,7 @@
     <span><span class="dot dot-conv"></span> <span id="stat-conv">0</span> conversations</span>
   </div>
   <div class="search-box">
-    <input type="text" id="search-input" placeholder="Search nodes..." />
+    <input type="text" id="search-input" placeholder="Search nodes..." aria-label="Search nodes" />
   </div>
 </div>
 
@@ -183,7 +188,7 @@
 </div>
 
 <div class="info-panel" id="info-panel">
-  <button class="close-btn" onclick="closePanel()">&times;</button>
+  <button class="close-btn" onclick="closePanel()" aria-label="Close panel">&times;</button>
   <h3 id="panel-title"></h3>
   <span class="tag" id="panel-tag"></span>
   <div class="detail" id="panel-detail"></div>
