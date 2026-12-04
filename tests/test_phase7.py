@@ -227,6 +227,30 @@ def test_fixed_folder_name_wins_over_a_same_named_extra_folder(tmp_path, monkeyp
     assert folders["documents"] == tools_mod._fixed_approved_folders()["documents"]
 
 
+def test_fixed_approved_folders_handles_reference_root_exception(monkeypatch):
+    """
+    If reference_root() throws an exception (e.g. unavailable module/path),
+    _fixed_approved_folders should catch it, ignore it, and still return
+    the baseline dict without crashing.
+    """
+    def raising_reference_root():
+        raise Exception("Simulated error in reference_root")
+
+    # Mock `reference_root` directly in `app.image.references` since it is
+    # imported locally in `_fixed_approved_folders`
+    import app.image.references
+    monkeypatch.setattr(
+        app.image.references, "reference_root", raising_reference_root
+    )
+
+    folders = tools_mod._fixed_approved_folders()
+
+    assert "desktop" in folders
+    assert "documents" in folders
+    assert "downloads" in folders
+    assert "cyber_singh" not in folders
+
+
 def test_settings_parses_file_approved_folders_env_var(monkeypatch):
     monkeypatch.setenv("FILE_APPROVED_FOLDERS", r"C:\Users\hp\Projects, D:\Notes")
     s = Settings()
