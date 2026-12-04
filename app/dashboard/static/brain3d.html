@@ -102,7 +102,9 @@
     position: absolute; top: 10px; right: 12px;
     background: none; border: none; color: var(--text-dim); font-size: 16px;
     cursor: pointer;
+    border-radius: 4px;
   }
+  .info-panel .close-btn:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
   .info-panel h3 {
     font-size: 14px; font-weight: 600; margin-bottom: 8px;
     color: var(--ice);
@@ -172,7 +174,7 @@
     <span><span class="dot dot-conv"></span> <span id="stat-conv">0</span> conversations</span>
   </div>
   <div class="search-box">
-    <input type="text" id="search-input" placeholder="Search nodes..." />
+    <input type="text" id="search-input" placeholder="Search nodes..." aria-label="Search nodes" />
   </div>
 </div>
 
@@ -183,7 +185,7 @@
 </div>
 
 <div class="info-panel" id="info-panel">
-  <button class="close-btn" onclick="closePanel()">&times;</button>
+  <button class="close-btn" onclick="closePanel()" aria-label="Close info panel">&times;</button>
   <h3 id="panel-title"></h3>
   <span class="tag" id="panel-tag"></span>
   <div class="detail" id="panel-detail"></div>
