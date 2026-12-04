@@ -4,3 +4,6 @@
 ## 2024-10-17 - Keyboard Accessibility for Custom Navigation
 **Learning:** Found that custom navigation items (`.navitem` div elements) in the NYRA dashboard were missing semantic roles, tab focus capabilities, and keyboard interaction handlers. This meant users navigating via keyboard could not reach or activate the main navigation tabs.
 **Action:** Always ensure that non-semantic interactive elements (like `div` or `span` used as buttons) are explicitly given `role="button"`, `tabindex="0"`, `:focus-visible` styles, and JavaScript handlers to trigger clicks on "Enter" or "Space" key presses.
+## 2024-10-19 - Added ARIA labels and focus to dynamically generated UI in Brain3D info panel
+**Learning:** Dynamically generated interactive elements (like `.conn-item` graph node links) often lack keyboard support and ARIA roles compared to static HTML, making them inaccessible.
+**Action:** Always ensure dynamically created DOM elements that act as buttons receive `role="button"`, `tabindex="0"`, `onkeydown` event handlers, and `:focus-visible` styles to match static standard interactive elements.
