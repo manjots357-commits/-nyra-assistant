@@ -45,6 +45,7 @@ this implies for the dashboard's per-request thread pool.
 from __future__ import annotations
 
 import re
+import urllib.parse
 from typing import Optional
 
 from app.browser.errors import BrowserError
@@ -372,7 +373,6 @@ class PlaywrightManager:
             try:
                 active_url = self._page.url
                 active_title = self._page.title()
-                import urllib.parse
                 domain = urllib.parse.urlparse(active_url).netloc
             except Exception:
                 pass
