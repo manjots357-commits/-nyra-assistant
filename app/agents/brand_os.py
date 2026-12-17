@@ -169,7 +169,7 @@ DEFAULT_BRAND_OS_TEMPLATES: dict[str, str] = {
 
 ## Dual-Engine Positioning
 1. **Cyber Singh Sci-Fi Creator Brand (`@cyber_singh.official` / `@cybersinghai`)**:
-   - India's premier futuristic Sikh sci-fi AI storytelling universe & neural desktop HUD ecosystem (`NYRA`).
+   - India's premier futuristic Sikh sci-fi AI storytelling universe & neural desktop HUD ecosystem (`Cyber`).
 2. **Manjot Singh US B2B Web & AI Automation Agency (`https://cybersingh.in`)**:
    - High-converting websites, autonomous AI social media agent teams, and 24/7 lead capture systems for US service businesses and high-growth creators.
 """,
@@ -211,7 +211,7 @@ DEFAULT_BRAND_OS_TEMPLATES: dict[str, str] = {
 - `"how to build an AI agent team for social media"` (+142% WoW)
 - `"best AI automation for Instagram DMs and leads"` (+88% WoW)
 - `"is retinol worth it"` / `"ingredient & product science breakdowns"` (High-velocity consumer search template)
-- `"Cyber Singh NYRA HUD setup"` (+64% WoW)
+- `"Cyber Singh Cyber HUD setup"` (+64% WoW)
 """,
 
     "signals-seo/trend-radar.md": """# Trend Radar — Cross-Platform Velocity
@@ -229,7 +229,7 @@ DEFAULT_BRAND_OS_TEMPLATES: dict[str, str] = {
 ## Scroll-Stopper Hooks
 1. **"Most creators spend 4 hours a day on social media. I built a 9-agent AI team that runs mine from 27 markdown files."**
 2. **"Search demand for `{topic}` just spiked 40% this week—here is the 30-second breakdown nobody is telling you."**
-3. **"At 11:14 PM last night, a qualified US client DM'd while I was asleep. Here is how NYRA's Conversation Agent booked the call in 18 seconds."**
+3. **"At 11:14 PM last night, a qualified US client DM'd while I was asleep. Here is how Cyber's Conversation Agent booked the call in 18 seconds."**
 4. **"Stop hiring 5 disconnected freelancers when one unified Brand OS can brief, draft, design, and schedule in your exact voice."**
 """,
 
@@ -246,7 +246,7 @@ DEFAULT_BRAND_OS_TEMPLATES: dict[str, str] = {
 ## Weekly Cadence
 - **Monday**: Market Radar + Trend Spike Reel (`@cyber_singh.official` & YouTube Shorts)
 - **Tuesday**: Deep-Dive Architecture Carousel (`LinkedIn` & `Instagram`)
-- **Wednesday**: Flagship Cyber Singh Episode / NYRA Live Demo (`YouTube` & `X`)
+- **Wednesday**: Flagship Cyber Singh Episode / Cyber Live Demo (`YouTube` & `X`)
 - **Thursday**: US B2B Case Study & Conversion Breakdown (`LinkedIn` & `Facebook`)
 - **Friday**: Community Q&A + Behind-the-Scenes Visual Spec (`Stories` & `Reels`)
 - **Saturday**: Viral Post Repurpose Pack across all 6 channels
@@ -269,7 +269,7 @@ DEFAULT_BRAND_OS_TEMPLATES: dict[str, str] = {
 
 ## Color & Lighting Palette
 - **Obsidian Space Base**: `#050811` to `#0a101d`
-- **Holographic Cyan**: `#00f0ff` (NYRA Core & Telemetry)
+- **Holographic Cyan**: `#00f0ff` (Cyber Core & Telemetry)
 - **Orchestrator Amber**: `#f59e0b` (Active Agent Handoffs & Playbook Triggers)
 - **Signal Emerald**: `#10b981` (Approved & Live Status)
 
@@ -304,7 +304,7 @@ DEFAULT_BRAND_OS_TEMPLATES: dict[str, str] = {
 When CTR drops below `1.4%` or frequency exceeds `2.8`:
 1. **Angle A (Founder Time-Save)**: "How I reclaimed 22 hours/week with a markdown-driven AI content team."
 2. **Angle B (Revenue Capture)**: "Why 68% of B2B leads go cold after 9 PM—and the agent that replies in 15 seconds."
-3. **Angle C (Visual Spectacle)**: Cyber Singh cinematic sci-fi hook transitioning into live NYRA dashboard proof.
+3. **Angle C (Visual Spectacle)**: Cyber Singh cinematic sci-fi hook transitioning into live Cyber dashboard proof.
 """,
 
     # =========================================================================
@@ -378,7 +378,7 @@ When CTR drops below `1.4%` or frequency exceeds `2.8`:
     "conversation/dm-flows.md": """# ManyChat & Multi-Channel DM Flows
 
 ## Keyword Triggers (`@cyber_singh.official` & LinkedIn)
-- **Trigger `AGENT` or `NYRA`**:
+- **Trigger `AGENT` or `Cyber`**:
   - Instant Reply: *"Hey! Appreciate you watching. Here's the full 9-Agent Brand OS breakdown on `https://cybersingh.in`. Are you building for a creator brand or a B2B business?"*
 - **Trigger `WEBSITE` or `SCALE`**:
   - Instant Reply: *"Glad you reached out! I'd love to see what you're building. Share your current site URL and main goal, and I'll record a custom 2-minute teardown for you."*

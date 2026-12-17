@@ -1,5 +1,5 @@
 """
-NYRA voice lock -- check the saved voice print (run: test_my_voice.bat).
+Cyber voice lock -- check the saved voice print (run: test_my_voice.bat).
 
 No re-enrolling: each round records 6 seconds and prints the match score
 against data/voice_profile.json. "1" = your voice, "2" = someone else /

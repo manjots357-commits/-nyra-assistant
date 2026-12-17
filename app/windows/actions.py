@@ -1,5 +1,5 @@
 """
-NYRA Phase 4: Typed Computer Action Abstraction Layer
+Cyber Phase 4: Typed Computer Action Abstraction Layer
 
 Defines typed actions, parameters, permission levels, validation,
 and truthful execution results for safe Windows PC control.
@@ -114,7 +114,7 @@ class ComputerActionExecutor:
             from app.files.tools import _approved_folders
             approved = _approved_folders()
             location = action.parameters.get("location", target).strip().lower()
-            if location not in approved and location not in ("cyber_singh", "project", "nyra", "downloads", "desktop", "documents"):
+            if location not in approved and location not in ("cyber_singh", "project", "cyber", "downloads", "desktop", "documents"):
                 return False, f"Folder location '{location}' is not in approved folders list."
             return True, ""
 
@@ -289,7 +289,7 @@ class ComputerActionExecutor:
                 elif target in ("cyber_singh", "cybersingh"):
                     from app.image.references import reference_root
                     fpath = str(reference_root())
-                elif target in ("project", "nyra"):
+                elif target in ("project", "cyber"):
                     from app.core.config import PROJECT_ROOT
                     fpath = str(PROJECT_ROOT)
                 elif target in approved:

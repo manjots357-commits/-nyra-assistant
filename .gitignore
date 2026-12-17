@@ -1,5 +1,5 @@
 # ============================================================
-# NYRA / CYBER AI - .gitignore
+# Cyber / CYBER AI - .gitignore
 # Rule: NOTHING secret or personal ever goes to GitHub.
 # ============================================================
 
@@ -55,8 +55,8 @@ venv/
 .pytest_cache/
 *.egg-info/
 
-# NYRA 3D avatar model: user-supplied, licence varies -- never commit it
-app/dashboard/static/nyra_3d.glb
+# Cyber 3D avatar model: user-supplied, licence varies -- never commit it
+app/dashboard/static/cyber_3d.glb
 
-# Separate Cyber Singh AI-core project (not part of NYRA)
+# Separate Cyber Singh AI-core project (not part of Cyber)
 cyber-singh-*-ai-core/

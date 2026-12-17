@@ -244,7 +244,7 @@ SOCIAL_MEDIA_CHANNELS: dict[str, Any] = {
 NOTION_PORTFOLIO_PROJECTS: dict[str, Any] = {
     "ai_projects": [
         {
-            "name": "NYRA - AI Assistant",
+            "name": "Cyber AI Assistant",
             "category": "Voice & Holographic AI Operating Assistant",
             "description": "Full-stack Jarvis-style companion with Once-Per-Boot voice unlock, Gurmukhi/Hinglish speech, non-blocking Edge TTS, local brain fallback, and laptop control.",
         },
@@ -418,7 +418,7 @@ def format_full_master_accounts_summary_punjabi() -> str:
         "YouTube (ਯੂਟਿਊਬ, 3 Channels): 1. Param World AI, 2. Cyber Singh (@cybersinghai), ਅਤੇ 3. Daily Smart Tips। "
         "AI ਅਤੇ ਫ੍ਰੀਲਾਂਸਿੰਗ: Fiverr, PromptBase, GitHub, 3 Replit ਅਕਾਊਂਟਸ, Vercel, LinkedIn, Behance, Notion, AWS, JioTV ਮੀਡੀਆ, ਅਤੇ Binance। "
         "ਨੋਟਬੁੱਕ ਦੇ 8 ਪ੍ਰੈਕਟੀਕਲ ਵੈੱਬ ਪ੍ਰੋਜੈਕਟਸ: 1. SKS Gym, 2. SRAN Medical Store, 3. Shehnaaz Hair & Beauty Salon, 4. Heaven Beauty Salon, 5. 3D Website Saloon (Rook Saloon), 6. Surrey Hills Cafe, 7. Hill Cafe Resort, 8. Cyber Singh Portfolio। "
-        "ਅਤੇ 5 AI ਪ੍ਰੋਜੈਕਟਸ: 1. NYRA - AI Assistant, 2. Cyber AI Assistant, 3. Cyber Singh AI Super Hero, 4. AI Trading Tool, 5. AI Powered Digital Solutions।"
+        "ਅਤੇ 5 AI ਪ੍ਰੋਜੈਕਟਸ: 1. Cyber AI Assistant (Voice & OS Companion), 2. Cyber Enterprise Workspace, 3. Cyber Singh AI Super Hero, 4. AI Trading Tool, 5. AI Powered Digital Solutions।"
     )
 
 
@@ -440,7 +440,7 @@ _KNOWN_PLATFORM_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("tradingview", ("tradingview", "trading view", "ਟ੍ਰੇਡਿੰਗਵਿਊ", "ਟ੍ਰੇਡਿੰਗ ਵਿਊ")),
 )
 
-# Platforms NYRA has no saved account for -> she must ASK instead of guessing.
+# Platforms Cyber has no saved account for -> she must ASK instead of guessing.
 _UNKNOWN_PLATFORM_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("TikTok", ("tiktok", "tik tok", "ਟਿਕਟੌਕ", "ਟਿਕਟੋਕ", "ਟਿਕ ਟੌਕ")),
     ("Snapchat", ("snapchat", "snap chat", "ਸਨੈਪਚੈਟ", "ਸਨੈਪ ਚੈਟ")),
@@ -532,7 +532,7 @@ def format_accounts_count_punjabi() -> str:
 def format_single_platform_punjabi(query: str) -> str | None:
     """
     Short answer for ONE platform ("ਮੇਰਾ ਇੰਸਟਾਗ੍ਰਾਮ ਦਾ ਅਕਾਊਂਟ ਦੱਸੋ" -> only Instagram).
-    For a platform NYRA has no saved account for, she asks the user instead of guessing.
+    For a platform Cyber has no saved account for, she asks the user instead of guessing.
     Returns None when no platform is named.
     """
     q = (query or "").lower()
@@ -625,7 +625,7 @@ def build_full_accounts_markdown() -> str:
         "8. **Cyber Singh Portfolio** — Flagship 3D Creator & AI Development Showcase\n\n"
         "---\n\n"
         "#### 🤖 5 AI Engineering & Innovation Projects\n"
-        "1. **NYRA - AI Assistant** — Jarvis-Style Voice & Holographic Operating Companion\n"
+        "1. **Cyber AI Assistant** — Jarvis-Style Voice & Holographic Operating Companion\n"
         "2. **Cyber AI Assistant** — Desktop System & DaVinci Resolve Orchestrator\n"
         "3. **Cyber Singh AI Super Hero** — Original Sci-Fi Story Universe & 3D Narrative IP\n"
         "4. **AI Trading Tool** — Automated Chart Pattern & Market Signal Processor\n"

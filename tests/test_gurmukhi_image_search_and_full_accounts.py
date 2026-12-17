@@ -47,8 +47,8 @@ def test_expand_search_terms_gurmukhi_cyber_singh() -> None:
     assert "cyber" in terms1
     assert "singh" in terms1
 
-    # 2. "ਨਾਇਰਾ ਮੈਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਦੀ ਇਮੇਜ ਕੱਢੋ"
-    terms2 = expand_search_terms("ਨਾਇਰਾ ਮੈਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਦੀ ਇਮੇਜ ਕੱਢੋ")
+    # 2. "ਸਾਈਬਰ ਮੈਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਦੀ ਇਮੇਜ ਕੱਢੋ"
+    terms2 = expand_search_terms("ਸਾਈਬਰ ਮੈਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਦੀ ਇਮੇਜ ਕੱਢੋ")
     assert "cyber singh" in terms2 or "cybersingh" in terms2
 
     # 3. "ਹੈਵਨ ਬਿਊਟੀ ਸੈਲੂਨ"
@@ -86,7 +86,7 @@ def test_deep_indexer_finds_english_image_from_gurmukhi(tmp_path: Path) -> None:
 
     # Find and open media with os.startfile mocked
     with patch("os.startfile", return_value=None) as mock_startfile:
-        ok, path_out, msg, item = indexer.find_and_open_media("ਨਾਇਰਾ ਮੈਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਦੀ ਇਮੇਜ ਕੱਢੋ", category="image")
+        ok, path_out, msg, item = indexer.find_and_open_media("ਸਾਈਬਰ ਮੈਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਦੀ ਇਮੇਜ ਕੱਢੋ", category="image")
         assert ok is True
         assert "cyber_singh_hero.png" in path_out
         assert "ਹਾਂਜੀ ਮਨਜੋਤ ਜੀ" in msg
@@ -174,13 +174,13 @@ def test_full_master_accounts_summary_contents() -> None:
         assert proj in md
 
     # 5 AI Projects
-    assert "NYRA" in spoken
+    assert "Cyber" in spoken
     assert "Cyber AI Assistant" in spoken
     assert "Cyber Singh AI Super Hero" in spoken
     assert "AI Trading Tool" in spoken
     assert "AI Powered Digital Solutions" in spoken
 
-    assert "NYRA - AI Assistant" in md
+    assert "Cyber AI Assistant" in md
     assert "Cyber AI Assistant" in md
     assert "Cyber Singh AI Super Hero" in md
     assert "AI Trading Tool" in md
@@ -226,17 +226,17 @@ def test_commands_find_image_gurmukhi() -> None:
                 break
         assert matched is True
 
-        # 2. "ਨਾਇਰਾ ਮੈਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਦੀ ਇਮੇਜ ਕੱਢੋ"
-        matched_naira = False
+        # 2. "ਸਾਈਬਰ ਮੈਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਦੀ ਇਮੇਜ ਕੱਢੋ"
+        matched_cyber = False
         for cmd in COMMAND_REGISTRY:
-            m = cmd.pattern.search("ਨਾਇਰਾ ਮੈਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਦੀ ਇਮੇਜ ਕੱਢੋ")
+            m = cmd.pattern.search("ਸਾਈਬਰ ਮੈਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਦੀ ਇਮੇਜ ਕੱਢੋ")
             if m:
-                matched_naira = True
+                matched_cyber = True
                 assert cmd.name == "find_image"
                 resp = cmd.handle(m, ctx)
                 assert isinstance(resp, str)
                 break
-        assert matched_naira is True
+        assert matched_cyber is True
 
 
 def test_commands_user_social_media_and_accounts() -> None:

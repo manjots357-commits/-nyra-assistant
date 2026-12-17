@@ -44,7 +44,7 @@ import app.windows.launcher as launcher  # noqa: E402
 # =====================================================================
 
 @pytest.mark.parametrize("phrase", [
-    "Nyra, YouTube kholo.",
+    "Cyber, YouTube kholo.",
     "Cyber, YouTube kholo.",
     "YouTube kholo.",
     "open youtube",

@@ -24,7 +24,7 @@ from app.voice.speaker_verify import (
 
 
 def _read_hud_html() -> str:
-    path = Path(__file__).resolve().parent.parent / "app" / "dashboard" / "static" / "nyra.html"
+    path = Path(__file__).resolve().parent.parent / "app" / "dashboard" / "static" / "cyber.html"
     assert path.is_file(), f"File {path} not found"
     return path.read_text(encoding="utf-8")
 
@@ -33,8 +33,11 @@ def test_holographic_core_has_no_rectangular_image_and_pure_svg_vector():
     html = _read_hud_html()
 
     # Orb is drawn on a canvas -- no rectangular screenshot / static image
-    assert '<img src="/static/nyra_ai_core.png"' not in html
-    assert "<img" not in html
+    assert '<img src="/static/cyber_ai_core.png"' not in html
+    # The only <img> allowed is the avatar fallback (shown without WebGL);
+    # the reactor core itself must stay canvas/SVG.
+    imgs = re.findall(r"<img\s[^>]*>", html)
+    assert all('src="/static/cyber_avatar.png"' in tag for tag in imgs), imgs
     assert 'id="orbCanvas"' in html
     assert html.count('id="reactorOrb"') == 1
 
@@ -48,7 +51,7 @@ def test_chat_drawer_closed_by_default_on_startup():
     assert "open" not in drawer_match.group(1).split(), "settings drawer must be closed on startup"
 
 
-def test_wispr_flow_is_removed_from_nyra_views():
+def test_wispr_flow_is_removed_from_cyber_views():
     hud = _read_hud_html()
     avatar = Path(__file__).resolve().parents[1] / "app/dashboard/static/avatar.html"
     markup = avatar.read_text(encoding="utf-8")
@@ -93,7 +96,7 @@ def test_orchestrator_lock_phrase_locks_boot_session_via_text(set_setting):
 
     try:
         # Execute lock command
-        result = execute_command("NYRA lock ho jaa")
+        result = execute_command("Cyber lock ho jaa")
         assert result.ok is True
         assert result.command_name == "voice_lock"
         assert result.response == LOCKED_NOW_REPLY

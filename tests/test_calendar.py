@@ -1,5 +1,5 @@
 """
-Tests for NYRA Phase 7: Google Calendar integration.
+Tests for Cyber Phase 7: Google Calendar integration.
 
 Tests the calendar module, voice command handlers, and dashboard endpoints.
 Uses mocked API responses (no real Google API calls).
@@ -158,7 +158,7 @@ class TestCalendarCommandPatterns(unittest.TestCase):
         self.assertIsNotNone(self._match(pattern, "schedule check"))
         self.assertIsNotNone(self._match(pattern, "list events"))
         # Should NOT match
-        self.assertIsNone(self._match(pattern, "hello nyra"))
+        self.assertIsNone(self._match(pattern, "hello cyber"))
         self.assertIsNone(self._match(pattern, "email padh"))
 
     def test_calendar_today_patterns(self):

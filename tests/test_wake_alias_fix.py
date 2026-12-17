@@ -3,8 +3,8 @@ Wake-word alias & STT language fix — focused tests.
 
 Validates:
 1. Strict wake-phrase aliases trigger phrase_detected().
-2. Standalone short forms ("nyra", "cyber", "hey nyra") are rejected.
-3. "nyra wake up" matches.
+2. Standalone short forms ("cyber", "cyber", "hey cyber") are rejected.
+3. "cyber wake up" matches.
 4. Non-matches still correctly reject.
 5. STT_LANGUAGE=en is read and forwarded to Whisper.
 
@@ -24,7 +24,7 @@ from app.voice.wakeword import phrase_detected, _normalize, _squash  # noqa: E40
 
 # The strict wake phrase list configured in .env after this fix:
 CONFIGURED_PHRASES = [
-    "nyra wake up",
+    "cyber wake up",
     "cyber wake up",
 ]
 
@@ -42,13 +42,13 @@ CONFIGURED_PHRASES = [
     "cyber wakeup",           # squashed variant Whisper sometimes emits
     "cyber   wake   up",     # irregular whitespace
     "hmm cyber wake up please",  # embedded in longer speech
-    # --- "nyra wake up" (strict canonical) ---
-    "nyra wake up",
-    "Nyra Wake Up",
-    "nyra, wake up!",
-    "nyra wakeup",            # squashed variant
-    "nyra   wake   up",
-    "hello nyra wake up please",
+    # --- "cyber wake up" (strict canonical) ---
+    "cyber wake up",
+    "Cyber Wake Up",
+    "cyber, wake up!",
+    "cyber wakeup",            # squashed variant
+    "cyber   wake   up",
+    "hello cyber wake up please",
 ])
 def test_all_aliases_trigger(transcript):
     assert phrase_detected(transcript, CONFIGURED_PHRASES) is True
@@ -63,17 +63,17 @@ def test_all_aliases_trigger(transcript):
     "hey siri",
     "open chrome for me",
     "good morning",
-    "wake up",                # missing "cyber" or "nyra"
+    "wake up",                # missing "cyber" or "cyber"
     "what time is it",
     "Thank you.",             # the hallucination that kept appearing
     "Let's go.",
     "See you next time!",
     # Standalone non-wake phrases
-    "nyra",
-    "Nyra",
-    "NYRA",
-    "hey nyra",
-    "nyra please",
+    "cyber",
+    "Cyber",
+    "Cyber",
+    "hey cyber",
+    "cyber please",
     "cyber",
     "Cyber",
     "CYBER",
@@ -94,14 +94,14 @@ def test_non_matches_still_reject(transcript):
 # =====================================================================
 
 def test_normalize_strips_punctuation_preserves_words():
-    assert _normalize("Nyra, wake up!") == "nyra wake up"
+    assert _normalize("Cyber, wake up!") == "cyber wake up"
     assert _normalize("  cyber   wake   up  ") == "cyber wake up"
     assert _normalize("CYBER WAKE UP") == "cyber wake up"
     assert _normalize("hey, cyber!") == "hey cyber"
 
 
 def test_squash_removes_all_whitespace():
-    assert _squash("nyra wake up") == "nyrawakeup"
+    assert _squash("cyber wake up") == "cyberwakeup"
     assert _squash("cyber wake up") == "cyberwakeup"
     assert _squash("hey cyber") == "heycyber"
 
@@ -127,13 +127,13 @@ def test_stt_language_defaults_to_en_and_is_configurable(monkeypatch):
 # 5. WhisperWakeWordProvider correctly uses strict wake phrases
 # =====================================================================
 
-def test_whisper_provider_detects_nyra_wake_up_alias():
-    """WhisperWakeWordProvider with the strict phrase list detects 'nyra wake up'."""
+def test_whisper_provider_detects_cyber_wake_up_alias():
+    """WhisperWakeWordProvider with the strict phrase list detects 'cyber wake up'."""
     from app.voice.wakeword import WhisperWakeWordProvider
 
     class FakeSTT:
         def transcribe(self, audio, initial_prompt=None):
-            return "nyra wake up"
+            return "cyber wake up"
 
     provider = WhisperWakeWordProvider(
         record_fn=lambda dur, device_index=None, on_progress=None: b"chunk",
@@ -143,13 +143,13 @@ def test_whisper_provider_detects_nyra_wake_up_alias():
     assert provider.listen_once() is True
 
 
-def test_whisper_provider_rejects_standalone_nyra():
-    """WhisperWakeWordProvider rejects bare 'nyra' without 'wake up'."""
+def test_whisper_provider_rejects_standalone_cyber():
+    """WhisperWakeWordProvider rejects bare 'cyber' without 'wake up'."""
     from app.voice.wakeword import WhisperWakeWordProvider
 
     class FakeSTT:
         def transcribe(self, audio, initial_prompt=None):
-            return "nyra"
+            return "cyber"
 
     provider = WhisperWakeWordProvider(
         record_fn=lambda dur, device_index=None, on_progress=None: b"chunk",

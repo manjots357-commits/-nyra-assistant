@@ -1,7 +1,7 @@
 """
 pyttsx3 engine caching fix -- focused tests.
 
-Root cause of "NYRA speaks the first-wake greeting but never replies to
+Root cause of "Cyber speaks the first-wake greeting but never replies to
 the command that follows it in the same wake cycle": LocalPyttsx3TTS.
 speak() called pyttsx3.init() fresh on every invocation. pyttsx3's
 SAPI5 driver on Windows has a well-documented limitation where creating

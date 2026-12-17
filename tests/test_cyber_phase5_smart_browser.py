@@ -1,5 +1,5 @@
 """
-Phase 5: Smart Browser Test Suite for NYRA.
+Phase 5: Smart Browser Test Suite for Cyber.
 
 Verifies:
 1. Multi-tab management: new_tab, switch_tab, close_tab, list_tabs
@@ -120,7 +120,7 @@ class FakePage:
 
     def inner_text(self, selector):
         if selector == "body":
-            return "This is the visible content of the page for testing NYRA smart browser capabilities."
+            return "This is the visible content of the page for testing Cyber smart browser capabilities."
         return ""
 
     def query_selector(self, selector):

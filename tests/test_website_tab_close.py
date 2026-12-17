@@ -1,4 +1,4 @@
-"""'YOUTUBE BAND KRO' closes ONE website tab -- never chrome.exe, never NYRA's HUD."""
+"""'YOUTUBE BAND KRO' closes ONE website tab -- never chrome.exe, never Cyber's HUD."""
 import types as pytypes
 
 import pytest
@@ -11,9 +11,9 @@ from app.windows import launcher
 
 CHROME = "chrome.exe"
 WINDOWS = [
-    (1, CHROME, "Chrome_WidgetWin_1", "NYRA - Google Chrome"),                 # HUD tab
+    (1, CHROME, "Chrome_WidgetWin_1", "CYBER — AI Assistant - Google Chrome"),                 # HUD tab
     (2, CHROME, "Chrome_WidgetWin_1", "127.0.0.1:8756/ - Google Chrome"),      # HUD by address
-    (3, CHROME, "Chrome_WidgetWin_1", "NYRA YouTube player - Google Chrome"),  # HUD mentioning YouTube
+    (3, CHROME, "Chrome_WidgetWin_1", "CYBER AI YouTube player - Google Chrome"),  # HUD mentioning YouTube
     (4, "notepad.exe", "Notepad", "youtube notes.txt - Notepad"),              # not a browser
     (5, CHROME, "Chrome_WidgetWin_1", "Lofi mix - YouTube - Google Chrome"),
     (6, CHROME, "Chrome_WidgetWin_1", "Facebook - Google Chrome"),
@@ -45,7 +45,7 @@ def desktop(monkeypatch):
 # ---- detection -------------------------------------------------------------
 
 @pytest.mark.parametrize("phrase,site", [
-    ("YOUTUBE BAND KRO", "youtube"), ("YouTube band karo", "youtube"), ("NYRA, YouTube band karo.", "youtube"),
+    ("YOUTUBE BAND KRO", "youtube"), ("YouTube band karo", "youtube"), ("Cyber, YouTube band karo.", "youtube"),
     ("Facebook band karo", "facebook"), ("close Instagram", "instagram"), ("ChatGPT band karo", "chatgpt"),
     ("Gmail band karo", "gmail"), ("ਯੂਟਿਊਬ ਬੰਦ ਕਰੋ", "youtube"), ("close youtube", "youtube"),
 ])
@@ -63,10 +63,10 @@ def test_non_website_close_phrases_not_detected(phrase):
 
 # ---- launcher: only the matching tab, never the HUD ---------------------------
 
-def test_find_tabs_skips_nyra_hud_and_non_browsers(desktop):
+def test_find_tabs_skips_cyber_hud_and_non_browsers(desktop):
     assert launcher.find_website_tab_windows("youtube") == [(5, "Lofi mix - YouTube - Google Chrome")]
     assert launcher.find_website_tab_windows("facebook") == [(6, "Facebook - Google Chrome")]
-    assert launcher.find_website_tab_windows("nyra") == []
+    assert launcher.find_website_tab_windows("cyber ai") == []
 
 
 def test_close_website_tab_sends_ctrl_w_to_that_tab_only(desktop):
@@ -75,7 +75,7 @@ def test_close_website_tab_sends_ctrl_w_to_that_tab_only(desktop):
 
 
 def test_no_ctrl_w_when_hud_steals_focus(desktop):
-    desktop.steal_focus_to = 1  # NYRA HUD jumps in front before the keystroke
+    desktop.steal_focus_to = 1  # Cyber HUD jumps in front before the keystroke
     assert launcher.close_website_tab("youtube") is None
     assert desktop.ctrl_w == []
 
@@ -98,7 +98,7 @@ def test_voice_website_close_closes_tab_not_chrome(phrase, title, reply, desktop
     assert r.ok and r.command_name == "browser_close_website_tab"
     assert r.response == reply
     assert desktop.ctrl_w == [title]
-    assert not any("NYRA" in t or "8756" in t for t in desktop.ctrl_w)
+    assert not any("CYBER — AI Assistant" in t or "8756" in t for t in desktop.ctrl_w)
 
 
 def test_voice_close_with_no_open_tab_says_so_in_gurmukhi(desktop, monkeypatch):

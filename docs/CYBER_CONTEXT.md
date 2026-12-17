@@ -1,4 +1,4 @@
-# NYRA / CYBER AI — Context
+# Cyber / CYBER AI — Context
 
 > Scope: `C:\Users\hp\cyber-laptop-agent` only.
 > Sources: `README.md`, `PHASES.md`, `CURRENT_STATE.md`, `pytest_results.txt`,
@@ -9,10 +9,10 @@
 
 Two names, one system. **CYBER AI** is the original project/codebase name
 (`README.md`, `PHASES.md`, `CURRENT_STATE.md`, `app/core/version.py`,
-`data/cyber_ai.db`, `logs/cyber-ai.log`). **NYRA** is the assistant's
-current persona and product identity (`start_nyra.bat`,
-`app/dashboard/static/nyra.html`, `NYRA_PERSONA` in `app/ai/brain.py`, and
-every newer module and test file). Use NYRA when talking about the
+`data/cyber_ai.db`, `logs/cyber-ai.log`). **Cyber** is the assistant's
+current persona and product identity (`start_cyber.bat`,
+`app/dashboard/static/cyber.html`, `CYBER_PERSONA` in `app/ai/brain.py`, and
+every newer module and test file). Use Cyber when talking about the
 assistant, CYBER AI when talking about the repo/phase history.
 
 ## What it is
@@ -24,7 +24,7 @@ commands through an explicit allowlisted command registry. There is no
 path from voice input to a shell.
 
 - Entry point: `python main.py` (also `--check`, `--version`)
-- Launcher: `start_nyra.bat` (activates `.venv`, opens the dashboard)
+- Launcher: `start_cyber.bat` (activates `.venv`, opens the dashboard)
 - Dashboard: `http://127.0.0.1:8756` — token auth, bound to `127.0.0.1`
 - Version constant: `app/core/version.py` → `12.0.0` (stale; scheme is
   "MAJOR = highest completed roadmap phase")
@@ -39,8 +39,8 @@ path from voice input to a shell.
 1. **CYBER AI roadmap** — Phases 1–14 (core) plus Phases 15–26 (CYBER
    SINGH Episode Production Automation), then a Post-Phase-26 Real-World
    JARVIS Control Layer. Tracked in `PHASES.md` / `CURRENT_STATE.md`.
-2. **NYRA roadmap** — a separate "NYRA → JARVIS" track layered on top,
-   evidenced only by test files: `test_nyra_phase1_conversation.py`,
+2. **Cyber roadmap** — a separate "Cyber → JARVIS" track layered on top,
+   evidenced only by test files: `test_cyber_phase1_conversation.py`,
    `phase2_brain`, `phase3_voice`, `phase4_computer_control`,
    `phase5_smart_browser`, `phase6_web_intelligence`,
    `phase7_personal_memory`, plus focus lock, vision, Telegram, Google,
@@ -52,7 +52,7 @@ path from voice input to a shell.
 | Module | Responsibility |
 |---|---|
 | `core/` | config, logging, SQLite DB, system status, startup preflight, version, episodes, providers, davinci, text chunker, playback controller |
-| `ai/` | command registry (`commands.py`, 153 KB), orchestrator, **brain router** (`brain.py` — `NYRA_PERSONA`), **multi-model providers** (`providers.py` — Claude / OpenAI / Gemini over httpx), conversation, knowledge |
+| `ai/` | command registry (`commands.py`, 153 KB), orchestrator, **brain router** (`brain.py` — `CYBER_PERSONA`), **multi-model providers** (`providers.py` — Claude / OpenAI / Gemini over httpx), conversation, knowledge |
 | `voice/` | microphone, STT, TTS (`tts.py`, 53 KB), wake service (39 KB), conversation/wake state, pipeline |
 | `windows/` | allowlisted app/URL/folder launcher (`shell=False`, fixed argv) |
 | `browser/` | Playwright automated browser, allowlisted navigation only |
@@ -66,7 +66,7 @@ path from voice input to a shell.
 | `story/` `image/` `video/` `thumbnail/` `metadata/` `davinci/` | episode production pipeline stages + QC |
 | `youtube/` `social/` `publishing/` | provider boundaries + publishing dispatcher |
 | `notifications/` | local Windows desktop notifications (pywin32) |
-| `dashboard/` | FastAPI server + web UI (`index.html`, `nyra.html`, `brain3d.html`) |
+| `dashboard/` | FastAPI server + web UI (`index.html`, `cyber.html`, `brain3d.html`) |
 | `focus/` | Focus Lock — foreground-window watcher, Punjabi callouts, no AI/network needed |
 | `vision/` | webcam + screen capture (`capture.py`), Gemini vision brain (`gemini_vision.py`) |
 | `telegram/` | Telegram bot — same brain and command registry as voice |
@@ -88,10 +88,10 @@ path from voice input to a shell.
   Porcupine optional).
 - **Multi-model AI brain** — `BrainRouter` picks a provider per task
   (coding / quick factual / general conversation); default order
-  `claude,gemini,openai` via `NYRA_DEFAULT_PROVIDER_ORDER`. Every provider
+  `claude,gemini,openai` via `CYBER_DEFAULT_PROVIDER_ORDER`. Every provider
   returns a typed `ProviderResult`. Deterministic commands stay fully
   separate from this generative layer.
-- **NYRA persona** — pure Majha Punjabi in Roman script, short punchy
+- **Cyber persona** — pure Majha Punjabi in Roman script, short punchy
   replies, JARVIS-style dry wit, explicit banned-Hindi-word list. Shared
   by voice, Telegram and vision so there is one personality, not three.
 - **Command orchestration** — regex natural-language matching, politeness
@@ -131,7 +131,7 @@ path from voice input to a shell.
 
 From `CLAUDE.md` and the project's own history:
 
-1. Fix/upgrade the **existing** NYRA only — never a new assistant,
+1. Fix/upgrade the **existing** Cyber only — never a new assistant,
    chatbot, or parallel architecture.
 2. Preserve the existing architecture; upgrade rather than duplicate.
 3. Make minimal, targeted changes; do not modify unrelated files.
@@ -207,7 +207,7 @@ From `CLAUDE.md` and the project's own history:
   `CURRENT_STATE.md`.
 - **Post-Phase-26 Real-World JARVIS Control Layer:** complete and
   verified; registry at 69 commands at that point.
-- **NYRA track** (brain router, multi-model providers, focus lock,
+- **Cyber track** (brain router, multi-model providers, focus lock,
   vision, Telegram, Google, Spotify, WhatsApp, scheduler, 3D brain):
   implemented with passing test suites, **undocumented in the phase docs**.
 - **Last recorded full test run:** `pytest_results.txt` —
@@ -225,7 +225,7 @@ From `CLAUDE.md` and the project's own history:
   `NOT_IMPLEMENTED` regardless of `.env`.
 - No dashboard UI panel for pending confirmations (voice-only "yes"/"no").
 - DaVinci Resolve: detection + launch only; no project/timeline editing.
-- No distributable package/installer. `dist/nyra-ui-package.zip` is a UI
+- No distributable package/installer. `dist/cyber-ui-package.zip` is a UI
   bundle, not an installer.
 - Destructive actions remain unwired: `delete_file`,
   `git add/commit/push`, `youtube_publish/delete`,
@@ -234,7 +234,7 @@ From `CLAUDE.md` and the project's own history:
 
 ## Known issues
 
-- **Edge TTS asyncio conflict** (`Claude outputs/nyra_tts_diagnostic_prompt.txt`):
+- **Edge TTS asyncio conflict** (`Claude outputs/cyber_tts_diagnostic_prompt.txt`):
   `asyncio.run() cannot be called from a running event loop` makes the
   neural Jenny voice fall back *silently* to the robotic Zira voice. The
   diagnostic was requested; the fix was explicitly deferred.
@@ -278,8 +278,8 @@ From `CLAUDE.md` and the project's own history:
    in this build", but `app/ai/providers.py` implements working Claude,
    OpenAI and Gemini clients over httpx and `app/ai/brain.py` routes to
    them. The doc is stale — confirm so it can be corrected.
-5. **NYRA phase numbering.** The NYRA track's own phases 1–7 collide with
+5. **Cyber phase numbering.** The Cyber track's own phases 1–7 collide with
    CYBER AI's phases 1–7 in conversation. Confirm a naming convention
-   (e.g. "NYRA-P3" vs "CYBER-P3") before the next phase is discussed.
+   (e.g. "Cyber-P3" vs "CYBER-P3") before the next phase is discussed.
 6. **MCP servers** — which of the ~19 in `mcp_config.json` are actually in
    use, and whether the blank credential fields are intentional.

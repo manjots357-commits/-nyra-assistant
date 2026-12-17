@@ -132,7 +132,7 @@ def run_voice_test(
 
         voice_state.set_state(VoiceState.THINKING)
         stt = stt_provider or get_stt_provider()
-        # Wake-word detection is deliberately biased toward "NYRA"/"Cyber"
+        # Wake-word detection is deliberately biased toward "Cyber"/"Cyber"
         # (LocalWhisperSTT's default initial_prompt) so those short
         # phrases transcribe reliably; a real command/question capture
         # must NOT carry that same bias (app/voice/wake_service.py's
@@ -149,7 +149,7 @@ def run_voice_test(
         log_activity("voice", "Transcription complete", transcript or "(empty)")
 
         # Voice lock: "verify my voice"/"lock" phrases, and nothing at all
-        # runs while NYRA is locked (app/voice/speaker_verify.py).
+        # runs while Cyber is locked (app/voice/speaker_verify.py).
         gate_reply = speaker_gate.special_reply(transcript, audio) or speaker_gate.blocked_reply(transcript)
         if gate_reply is not None:
             response = gate_reply
@@ -160,12 +160,12 @@ def run_voice_test(
         if speak:
             voice_state.set_state(VoiceState.SPEAKING)
             tts = tts_provider or get_tts_provider()
-            if hasattr(tts, "synthesize_to_file") and getattr(settings, "nyra_stream_chunks", True):
+            if hasattr(tts, "synthesize_to_file") and getattr(settings, "cyber_stream_chunks", True):
                 from app.core.playback_controller import get_playback_controller
                 get_playback_controller().speak_text(response, tts_provider=tts)
             else:
                 tts.speak(response)
-        conversation_state.add_nyra_turn(response)
+        conversation_state.add_cyber_turn(response)
 
         if voice_state.snapshot().get("interrupted"):
             voice_state.set_state(VoiceState.LISTENING)

@@ -71,7 +71,7 @@ def _settings_with(**overrides):
 
 def _no_launch_ctx(monkeypatch):
     """Real default_context() but with every launcher replaced by a
-    recorder -- these regression checks assert NYRA's reply text and must
+    recorder -- these regression checks assert Cyber's reply text and must
     never actually open Chrome / YouTube / Downloads / a website on the
     machine running the tests (on the laptop they used to)."""
     from app.ai.orchestrator import default_context
@@ -706,7 +706,7 @@ def test_full_suite_regression_spot_check_meri_website_kholo(episode_db, monkeyp
 
 
 @pytest.mark.parametrize("phrase,letter", [
-    ("Cyber NYRA, mere laptop di E drive open karo.", "e"),
+    ("Cyber Cyber, mere laptop di E drive open karo.", "e"),
     ("open D drive", "d"),
     ("C drive kholo", "c"),
 ])
@@ -722,7 +722,7 @@ def test_open_drive_google_drive_opens_in_chrome():
 
 
 @pytest.mark.parametrize("phrase", [
-    "ਨਾਇਰਾ ਡਾਕੂਮੈਂਟ ਖੋਲ੍ਹੋ", "ਡਾਊਨਲੋਡ ਖੋਲ੍ਹੋ", "ਡੈਸਕਟਾਪ ਖੋਲ੍ਹੋ", "ਪਿਕਚਰਜ਼ ਖੋਲ੍ਹੋ",
+    "ਸਾਈਬਰ ਡਾਕੂਮੈਂਟ ਖੋਲ੍ਹੋ", "ਡਾਊਨਲੋਡ ਖੋਲ੍ਹੋ", "ਡੈਸਕਟਾਪ ਖੋਲ੍ਹੋ", "ਪਿਕਚਰਜ਼ ਖੋਲ੍ਹੋ",
     "documents kholo", "open desktop", "videos open karo", "music folder kholo",
 ])
 def test_open_known_folder_matching(phrase):

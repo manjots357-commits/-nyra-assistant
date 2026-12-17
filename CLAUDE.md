@@ -4,7 +4,7 @@
 
 Read only the context file relevant to the current task.
 
-- NYRA work → docs/NYRA_CONTEXT.md
+- Cyber work → docs/CYBER_CONTEXT.md
 - Cyber Singh work → docs/CYBER_SINGH_CONTEXT.md
 - Current project status → docs/PROJECT_STATUS.md
 

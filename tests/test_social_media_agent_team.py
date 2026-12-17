@@ -1,5 +1,5 @@
 """
-Automated tests for NYRA: AI NATIVE SOCIAL MEDIA AGENT TEAM
+Automated tests for Cyber: AI NATIVE SOCIAL MEDIA AGENT TEAM
 - 8 Brand OS Worktree Folders & 27 Markdown Templates (`data/brand_os/` & `app/agents/brand_os.py`)
 - 9 Agents (1 Orchestrator + 8 Departments in `app/agents/social_team.py`)
 - 8 Event Playbooks ("When Something Happens")
@@ -196,7 +196,7 @@ def test_social_agent_board_and_api_endpoints_return_200():
     assert page_resp.status_code == 200
     html = page_resp.text
     assert "AI NATIVE SOCIAL MEDIA AGENT TEAM" in html
-    assert "← NYRA CYBER HUD" in html
+    assert "← CYBER AI HUD" in html
     assert 'id="approveModal"' in html
     assert 'id="templateModal"' in html
     assert 'closedby="any"' in html

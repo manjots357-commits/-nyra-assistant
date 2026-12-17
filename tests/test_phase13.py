@@ -279,7 +279,7 @@ def test_main_check_flag_never_starts_the_server():
     """The real, live proof: if uvicorn had started, this subprocess
     would hang waiting for a server shutdown signal and the test's
     timeout would fire. A prompt, clean exit is the evidence."""
-    result = _run_main("--check", timeout=15)
+    result = _run_main("--check", timeout=60)  # cold fastapi/pydantic import alone can take ~20s on Windows
     assert result.returncode in (0, 1)
 
 

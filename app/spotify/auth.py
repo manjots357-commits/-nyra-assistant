@@ -1,8 +1,8 @@
 """
-Spotify OAuth2 authentication for NYRA.
+Spotify OAuth2 authentication for Cyber.
 
 Uses the Authorization Code Flow for desktop apps.
-The user authorizes once in a browser and NYRA stores the refresh token.
+The user authorizes once in a browser and Cyber stores the refresh token.
 
 Setup:
   1. Go to https://developer.spotify.com/dashboard

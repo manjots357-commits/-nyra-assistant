@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="pa">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cyber · ਸਾਈਬਰ</title>
+<!-- Cyber assistant UI. Plain HTML/CSS/JS, no build step.
+     Hook points for the real assistant are at the bottom: window.CyberUI.setMode(), .say(), .onUserText, .onAction -->
+<style>
+:root{--blue:#1E6FE0;--blue2:#5CB8FF;--gold:#E8B44A;--gold2:#FFD27A;--green:#2E8B57;--ink:#04070D;--text:#EAF2FF;--muted:#A9BBD6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--text);font-family:'Space Grotesk','Segoe UI','Nirmala UI','Raavi','Noto Sans Gurmukhi',sans-serif;min-height:100vh;overflow-x:hidden}
+.mono{font-family:'JetBrains Mono','Cascadia Mono',Consolas,monospace}
+@keyframes d1{to{transform:translate(35vw,8vh)}}@keyframes d2{to{transform:translate(-30vw,-12vh)}}@keyframes d3{from{transform:translate(-10vw,0) scale(1)}to{transform:translate(20vw,-6vh) scale(1.3)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+@keyframes talk{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1.3)}}@keyframes look{0%,100%{transform:translateX(-8px)}50%{transform:translateX(8px)}}
+@keyframes pulse{0%,100%{opacity:.6}50%{opacity:1}}@keyframes wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-22deg)}}
+@keyframes bar{0%,100%{transform:scaleY(.2)}50%{transform:scaleY(1)}}
+.fog{position:fixed;border-radius:50%;filter:blur(70px);pointer-events:none;z-index:0}
+.f1{width:720px;height:420px;top:4%;left:-12%;background:rgba(30,111,224,.38);animation:d1 38s ease-in-out infinite alternate}
+.f2{width:620px;height:560px;bottom:-14%;right:-8%;background:rgba(15,70,50,.55);animation:d2 46s ease-in-out infinite alternate}
+.f3{width:820px;height:320px;top:42%;left:22%;background:rgba(232,180,74,.10);animation:d3 54s ease-in-out infinite alternate}
+.f4{width:560px;height:380px;top:-10%;right:10%;background:rgba(63,169,255,.22);animation:d2 64s ease-in-out infinite alternate-reverse}
+.wrap{position:relative;z-index:1;padding:20px;display:flex;flex-direction:column;gap:18px}
+.glass{border:1px solid rgba(92,184,255,.25);border-radius:18px;background:rgba(5,10,20,.7);backdrop-filter:blur(6px)}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:14px 20px;border-color:rgba(232,180,74,.35)!important}
+h1{margin:0;font-size:24px;letter-spacing:6px;color:var(--blue2)}
+.chip{padding:6px 12px;border:1px solid rgba(92,184,255,.3);border-radius:999px;font-size:12px;color:var(--muted)}
+main{display:flex;flex-wrap:wrap;gap:18px;align-items:stretch}
+h2{margin:0;font-size:13px;letter-spacing:2px;color:var(--gold)}
+.col-a{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.col-b{flex:2 1 420px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px;background:rgba(4,8,16,.45)}
+.col-c{flex:1.3 1 330px;min-width:0;display:flex;flex-direction:column;gap:12px;padding:18px}
+.act{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px;border:1px solid rgba(92,184,255,.28);border-radius:14px;background:rgba(8,16,32,.7);color:var(--text);cursor:pointer;text-align:left;font-family:inherit}
+.act:hover{border-color:var(--gold);background:rgba(20,40,80,.8)}
+.ico{width:34px;height:34px;flex:none;border-radius:10px;background:#0E2A55;border:1px solid rgba(232,180,74,.5);display:flex;align-items:center;justify-content:center}
+.act .t{flex:1;display:flex;flex-direction:column}.act .en{font-size:15px;font-weight:500}.act .pa{font-size:13px;color:var(--muted)}
+.tick{visibility:hidden}.act.done .tick{visibility:visible}
+.bot{display:none}
+.hood{width:340px;max-width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:18px;animation:float 4.5s ease-in-out infinite;-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent 100%);mask-image:radial-gradient(closest-side,#000 62%,transparent 100%);filter:drop-shadow(0 0 18px rgba(255,40,40,.35))}
+[data-mode=listening] .hood{filter:drop-shadow(0 0 22px rgba(255,60,60,.6)) brightness(1.1)}
+[data-mode=speaking] .hood{animation:float 4.5s ease-in-out infinite,pulse .6s ease-in-out infinite;filter:drop-shadow(0 0 28px rgba(255,40,40,.8)) brightness(1.2)}
+.eyes,.mb,.hand{transform-box:fill-box;transform-origin:center}.hand{transform-origin:50% 100%}
+.eyes{animation:blink 5s infinite}
+[data-mode=thinking] .eyes{animation:look 1.2s ease-in-out infinite}
+.mb{transform:scaleY(.25)}[data-mode=speaking] .mb{animation:talk .32s ease-in-out infinite}
+.mb:nth-child(2){animation-delay:-.2s}.mb:nth-child(3){animation-delay:-.05s}.mb:nth-child(4){animation-delay:-.25s}
+.ant{animation:pulse 2s ease-in-out infinite}[data-mode=listening] .ant,[data-mode=speaking] .ant{animation-duration:.5s}
+.core{animation:pulse 1.6s ease-in-out infinite}[data-mode=speaking] .hand{animation:wave .6s ease-in-out infinite}
+.state{display:flex;flex-direction:column;align-items:center;gap:2px}.state .en{font-size:13px;letter-spacing:3px;color:var(--gold)}.state .pa{font-size:17px}
+.bars{display:flex;align-items:center;gap:4px;height:40px}
+.bars i{width:4px;height:40px;border-radius:2px;background:linear-gradient(var(--blue2),var(--gold));transform:scaleY(.12)}
+[data-mode=speaking] .bars i,[data-mode=listening] .bars i{animation:bar .8s ease-in-out infinite}
+[data-mode=listening] .bars i{animation-duration:1.7s}
+.bars i:nth-child(4n+1){animation-delay:-.5s}.bars i:nth-child(4n+2){animation-delay:-.3s}.bars i:nth-child(4n+3){animation-delay:-.65s}
+.btns{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.btn{min-height:48px;padding:0 24px;border-radius:999px;font-family:inherit;font-size:15px;cursor:pointer}
+.btn.primary{border:2px solid var(--gold);background:var(--blue);color:#fff;font-weight:700}
+.btn.ghost{border:1px solid rgba(92,184,255,.4);background:rgba(5,10,20,.6);color:var(--text)}
+.log{height:470px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:10px 14px;line-height:1.45;font-size:15px}
+.msg.me{align-self:flex-end;border-radius:16px 16px 4px 16px;background:#1450B8}
+.msg.ai{align-self:flex-start;border-radius:16px 16px 16px 4px;background:#0A1424;border:1px solid rgba(232,180,74,.4)}
+.msg .sub{display:block;font-size:13px;color:var(--muted);margin-top:4px}
+form{display:flex;gap:8px}
+input{flex:1;min-width:0;min-height:46px;padding:0 14px;border-radius:14px;border:1px solid rgba(92,184,255,.35);background:var(--ink);color:var(--text);font-family:inherit;font-size:15px}
+input::placeholder{color:#8FA6C6}
+.send{min-height:46px;padding:0 18px;border-radius:14px;border:0;background:var(--gold);color:#1A1204;font-family:inherit;font-weight:700;cursor:pointer}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:10px;border-color:rgba(232,180,74,.3)!important}
+.tab{min-height:44px;padding:0 20px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--muted);font-family:inherit;font-size:14px;cursor:pointer}
+.tab.on{border-color:var(--gold);background:#0E2A55;color:var(--gold2);font-weight:700}
+.sr{position:absolute;left:-9999px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+/* --- live wiring additions (v26) --- */
+button.chip{background:transparent;font-family:inherit;cursor:pointer}
+button.chip.on{border-color:var(--gold);color:var(--gold2)}
+#conn.off{border-color:#B84A4A!important;color:#FF9A9A!important}
+#conn.wait{border-color:var(--gold)!important;color:var(--gold2)!important}
+.msg .when{display:block;font-size:11px;color:#6F84A3;margin-top:4px}
+.pending{border:1px solid var(--gold);border-radius:14px;padding:12px;background:rgba(40,30,6,.55);display:flex;flex-direction:column;gap:8px}
+.pending[hidden]{display:none}
+.pending .pt{color:var(--gold2);font-weight:700;font-size:14px}
+.pending .pb{font-size:14px;white-space:pre-wrap;max-height:140px;overflow:auto;color:var(--text)}
+.pending .row{display:flex;gap:8px;align-items:center}
+.pending .row span{flex:1;font-size:12px;color:var(--muted)}
+.pending button{min-height:40px;padding:0 16px;border-radius:12px;font-family:inherit;cursor:pointer}
+.yes{border:0;background:var(--gold);color:#1A1204;font-weight:700}.no{border:1px solid rgba(92,184,255,.4);background:transparent;color:var(--text)}
+.login{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(2,4,9,.82)}
+.login[hidden]{display:none}
+.login .box{width:min(380px,92vw);padding:22px;display:flex;flex-direction:column;gap:12px}
+.login p{margin:0;color:var(--muted);font-size:14px;line-height:1.5}
+.login .err{color:#FF9A9A;min-height:18px;font-size:13px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:11;padding:10px 16px;border-radius:12px;background:#0A1424;border:1px solid var(--gold);font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.show{opacity:1}
+
+  .cyber-bg{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:#05070c}
+  .cyber-bg video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.7}
+  .cyber-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;mix-blend-mode:lighten;opacity:.55}
+</style>
+</head>
+<body data-mode="idle">
+<div class="cyber-bg" aria-hidden="true"><video src="/static/cyber-fog.mp4" autoplay muted loop playsinline></video><img src="/static/cyber-hood.webp" alt="" draggable="false"></div>
+<div class="fog f1"></div><div class="fog f2"></div><div class="fog f3"></div><div class="fog f4"></div>
+<div class="wrap">
+<header class="glass">
+<div style="display:flex;align-items:center;gap:14px">
+<h1>CYBER</h1><span style="color:var(--gold)">ਸਾਈਬਰ</span>
+<span class="chip mono wait" id="conn" role="status" style="border-color:var(--green);color:#6FE0A0">● CONNECTING</span>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:10px">
+<span class="chip" id="greet"></span><button class="chip mono" id="wake" type="button" aria-pressed="false" title="Wake word on/off · ਜਗਾਉਣ ਵਾਲਾ ਸ਼ਬਦ">"HEY CYBER"</button>
+<span class="chip mono" id="clock" style="border-color:rgba(232,180,74,.4);color:var(--gold)"></span>
+</div>
+</header>
+<main>
+<section class="col-a"><h2 class="mono">ACTIONS · ਕੰਮ</h2><div id="acts" style="display:flex;flex-direction:column;gap:10px"></div></section>
+<section class="col-b glass">
+<img class="hood" src="/static/cyber-hood.webp" alt="Cyber" draggable="false">
+<svg class="bot" viewBox="0 0 300 350" role="img" aria-label="Cyber">
+<ellipse cx="150" cy="340" rx="90" ry="9" fill="#E8B44A" fill-opacity=".25"/>
+<path d="M78 336C78 276 112 254 150 254S222 276 222 336Z" fill="#1450B8" stroke="#E8B44A" stroke-width="3"/>
+<path d="M112 336V290M188 336V290" stroke="#0B2A66" stroke-width="3"/>
+<path class="core" d="M150 276l16 9v18l-16 9-16-9v-18z" fill="#5CB8FF" stroke="#E8B44A" stroke-width="2"/>
+<g class="hand"><circle cx="246" cy="268" r="17" fill="#E8B44A" stroke="#8A6A1E" stroke-width="2"/><rect x="240" y="282" width="12" height="18" rx="5" fill="#1450B8"/></g>
+<circle cx="54" cy="272" r="17" fill="#E8B44A" stroke="#8A6A1E" stroke-width="2"/>
+<rect x="134" y="226" width="32" height="30" rx="8" fill="#0B1A33"/>
+<line x1="150" y1="72" x2="150" y2="42" stroke="#E8B44A" stroke-width="4" stroke-linecap="round"/>
+<circle class="ant" cx="150" cy="34" r="10" fill="#FFD27A"/>
+<circle cx="56" cy="150" r="22" fill="#E8B44A" stroke="#8A6A1E" stroke-width="2"/><circle cx="56" cy="150" r="11" fill="#0F3B2E" stroke="#2E8B57" stroke-width="2"/>
+<circle cx="244" cy="150" r="22" fill="#E8B44A" stroke="#8A6A1E" stroke-width="2"/><circle cx="244" cy="150" r="11" fill="#0F3B2E" stroke="#2E8B57" stroke-width="2"/>
+<rect x="62" y="70" width="176" height="160" rx="72" fill="#1E6FE0" stroke="#E8B44A" stroke-width="4"/>
+<ellipse cx="108" cy="96" rx="30" ry="12" fill="#fff" fill-opacity=".22" transform="rotate(-18 108 96)"/>
+<path d="M128 84L150 98L172 84" stroke="#E8B44A" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="84" y="108" width="132" height="98" rx="42" fill="#05070C" stroke="#5CB8FF" stroke-opacity=".6" stroke-width="2"/>
+<g class="eyes"><rect x="110" y="128" width="24" height="32" rx="12" fill="#7FD0FF"/><rect x="166" y="128" width="24" height="32" rx="12" fill="#7FD0FF"/><circle cx="127" cy="136" r="4" fill="#fff"/><circle cx="183" cy="136" r="4" fill="#fff"/></g>
+<g fill="#E8B44A"><rect class="mb" x="126" y="172" width="6" height="18" rx="3"/><rect class="mb" x="137" y="172" width="6" height="18" rx="3"/><rect class="mb" x="148" y="172" width="6" height="18" rx="3"/><rect class="mb" x="159" y="172" width="6" height="18" rx="3"/><rect class="mb" x="170" y="172" width="6" height="18" rx="3"/></g>
+<circle cx="98" cy="186" r="5" fill="#2E8B57"/><circle cx="202" cy="186" r="5" fill="#2E8B57"/>
+</svg>
+<div class="state"><span class="en mono" id="stEn"></span><span class="pa" id="stPa"></span></div>
+<div class="bars" id="bars" aria-hidden="true"></div>
+<div class="btns"><button class="btn primary" id="talk"></button><button class="btn ghost" id="stop">Stop · ਰੋਕੋ</button></div>
+</section>
+<section class="col-c glass">
+<h2 class="mono">CHAT · ਗੱਲਬਾਤ</h2>
+<div class="log" id="log" aria-live="polite"></div>
+<div class="pending" id="pending" hidden>
+<span class="pt" id="pTitle">Confirmation · ਪੁਸ਼ਟੀ</span>
+<div class="pb" id="pBody"></div>
+<div class="row"><span id="pTimer"></span><button class="yes" id="pYes" type="button">Yes · ਹਾਂ</button><button class="no" id="pNo" type="button">No · ਨਹੀਂ</button></div>
+</div>
+<form id="form"><label for="inp" class="sr">Message to Cyber</label><input id="inp" placeholder="ਸਾਈਬਰ ਨੂੰ ਲਿਖੋ… / Type to Cyber" autocomplete="off"><button class="send" type="submit">Send</button></form>
+</section>
+</main>
+<nav class="glass" id="tabs"></nav>
+</div>
+<div class="login" id="login" hidden>
+<div class="box glass">
+<h2 class="mono">SIGN IN · ਦਾਖਲ ਹੋਵੋ</h2>
+<p>Enter the dashboard token to connect. It is printed in Cyber's console at startup.<br>ਜੁੜਨ ਲਈ ਡੈਸ਼ਬੋਰਡ ਟੋਕਨ ਪਾਓ।</p>
+<label for="tok" class="sr">Dashboard token</label>
+<input id="tok" type="password" placeholder="Dashboard token" autocomplete="off">
+<span class="err" id="tokErr"></span>
+<button class="send" id="tokBtn" type="button">Connect · ਜੁੜੋ</button>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/static/cyber-voice-fx.js?v=1"></script>
+<script>
+(function(){
+  const $ = (id) => document.getElementById(id);
+  const META = {idle:['READY','"ਹੇ ਸਾਈਬਰ" ਕਹੋ ਜਾਂ ਗੱਲ ਕਰੋ ਦਬਾਓ'],listening:['LISTENING','ਸੁਣ ਰਿਹਾ ਹਾਂ…'],thinking:['THINKING','ਸੋਚ ਰਿਹਾ ਹਾਂ…'],speaking:['SPEAKING','ਬੋਲ ਰਿਹਾ ਹਾਂ…']};
+  const ACTS = [
+    ['call','Make a call','ਕਾਲ ਕਰੋ','M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z'],
+    ['message','Send message','ਮੈਸੇਜ ਭੇਜੋ','M4 5h16v11H8l-4 4z'],
+    ['apps','Open apps','ਐਪ ਖੋਲ੍ਹੋ','M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
+    ['files','PC files','ਫਾਈਲਾਂ','M3 6h6l2 2h10v11H3z'],
+    ['music','Play music','ਗਾਣਾ ਚਲਾਓ','M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0z'],
+    ['coding','Coding','ਕੋਡਿੰਗ','M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16'],
+    ['gmail','Gmail','ਜੀਮੇਲ','M3 6h18v12H3zM3 7l9 7 9-7'],
+    ['social','Social media','ਸੋਸ਼ਲ ਮੀਡੀਆ','M4 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M16 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M16 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 11l8-4M8 13l8 4']
+  ];
+  const TABS = [['chat','Chat · ਚੈਟ'],['voice','Voice · ਆਵਾਜ਼'],['vision','Vision · ਨਜ਼ਰ'],['system','System · ਸਿਸਟਮ'],['media','Media · ਮੀਡੀਆ']];
+  let mode = 'idle';
+
+  for (let i = 0; i < 36; i++) $('bars').appendChild(document.createElement('i'));
+  ACTS.forEach(([key, en, pa, d]) => {
+    const b = document.createElement('button');
+    b.className = 'act'; b.dataset.key = key;
+    b.innerHTML = '<span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E8B44A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg></span><span class="t"><span class="en"></span><span class="pa"></span></span><svg class="tick" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6FE0A0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Done"><path d="M5 12l5 5 9-10"/></svg>';
+    b.querySelector('.en').textContent = en; b.querySelector('.pa').textContent = pa;
+    b.onclick = () => UI.onAction(key, b);
+    $('acts').appendChild(b);
+  });
+  TABS.forEach(([key, label], i) => {
+    const b = document.createElement('button');
+    b.className = 'tab' + (i === 0 ? ' on' : ''); b.textContent = label;
+    b.onclick = () => { document.querySelectorAll('.tab').forEach(t => t.classList.remove('on')); b.classList.add('on'); UI.onTab(key); };
+    $('tabs').appendChild(b);
+  });
+
+  function tick(){
+    const now = new Date(), h = now.getHours();
+    $('clock').textContent = now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    $('greet').textContent = h < 12 ? 'ਸ਼ੁਭ ਸਵੇਰ' : h < 17 ? 'ਸ਼ੁਭ ਦੁਪਹਿਰ' : 'ਸ਼ੁਭ ਸ਼ਾਮ';
+  }
+  setInterval(tick, 1000); tick();
+
+  function addMsg(who, text, sub){
+    const d = document.createElement('div');
+    d.className = 'msg ' + who; d.textContent = text;
+    if (sub) { const s = document.createElement('span'); s.className = 'sub'; s.textContent = sub; d.appendChild(s); }
+    $('log').appendChild(d); $('log').scrollTop = $('log').scrollHeight;
+  }
+
+  const UI = window.CyberUI = {
+    // Call from the assistant: 'idle' | 'listening' | 'thinking' | 'speaking'
+    setMode(m){ mode = m; document.body.dataset.mode = m; $('stEn').textContent = META[m][0]; $('stPa').textContent = META[m][1]; $('talk').textContent = m === 'listening' ? 'Done · ਬੱਸ' : 'Talk · ਗੱਲ ਕਰੋ'; },
+    say(text, sub){ addMsg('ai', text, sub); },
+    you(text){ addMsg('me', text); },
+    markDone(key){ const b = document.querySelector('.act[data-key="'+key+'"]'); if (b) { b.classList.add('done'); setTimeout(() => b.classList.remove('done'), 4000); } },
+    // ---- Real assistant wiring (v26). Backend = this dashboard's /api/*. ----
+    onUserText(text){ sendCommand(text); },
+    onAction(key){
+      const a = ACTION_MAP[key]; if (!a) return;
+      if (a.href) { window.location.href = a.href; return; }
+      if (a.prefill) { $('inp').value = a.prefill; $('inp').focus(); toast(a.hint); return; }
+      sendCommand(a.say).then((ok) => { if (ok) UI.markDone(key); });
+    },
+    onTalk(){ if (mode === 'listening' || mode === 'speaking') post('/api/voice/interrupt'); else voiceTurn(); },
+    onStop(){ post('/api/voice/interrupt', 'Stopped · ਰੋਕ ਦਿੱਤਾ'); },
+    onTab(key){
+      if (key === 'chat') $('inp').focus();
+      else if (key === 'voice') UI.onTalk();
+      else if (key === 'vision') sendCommand("what's on my screen");
+      else if (key === 'system') showSystem();
+      else if (key === 'media') sendCommand('play music');
+    }
+  };
+
+  // Action buttons -> real commands. Ones that need a name/target pre-fill the input instead of guessing.
+  const ACTION_MAP = {
+    call:    { prefill: 'call ', hint: 'Who should I call? · ਕਿਸ ਨੂੰ ਕਾਲ ਕਰਾਂ?' },
+    message: { prefill: 'send whatsapp message to ', hint: 'Name and message · ਨਾਮ ਤੇ ਮੈਸੇਜ ਲਿਖੋ' },
+    apps:    { prefill: 'open ', hint: 'Which app? · ਕਿਹੜਾ ਐਪ?' },
+    files:   { prefill: 'find file ', hint: 'Which file? · ਕਿਹੜੀ ਫਾਈਲ?' },
+    music:   { say: 'play music' },
+    coding:  { say: 'open vs code' },
+    gmail:   { say: 'check my unread emails' },
+    social:  { href: '/social-agent' }
+  };
+
+  const POLL_MS = 800;
+  let TOKEN = '', timer = null, everOk = false, fails = 0, lastSig = '', busy = false, level = 0, levelAt = 0;
+  let pendingId = '', pendingDeadline = 0, lastStatus = null;
+
+  function toast(msg, ms){ const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 3200); }
+  function saveToken(v){ try { sessionStorage.setItem('cyber_token', v); } catch (e) {} }
+  function loadToken(){ try { return sessionStorage.getItem('cyber_token') || ''; } catch (e) { return ''; } }
+  function setConn(label, cls){ const c = $('conn'); c.textContent = '● ' + label; c.classList.toggle('off', cls === 'off'); c.classList.toggle('wait', cls === 'wait'); }
+
+  async function api(path, opts){
+    opts = opts || {};
+    opts.headers = Object.assign({}, opts.headers, { Authorization: 'Bearer ' + TOKEN });
+    const res = await fetch(path, opts);
+    if (res.status === 401) { stopPolling(); $('login').hidden = false; $('tokErr').textContent = TOKEN ? 'Token rejected · ਟੋਕਨ ਗਲਤ ਹੈ' : ''; setConn('SIGN IN', 'off'); throw new Error('unauthorized'); }
+    if (!res.ok) { let d = ''; try { d = (await res.json()).detail || ''; } catch (e) {} const err = new Error(d || ('http ' + res.status)); err.status = res.status; throw err; }
+    return res.json();
+  }
+  async function post(path, okMsg){
+    try { await api(path, { method: 'POST' }); if (okMsg) toast(okMsg); refresh().catch(() => {}); return true; }
+    catch (e) { if (e.message !== 'unauthorized') toast(e.message); return false; }
+  }
+
+  async function sendCommand(text, confirmationId){
+    text = (text || '').trim(); if (!text) return false;
+    if (!confirmationId) UI.you(text);              // show it right away; the polled history replaces it
+    UI.setMode('thinking'); busy = true;
+    try {
+      await api('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(confirmationId ? { text, confirmation_id: confirmationId } : { text }) });
+      lastSig = ''; await refresh();
+      return true;
+    } catch (e) {
+      if (e.message !== 'unauthorized') { toast('Command failed · ਕਮਾਂਡ ਨਹੀਂ ਚੱਲੀ: ' + e.message); UI.setMode('idle'); }
+      return false;
+    } finally { busy = false; }
+  }
+
+  async function voiceTurn(){
+    if (busy) return;
+    busy = true; UI.setMode('listening');
+    try { await api('/api/voice/test', { method: 'POST' }); lastSig = ''; }
+    catch (e) { if (e.message !== 'unauthorized') toast(e.status === 409 ? 'Already listening · ਪਹਿਲਾਂ ਹੀ ਸੁਣ ਰਿਹਾ ਹਾਂ' : 'Voice: ' + e.message); }
+    finally { busy = false; refresh().catch(() => {}); }
+  }
+
+  // Backend ai_status -> robot mode. Real TTS level from /api/avatar/speech also forces "speaking".
+  function modeFor(d){
+    const cont = d.continuous || {};
+    const s = (cont.active === true && d.ai_status === 'CONVERSATION') ? 'LISTENING' : (d.ai_status || 'STANDBY');
+    if (Date.now() - levelAt < 400 && level > 0.04) return 'speaking';
+    if (s === 'LISTENING') return 'listening';
+    if (s === 'THINKING') return 'thinking';
+    if (s === 'SPEAKING') return 'speaking';
+    return busy && mode === 'thinking' ? 'thinking' : (busy && mode === 'listening' ? 'listening' : 'idle');
+  }
+
+  function fmtTime(iso){ if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+  function renderChat(convo){
+    const turns = (convo && convo.turns) || [];
+    const last = turns[turns.length - 1];
+    const sig = turns.length + '|' + (last ? (last.at || '') + (last.text || '').length : '');
+    if (sig === lastSig) return;
+    lastSig = sig;
+    if (!turns.length) return;                      // keep the greeting until there is real history
+    const log = $('log'); log.textContent = '';
+    for (const t of turns.slice(-30)) {
+      const d = document.createElement('div');
+      d.className = 'msg ' + (t.role === 'cyber' ? 'ai' : 'me');
+      d.textContent = t.text || '';                 // text only, never innerHTML
+      const w = document.createElement('span'); w.className = 'when'; w.textContent = fmtTime(t.at); d.appendChild(w);
+      log.appendChild(d);
+    }
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function renderWake(d){ const on = d.wake_word === 'ON'; const w = $('wake'); w.classList.toggle('on', on); w.setAttribute('aria-pressed', String(on)); w.title = 'Wake word ' + (on ? 'ON' : 'OFF') + ' · click to toggle'; }
+
+  function showSystem(){
+    const d = lastStatus; if (!d) { toast('Not connected yet · ਅਜੇ ਜੁੜਿਆ ਨਹੀਂ'); return; }
+    const lines = (d.checks || []).map(c => (c.ok ? '✓ ' : '⚠ ') + c.label + ': ' + c.state);
+    const ai = d.ai_provider || {};
+    lines.unshift('AI: ' + (ai.configured ? (ai.provider || 'ready') : 'not configured'), 'Mic: ' + (d.microphone || '?') + ' · Wake word: ' + (d.wake_word || '?'));
+    UI.say(lines.join('\n'), 'System status · ਸਿਸਟਮ ਦੀ ਹਾਲਤ');
+    lastSig = '';                                   // next poll redraws real history
+  }
+
+  async function refresh(){
+    let d;
+    try { d = await api('/api/status'); }
+    catch (e) { fails++; if (e.message !== 'unauthorized') setConn(!everOk ? 'CONNECTING' : (fails > 10 ? 'OFFLINE' : 'RECONNECTING'), fails > 10 ? 'off' : 'wait'); throw e; }
+    everOk = true; fails = 0; lastStatus = d; setConn('ONLINE', '');
+    const m = modeFor(d); if (m !== mode) UI.setMode(m);
+    renderChat(d.conversation || {});
+    renderWake(d);
+    refreshPending();
+    return d;
+  }
+
+  async function refreshPending(){
+    let p; try { p = await api('/api/confirmation/pending'); } catch (e) { return; }
+    const card = $('pending');
+    if (!p || !p.pending) { card.hidden = true; pendingId = ''; return; }
+    pendingDeadline = Date.now() + (p.expires_in || 0) * 1000;
+    if (p.id !== pendingId) {
+      pendingId = p.id;
+      const em = p.email;
+      $('pTitle').textContent = em ? 'Send this email? · ਈਮੇਲ ਭੇਜਾਂ?' : 'Confirm · ਪੁਸ਼ਟੀ ਕਰੋ';
+      $('pBody').textContent = em ? ('To: ' + em.to + '\nSubject: ' + em.subject + '\n\n' + em.body) : (p.description || 'An action is waiting for your approval.');
+      $('pYes').disabled = false; $('pNo').disabled = false;
+    }
+    card.hidden = false; tickPending();
+  }
+  function tickPending(){ const left = Math.max(0, Math.round((pendingDeadline - Date.now()) / 1000)); $('pTimer').textContent = left ? left + 's' : 'expired'; }
+  setInterval(() => { if (!$('pending').hidden) tickPending(); }, 1000);
+  async function answerPending(yes){
+    const id = pendingId; if (!id) return;
+    $('pYes').disabled = true; $('pNo').disabled = true;
+    await sendCommand(yes ? 'yes' : 'no', id);
+    await refreshPending();
+    if (pendingId === id && Date.now() < pendingDeadline) { $('pYes').disabled = false; $('pNo').disabled = false; }
+  }
+
+  // Live TTS level (same stream the old screen used for lip-sync).
+  let speechCtl = null;
+  async function streamSpeech(ctl){
+    while (!ctl.signal.aborted) {
+      try {
+        const res = await fetch('/api/avatar/speech', { signal: ctl.signal, headers: { Authorization: 'Bearer ' + TOKEN } });
+        if (res.status === 401) return;
+        if (!res.ok || !res.body) throw new Error('no stream');
+        const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buf = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done || ctl.signal.aborted) break;
+          const lines = (buf + value).split('\n'); buf = lines.pop();
+          if (lines.length) {
+            level = Math.min(1, Number(lines[lines.length - 1]) || 0); levelAt = Date.now();
+            window.CyberVoiceFX && CyberVoiceFX.level(level);
+            if (level > 0.04 && mode !== 'speaking') UI.setMode('speaking');
+          }
+        }
+      } catch (e) {}
+      level = 0;
+      if (!ctl.signal.aborted) await new Promise(r => setTimeout(r, 1500));
+    }
+  }
+
+  function startPolling(){ if (!timer) timer = setInterval(() => refresh().catch(() => {}), POLL_MS); if (!speechCtl) { speechCtl = new AbortController(); streamSpeech(speechCtl); } }
+  function stopPolling(){ if (timer) { clearInterval(timer); timer = null; } if (speechCtl) { speechCtl.abort(); speechCtl = null; } }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopPolling(); else if (TOKEN) { refresh().catch(() => {}); startPolling(); } });
+
+  function connect(){
+    const v = $('tok').value.trim();
+    if (!v) { $('tokErr').textContent = 'Token required · ਟੋਕਨ ਚਾਹੀਦਾ ਹੈ'; return; }
+    TOKEN = v; $('tokErr').textContent = '';
+    refresh().then(() => { saveToken(TOKEN); $('tok').value = ''; $('login').hidden = true; startPolling(); }).catch(() => {});
+  }
+
+  $('talk').onclick = () => UI.onTalk();
+  $('stop').onclick = () => UI.onStop();
+  $('wake').onclick = () => post($('wake').classList.contains('on') ? '/api/wakeword/stop' : '/api/wakeword/start');
+  $('pYes').onclick = () => answerPending(true);
+  $('pNo').onclick = () => answerPending(false);
+  $('tokBtn').onclick = connect;
+  $('tok').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
+  $('form').onsubmit = (e) => { e.preventDefault(); const t = $('inp').value.trim(); if (!t) return; $('inp').value = ''; UI.onUserText(t); };
+
+  UI.setMode('idle');
+  UI.say('ਸਤ ਸ੍ਰੀ ਅਕਾਲ ਜੀ! ਮੈਂ ਸਾਈਬਰ ਹਾਂ। ਅੱਜ ਕੀ ਕਰੀਏ?', 'Sat Sri Akal! I am Cyber. What shall we do today?');
+
+  TOKEN = loadToken();
+  if (!TOKEN) { $('login').hidden = false; setConn('SIGN IN', 'off'); $('tok').focus(); }
+  else refresh().then(startPolling).catch(() => { if (!$('login').hidden) return; setTimeout(() => refresh().then(startPolling).catch(() => {}), 1500); });
+})();
+</script>
+</body>
+</html>

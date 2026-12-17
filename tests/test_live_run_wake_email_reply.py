@@ -16,8 +16,8 @@ LATIN_WORD = re.compile(r"[A-Za-z]{2,}")
 
 # ---------------------------------------------------------------- 1. wake
 @pytest.mark.parametrize("phrase", [
-    "Naira, wake up", "naira wake up", "nyra wake up", "nira wake up ji",
-    "hey naira wake up", "ਨਾਇਰਾ ਵੇਕ ਅਪ", "ਨਾਇਰਾ, ਵੇਕ ਅੱਪ", "naira week up",
+    "Cyber, wake up", "cyber wake up", "cyber wake up", "saiber wake up ji",
+    "hey cyber wake up", "ਸਾਈਬਰ ਵੇਕ ਅਪ", "ਸਾਈਬਰ, ਵੇਕ ਅੱਪ", "cyber week up",
 ])
 def test_wake_up_variants_detected(phrase):
     phrases = _parse_phrases(settings.wake_phrase)

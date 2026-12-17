@@ -1,5 +1,5 @@
 """
-NYRA Task Scheduler — cron-like automation for recurring tasks.
+Cyber Task Scheduler — cron-like automation for recurring tasks.
 
 Runs tasks at specified intervals or times. Tasks are stored in a JSON
 file and executed by a background thread.
@@ -16,7 +16,7 @@ All user-facing strings are in Punjabi (Majha dialect).
 Architecture:
   - Tasks stored in data/scheduled_tasks.json
   - Background daemon thread checks every 30 seconds
-  - Task actions: run_command (NYRA voice command), open_app, open_url,
+  - Task actions: run_command (Cyber voice command), open_app, open_url,
     send_notification, run_script
 """
 from __future__ import annotations
@@ -45,7 +45,7 @@ class TaskType(str, Enum):
 
 
 class TaskAction(str, Enum):
-    COMMAND = "command"           # Execute a NYRA voice command
+    COMMAND = "command"           # Execute a Cyber voice command
     OPEN_APP = "open_app"        # Open an application
     OPEN_URL = "open_url"        # Open a URL
     NOTIFICATION = "notification" # Show/speak a notification

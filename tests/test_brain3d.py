@@ -119,14 +119,14 @@ class TestBuildConversationNodes:
         mock_cs.snapshot.return_value = {
             "turns": [
                 {"text": "time ki hoyi", "role": "user"},
-                {"text": "Sir, raat de 11 vaj ke 30 minute hoye ne", "role": "nyra"},
+                {"text": "Sir, raat de 11 vaj ke 30 minute hoye ne", "role": "cyber"},
             ]
         }
         nodes = _build_conversation_nodes()
         assert len(nodes) == 2
         assert nodes[0].node_type == "conversation"
         assert nodes[0].group == "user"
-        assert nodes[1].group == "nyra"
+        assert nodes[1].group == "cyber"
 
 
 # ===========================================================================

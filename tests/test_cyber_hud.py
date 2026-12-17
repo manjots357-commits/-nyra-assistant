@@ -1,5 +1,5 @@
 """
-NYRA HUD (visual display) -- focused tests.
+Cyber HUD (visual display) -- focused tests.
 
 Covers the display layer added on top of the existing dashboard:
   - app/voice/conversation_state.py (new): live, bounded, thread-safe
@@ -9,13 +9,13 @@ Covers the display layer added on top of the existing dashboard:
     turns (actual transcription, actual spoken response) -- never
     invented ones.
   - app/dashboard/server.py: /api/status gains `conversation` +
-    `ai_provider`; new GET/DELETE /api/conversation; NYRA HUD served at
+    `ai_provider`; new GET/DELETE /api/conversation; Cyber HUD served at
     "/" with the original dashboard preserved at "/classic".
-  - app/dashboard/static/nyra.html: the HUD itself -- asserted to read
+  - app/dashboard/static/cyber.html: the HUD itself -- asserted to read
     real state and to contain no fake/simulated state timers.
 
 Run with:
-    pytest tests/test_nyra_hud.py -v
+    pytest tests/test_cyber_hud.py -v
 """
 from __future__ import annotations
 
@@ -33,13 +33,13 @@ from app.core.config import settings  # noqa: E402
 from app.dashboard.server import app  # noqa: E402
 from app.voice.conversation_state import (  # noqa: E402
     MAX_TURNS,
-    ROLE_NYRA,
+    ROLE_CYBER,
     ROLE_USER,
     ConversationStateHolder,
     conversation_state,
 )
 
-HUD_PATH = Path(__file__).resolve().parents[1] / "app" / "dashboard" / "static" / "nyra.html"
+HUD_PATH = Path(__file__).resolve().parents[1] / "app" / "dashboard" / "static" / "cyber.html"
 
 
 def _auth():
@@ -64,13 +64,13 @@ def _clean_conversation():
 def test_turns_record_role_and_text_in_order():
     c = ConversationStateHolder()
     c.add_user_turn("Black hole ki hunda?")
-    c.add_nyra_turn("Black hole spacetime da oh region hunda...")
+    c.add_cyber_turn("Black hole spacetime da oh region hunda...")
 
     snap = c.snapshot()
     assert snap["turn_count"] == 2
     assert snap["turns"][0]["role"] == ROLE_USER
     assert snap["turns"][0]["text"] == "Black hole ki hunda?"
-    assert snap["turns"][1]["role"] == ROLE_NYRA
+    assert snap["turns"][1]["role"] == ROLE_CYBER
     assert snap["turns"][1]["at"]  # real timestamp recorded
 
 
@@ -78,7 +78,7 @@ def test_empty_or_whitespace_turns_are_never_recorded():
     c = ConversationStateHolder()
     c.add_user_turn("")
     c.add_user_turn("   ")
-    c.add_nyra_turn(None)
+    c.add_cyber_turn(None)
     assert c.snapshot()["turn_count"] == 0
 
 
@@ -175,8 +175,8 @@ def test_run_voice_test_records_the_real_transcript_and_response():
     snap = conversation_state.snapshot()
     texts = [(t["role"], t["text"]) for t in snap["turns"]]
     assert (ROLE_USER, "Open Chrome") in texts
-    # The NYRA turn is exactly what was actually spoken.
-    assert (ROLE_NYRA, tts.spoken[0]) in texts
+    # The Cyber turn is exactly what was actually spoken.
+    assert (ROLE_CYBER, tts.spoken[0]) in texts
 
 
 def test_command_execution_is_reflected_as_a_real_verified_task():
@@ -220,7 +220,7 @@ def test_confirmation_required_command_is_shown_as_blocked_not_done(tmp_path, mo
     reset_confirmation_store()
 
 
-def test_first_wake_greeting_appears_as_a_real_nyra_turn():
+def test_first_wake_greeting_appears_as_a_real_cyber_turn():
     from app.voice.wake_service import FIRST_WAKE_GREETING, FirstWakeGreeter
 
     greeter = FirstWakeGreeter()
@@ -256,7 +256,7 @@ def test_status_includes_checks_and_wake_phrases():
     for c in body["checks"]:
         assert set(("label", "state", "ok")).issubset(c)
     assert isinstance(body["wake_phrases"], list)
-    assert any("nyra" in wp for wp in body["wake_phrases"])
+    assert any("cyber" in wp for wp in body["wake_phrases"])
 
 
 def test_checks_reflect_real_wake_and_provider_state():
@@ -293,7 +293,7 @@ def test_text_command_runs_through_the_real_secure_pipeline():
     snap = conversation_state.snapshot()
     texts = [(t["role"], t["text"]) for t in snap["turns"]]
     assert ("user", "open downloads") in texts
-    assert ("nyra", body["response"]) in texts
+    assert ("cyber", body["response"]) in texts
 
 
 def test_text_command_rejects_empty_text():
@@ -380,23 +380,23 @@ def test_conversation_can_be_cleared():
     assert conversation_state.snapshot()["turn_count"] == 0
 
 
-def test_root_is_the_only_nyra_view():
+def test_root_is_the_only_cyber_view():
     client = TestClient(app)
     assert 'id="reactorOrb"' in client.get("/").text
     avatar = client.get("/avatar-classic")
     assert avatar.status_code == 200
     assert 'id="speechPose"' in avatar.text
     assert 'href="/dashboard"' not in avatar.text
-    for previous in ("/avatar", "/dashboard", "/classic", "/static/nyra.html", "/static/index.html"):
+    for previous in ("/avatar", "/dashboard", "/classic", "/static/cyber.html", "/static/index.html"):
         response = client.get(previous, follow_redirects=False)
         assert response.status_code == 307
         assert response.headers["location"] == "/"
 
-    pose = client.get("/static/nyra-speaking.webp")
+    pose = client.get("/static/cyber-speaking.webp")
     assert pose.status_code == 200
     assert pose.headers["content-type"] == "image/webp"
 
-    asset = client.get("/static/nyra-armored-core.webp")
+    asset = client.get("/static/cyber-armored-core.webp")
     assert asset.status_code == 200
     assert asset.headers["content-type"] == "image/webp"
     assert asset.content[8:12] == b"WEBP"
@@ -431,7 +431,12 @@ def test_avatar_speech_stream_requires_auth_and_reflects_playback(monkeypatch):
         finally:
             await stream.aclose()
 
-    asyncio.run(asyncio.wait_for(verify_levels(), 2))
+    # Run on a fresh thread: in the full suite an earlier test can leave the
+    # main thread looking like it is inside a running loop, and asyncio.run()
+    # then refuses to start. The thread gives this coroutine a clean loop.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(asyncio.run, asyncio.wait_for(verify_levels(), 2)).result()
 
 
 # =====================================================================
@@ -447,7 +452,7 @@ def test_hud_requires_all_the_states_the_spec_asks_for():
     lowered = html.lower()
     for token in ("listening", "thinking", "speaking", "idle"):
         assert token in lowered
-    assert "NYRA" in html
+    assert "Cyber" in html
 
 
 def test_hud_reads_real_backend_state_not_invented_state():
@@ -516,7 +521,7 @@ def test_render_activity_never_throws_on_the_idle_state():
 
 
 def test_hud_has_no_external_network_dependencies():
-    """Offline-first, like the rest of NYRA: no CDN, no remote fonts, no
+    """Offline-first, like the rest of Cyber: no CDN, no remote fonts, no
     fetch/script/link/img pointed at a remote host. The one legitimate
     "http://" string in this file is the fixed, never-fetched SVG XML
     namespace URI (xmlns="http://www.w3.org/2000/svg"), required by the
@@ -557,7 +562,7 @@ def test_hud_needs_no_build_step():
 
 
 # =====================================================================
-# NYRA dashboard layout tests
+# Cyber dashboard layout tests
 # =====================================================================
 
 def test_hud_glass_orb_layout():
@@ -572,7 +577,7 @@ def test_hud_glass_orb_layout():
     for pid in ("pendingCard", "btnConfirmYes", "btnConfirmNo"):
         assert f'id="{pid}"' in html
     assert 'id="connectionState"' in html and 'id="voiceLockDisplay"' in html
-    assert "nyra-armored-core" not in html and "nyra_ai_core" not in html  # no static cyborg image
+    assert "cyber-armored-core" not in html and "cyber_ai_core" not in html  # no static cyborg image
 
 
 def test_hud_keeps_voice_and_files_controls():
@@ -609,7 +614,7 @@ def test_holographic_console_preferences_are_token_authenticated_and_allowlisted
     assert client.post(route, headers=_auth(), json={"theme": "url(https://example.invalid)"}).status_code == 422
     assert client.post(route, headers=_auth(), json={"theme": "amber", "reactor": "ring"}).json()["theme"] == "amber"
 
-    command, match = find_command("NYRA, make the HUD red")
+    command, match = find_command("Cyber, make the HUD red")
     assert command.name == "hud_controls"
     command.handle(match, None)
     assert client.get("/api/status", headers=_auth()).json()["hud"]["theme"] == "red"
@@ -668,7 +673,7 @@ def test_android_preview_uses_paired_device_and_token_authenticated_media(monkey
 
     png = BytesIO()
     Image.new("RGB", (16, 16), "cyan").save(png, format="PNG")
-    monkeypatch.setenv("NYRA_ANDROID_SERIAL", "paired-device")
+    monkeypatch.setenv("CYBER_ANDROID_SERIAL", "paired-device")
     monkeypatch.setattr(media.shutil, "which", lambda name: "test-adb")
     monkeypatch.setattr(media, "_directory", lambda: tmp_path)
     monkeypatch.setattr(media, "_latest", None)

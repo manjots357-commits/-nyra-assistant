@@ -5,22 +5,22 @@ diagnostic, run against the REAL wake-service dispatch logic
 now-fixed STT confidence/language pipeline (app.voice.stt.LocalWhisperSTT)
 wherever practical, so these are not purely mocked assertions:
 
-  A) "NYRA" only            -> wake detected, NO fake command generated,
-                                NYRA opens a real listening cycle and,
+  A) "Cyber" only            -> wake detected, NO fake command generated,
+                                Cyber opens a real listening cycle and,
                                 on silence, honestly says it caught nothing
                                 (never a hallucinated phrase).
-  B) "NYRA, ki haal aa?"     -> one-breath: the trailing command text is
+  B) "Cyber, ki haal aa?"     -> one-breath: the trailing command text is
                                 extracted from the SAME wake-word chunk
                                 and reaches the command pipeline directly
                                 (no second recording opened).
-  C) "NYRA" [pause] "Ki haal aa?" -> two-utterance: wake alone opens a
+  C) "Cyber" [pause] "Ki haal aa?" -> two-utterance: wake alone opens a
                                 FRESH recording, and whatever is spoken
                                 into that second recording is what
                                 reaches the command pipeline.
-  D) silence after "NYRA"   -> using the REAL faster-whisper model on a
+  D) silence after "Cyber"   -> using the REAL faster-whisper model on a
                                 genuinely silent/quiet clip: no fake
                                 transcript ("Thank you.", "ライダー", ...)
-                                is ever produced; NYRA reports catching
+                                is ever produced; Cyber reports catching
                                 nothing and returns to standby.
 
 Run with:
@@ -58,7 +58,7 @@ class _NoopTTS:
 
 
 # =====================================================================
-# SCENARIO A -- "NYRA" only: wake detected, no fake command, a real
+# SCENARIO A -- "Cyber" only: wake detected, no fake command, a real
 # listening cycle opens and (on silence) is honest about hearing nothing
 # =====================================================================
 
@@ -81,7 +81,7 @@ def test_scenario_a_bare_wake_word_opens_listening_with_no_fake_command():
         )
         calls.append(result)
 
-    provider = _FakeWakeProvider("NYRA")
+    provider = _FakeWakeProvider("Cyber")
     detected = run_wake_loop_iteration(provider, run_test_fn=fake_run_test)
 
     assert detected is True
@@ -95,7 +95,7 @@ def test_scenario_a_bare_wake_word_opens_listening_with_no_fake_command():
 
 
 # =====================================================================
-# SCENARIO B -- one-breath "NYRA, ki haal aa?": trailing text is
+# SCENARIO B -- one-breath "Cyber, ki haal aa?": trailing text is
 # extracted from the SAME wake-word chunk and reaches the command
 # pipeline directly, without opening a second recording
 # =====================================================================
@@ -114,7 +114,7 @@ def test_scenario_b_one_breath_wake_plus_command_reaches_pipeline_directly():
         if record_fn is not None:
             assert record_fn(0) == b""
 
-    provider = _FakeWakeProvider("NYRA, ki haal aa?")
+    provider = _FakeWakeProvider("Cyber, ki haal aa?")
     detected = run_wake_loop_iteration(provider, run_test_fn=fake_run_test)
 
     assert detected is True
@@ -135,7 +135,7 @@ def test_scenario_b_one_breath_variant_with_cyber_wake_word():
 
 
 # =====================================================================
-# SCENARIO C -- two-utterance "NYRA" [pause] "Ki haal aa?": wake alone
+# SCENARIO C -- two-utterance "Cyber" [pause] "Ki haal aa?": wake alone
 # opens a genuinely fresh recording, and whatever is spoken into THAT
 # recording is what reaches the command pipeline
 # =====================================================================
@@ -162,7 +162,7 @@ def test_scenario_c_two_utterance_second_utterance_reaches_pipeline():
         )
         calls.append(result)
 
-    provider = _FakeWakeProvider("NYRA")
+    provider = _FakeWakeProvider("Cyber")
     detected = run_wake_loop_iteration(provider, run_test_fn=fake_run_test)
 
     assert detected is True
@@ -171,9 +171,9 @@ def test_scenario_c_two_utterance_second_utterance_reaches_pipeline():
 
 
 # =====================================================================
-# SCENARIO D -- silence after "NYRA": using the REAL faster-whisper
+# SCENARIO D -- silence after "Cyber": using the REAL faster-whisper
 # model on genuinely silent/quiet audio, no fake transcript is ever
-# produced, and NYRA reports catching nothing rather than hallucinating
+# produced, and Cyber reports catching nothing rather than hallucinating
 # =====================================================================
 
 @pytest.fixture(scope="module")
@@ -203,7 +203,7 @@ def test_scenario_d_silent_wake_produces_no_fake_transcript_real_model(real_stt)
         )
         calls.append(result)
 
-    provider = _FakeWakeProvider("NYRA")
+    provider = _FakeWakeProvider("Cyber")
     detected = run_wake_loop_iteration(provider, run_test_fn=fake_run_test)
 
     assert detected is True
@@ -212,7 +212,7 @@ def test_scenario_d_silent_wake_produces_no_fake_transcript_real_model(real_stt)
     # The exact hallucinations from the live bug report must never appear.
     for banned in ("Thank you", "ライダー", "Thanks for watching"):
         assert banned not in result.transcript
-    # And NYRA must be honest that nothing real was heard, not silently
+    # And Cyber must be honest that nothing real was heard, not silently
     # execute a fabricated command.
     if result.transcript == "":
         assert result.response == "I didn't catch any words in that recording."
@@ -233,7 +233,7 @@ def test_scenario_d_pure_silence_never_crashes_and_never_hallucinates(real_stt):
             tts_provider=_NoopTTS(),
         )
 
-    provider = _FakeWakeProvider("NYRA")
+    provider = _FakeWakeProvider("Cyber")
     run_wake_loop_iteration(provider, run_test_fn=fake_run_test)
 
     result = result_holder["result"]

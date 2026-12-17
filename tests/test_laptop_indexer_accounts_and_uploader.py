@@ -92,7 +92,7 @@ def test_laptop_indexer(tmp_path):
     # Create mock directory structure
     d1 = tmp_path / "Documents"
     d1.mkdir()
-    (d1 / "project_notes.txt").write_text("NYRA test notes", encoding="utf-8")
+    (d1 / "project_notes.txt").write_text("Cyber test notes", encoding="utf-8")
 
     sub_proj = tmp_path / "my_project"
     sub_proj.mkdir()

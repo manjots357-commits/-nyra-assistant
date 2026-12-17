@@ -1,4 +1,4 @@
-"""Regression: NYRA must never address the user by the retired alias."""
+"""Regression: Cyber must never address the user by the retired alias."""
 import re
 
 import pytest
@@ -34,7 +34,7 @@ def test_humanize_scrubs_even_when_disabled(monkeypatch):
 
 
 def test_prompts_and_local_replies_never_use_alias_as_name():
-    for prompt in (brain.NYRA_PERSONA, SYSTEM_INSTRUCTION):
+    for prompt in (brain.CYBER_PERSONA, SYSTEM_INSTRUCTION):
         assert "Manjot" in prompt
         # The only allowed mention is the explicit "never call them ..." guardrail line.
         for line in prompt.splitlines():

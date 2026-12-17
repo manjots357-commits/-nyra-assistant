@@ -202,7 +202,201 @@ class NullYouTubeProvider(YouTubeProvider):
         return self._result()
 
 
+_YT_API = "https://www.googleapis.com/youtube/v3"
+_YT_UPLOAD = "https://www.googleapis.com/upload/youtube/v3"
+_VISIBILITIES = ("private", "unlisted", "public")
+
+
+class GoogleYouTubeProvider(YouTubeProvider):
+    """
+    Real YouTube Data API v3 adapter over plain urllib, authenticated by
+    the shared Google OAuth token (app/google/auth.py, scope
+    youtube.upload). Only chosen by get_youtube_provider() once that
+    token exists, so tests and unconfigured installs keep the Null
+    provider. Uploads default to private; delete stays refused.
+    (Videos uploaded from an unaudited API project are locked private
+    by YouTube regardless of what is requested.)
+    """
+
+    def is_configured(self) -> bool:
+        from app.google import auth
+        return auth.is_configured() and auth.has_scope(auth.YOUTUBE_UPLOAD_SCOPE)
+
+    # ------------------------------ http ------------------------------
+
+    def _request(self, method: str, url: str, body=None, headers=None,
+                 timeout: int = 60):
+        import json
+        import urllib.error
+        import urllib.request
+        from app.google import auth
+
+        hdrs = {"Authorization": f"Bearer {auth.get_valid_token()}"}
+        hdrs.update(headers or {})
+        if isinstance(body, dict):
+            body = json.dumps(body).encode("utf-8")
+            hdrs.setdefault("Content-Type", "application/json; charset=UTF-8")
+        req = urllib.request.Request(url, data=body, headers=hdrs, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read()
+                return resp.headers, (json.loads(raw) if raw else {})
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace")[:300]
+            raise RuntimeError(f"YouTube API {exc.code}: {detail}") from exc
+
+    def _error(self, action: str, exc: Exception) -> ProviderResult:
+        logger.warning("YouTube %s failed: %s", action, exc)
+        return ProviderResult(status="ERROR", message=f"YouTube {action} failed: {exc}")
+
+    def _not_connected(self) -> ProviderResult:
+        return ProviderResult(
+            status="PROVIDER_NOT_CONFIGURED",
+            message="YouTube is not connected. Run: python -m app.google.auth",
+        )
+
+    # ----------------------------- actions -----------------------------
+
+    def upload_video(self, episode: "Episode", visibility: str = "private") -> ProviderResult:
+        import json
+        import urllib.request
+
+        if not self.is_configured():
+            return self._not_connected()
+        if visibility not in _VISIBILITIES:
+            return ProviderResult(status="ERROR", message=f"Invalid visibility: {visibility}")
+        meta = prepare_youtube_metadata(episode)
+        video = Path(meta["video_path"] or "")
+        if not video.is_file():
+            return ProviderResult(status="ERROR", message=f"Video file not found: {video}")
+
+        description = meta["description"] or ""
+        if meta["hashtags"]:
+            tags_line = " ".join(
+                h if h.startswith("#") else f"#{h}" for h in meta["hashtags"]
+            )
+            description = f"{description}\n\n{tags_line}".strip()
+        resource = {
+            "snippet": {
+                "title": (meta["title"] or "Untitled")[:100],
+                "description": description[:5000],
+                "tags": meta["tags"],
+                "categoryId": "1",  # Film & Animation
+            },
+            "status": {"privacyStatus": visibility, "selfDeclaredMadeForKids": False},
+        }
+        size = video.stat().st_size
+        try:
+            headers, _ = self._request(
+                "POST",
+                f"{_YT_UPLOAD}/videos?uploadType=resumable&part=snippet,status",
+                body=resource,
+                headers={"X-Upload-Content-Type": "video/*",
+                         "X-Upload-Content-Length": str(size)},
+            )
+            location = headers.get("Location")
+            if not location:
+                raise RuntimeError("no resumable upload URL returned")
+            from app.google import auth
+            with video.open("rb") as fh:
+                req = urllib.request.Request(
+                    location, data=fh, method="PUT",
+                    headers={"Authorization": f"Bearer {auth.get_valid_token()}",
+                             "Content-Type": "video/*",
+                             "Content-Length": str(size)},
+                )
+                with urllib.request.urlopen(req, timeout=3600) as resp:
+                    result = json.loads(resp.read() or b"{}")
+        except Exception as exc:  # noqa: BLE001 - surfaced as typed ERROR
+            return self._error("upload", exc)
+
+        video_id = result.get("id", "")
+        if not video_id:
+            return ProviderResult(status="ERROR", message="YouTube upload returned no video id.")
+        data = {"video_id": video_id,
+                "url": f"https://youtu.be/{video_id}",
+                "visibility": result.get("status", {}).get("privacyStatus", visibility)}
+        if meta["thumbnail_path"]:
+            thumb = self.upload_thumbnail(video_id, meta["thumbnail_path"])
+            data["thumbnail"] = thumb.status
+        return ProviderResult(
+            status="SUCCESS",
+            message=f"Uploaded to YouTube as {data['visibility']}: {data['url']}",
+            data=data,
+        )
+
+    def upload_thumbnail(self, video_id: str, thumbnail_path: str) -> ProviderResult:
+        if not self.is_configured():
+            return self._not_connected()
+        thumb = Path(thumbnail_path or "")
+        if not thumb.is_file():
+            return ProviderResult(status="ERROR", message=f"Thumbnail not found: {thumb}")
+        ctype = "image/png" if thumb.suffix.lower() == ".png" else "image/jpeg"
+        try:
+            self._request(
+                "POST",
+                f"{_YT_UPLOAD}/thumbnails/set?videoId={video_id}",
+                body=thumb.read_bytes(), headers={"Content-Type": ctype},
+            )
+        except Exception as exc:  # noqa: BLE001
+            return self._error("thumbnail", exc)
+        return ProviderResult(status="SUCCESS", message="Thumbnail set.",
+                              data={"video_id": video_id})
+
+    def _update_snippet(self, video_id: str, **changes) -> ProviderResult:
+        if not self.is_configured():
+            return self._not_connected()
+        try:
+            _, found = self._request("GET", f"{_YT_API}/videos?part=snippet&id={video_id}")
+            items = found.get("items") or []
+            if not items:
+                return ProviderResult(status="ERROR", message=f"Video not found: {video_id}")
+            snippet = items[0]["snippet"]
+            snippet.update(changes)
+            self._request("PUT", f"{_YT_API}/videos?part=snippet",
+                          body={"id": video_id, "snippet": snippet})
+        except Exception as exc:  # noqa: BLE001
+            return self._error("update", exc)
+        return ProviderResult(status="SUCCESS", message="Video updated.",
+                              data={"video_id": video_id})
+
+    def set_title(self, video_id: str, title: str) -> ProviderResult:
+        return self._update_snippet(video_id, title=title[:100])
+
+    def set_description(self, video_id: str, description: str) -> ProviderResult:
+        return self._update_snippet(video_id, description=description[:5000])
+
+    def set_visibility(self, video_id: str, visibility: str) -> ProviderResult:
+        if not self.is_configured():
+            return self._not_connected()
+        if visibility not in _VISIBILITIES:
+            return ProviderResult(status="ERROR", message=f"Invalid visibility: {visibility}")
+        try:
+            self._request("PUT", f"{_YT_API}/videos?part=status",
+                          body={"id": video_id, "status": {"privacyStatus": visibility}})
+        except Exception as exc:  # noqa: BLE001
+            return self._error("visibility change", exc)
+        return ProviderResult(status="SUCCESS", message=f"Video is now {visibility}.",
+                              data={"video_id": video_id, "visibility": visibility})
+
+    def publish(self, video_id: str) -> ProviderResult:
+        return self.set_visibility(video_id, "public")
+
+    def delete_video(self, video_id: str) -> ProviderResult:
+        return ProviderResult(
+            status="NOT_IMPLEMENTED",
+            message="Deleting YouTube videos is intentionally not supported -- "
+                    "delete it yourself in YouTube Studio.",
+        )
+
+
 def get_youtube_provider() -> YouTubeProvider:
+    google = GoogleYouTubeProvider()
+    try:
+        if google.is_configured():
+            return google
+    except Exception:  # noqa: BLE001 - a broken token file must not break callers
+        pass
     return NullYouTubeProvider()
 
 

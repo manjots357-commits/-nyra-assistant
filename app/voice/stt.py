@@ -14,6 +14,7 @@ be added later (e.g. STT_PROVIDER=cloud) without touching call sites.
 """
 from __future__ import annotations
 
+import logging
 import re
 import time
 import threading
@@ -59,7 +60,7 @@ class STTProvider(ABC):
 
 # Vocabulary hint for command/conversation transcription (not the wake loop).
 COMMAND_STT_PROMPT = (
-    "NYRA, Chrome, VS Code, YouTube, Gmail, WhatsApp, volume, brightness, "
+    "Cyber, Chrome, VS Code, YouTube, Gmail, WhatsApp, volume, brightness, "
     "screenshot, daily briefing, email draft, Punjabi, Punglish, C drive, D drive, "
     "E drive, Desktop, Downloads, Documents, folder kholo, install, uninstall, delete"
 )
@@ -161,11 +162,11 @@ class LocalWhisperSTT(STTProvider):
         model = self._get_model()
         # None -> wake-word bias; "" (command/conversation capture) -> the
         # command vocabulary, so app and product names survive Whisper.
-        prompt = initial_prompt if initial_prompt is not None else "NYRA, Cyber."
+        prompt = initial_prompt if initial_prompt is not None else "Cyber."
         whisper_prompt = prompt if prompt else COMMAND_STT_PROMPT
-        wake_options = {"without_timestamps": True, "hotwords": "NYRA wake up, Naira wake up"} if self._wake else {}
+        wake_options = {"without_timestamps": True, "hotwords": "Cyber wake up, Saiber wake up"} if self._wake else {}
         if self._wake and initial_prompt is None:
-            # Avoid priming the decoder to output the unrelated phrase "NYRA, Cyber."
+            # Avoid priming the decoder to output the unrelated phrase "Cyber."
             whisper_prompt = None
         # Diagnostic-only audio stats (item 9: never the transcript text
         # or any secret) -- duration/sample count are safe, numeric
@@ -267,9 +268,12 @@ class LocalWhisperSTT(STTProvider):
             if re.search(r"\b(\w+)(?:[,\s]+)\1(?:[,\s]+)\1(?:[,\s]+)\1\b", text, re.IGNORECASE):
                 logger.info("Dropping hallucinated repetitive transcript: %r", text)
                 return ""
-            logger.debug(
-                "STT result: kept_segments=%d dropped_segments=%d final_transcript=%r",
-                len(kept), dropped, text,
+            # Command turns log at INFO so a dropped/empty voice turn is
+            # visible in logs; the always-on wake loop stays at DEBUG.
+            logger.log(
+                logging.DEBUG if self._wake else logging.INFO,
+                "Whisper STT (%s) result: kept_segments=%d dropped_segments=%d rms=%.4f final_transcript=%r",
+                self.model_size, len(kept), dropped, rms, text,
             )
             return text
         except Exception as exc:
@@ -284,29 +288,31 @@ class LocalWhisperSTT(STTProvider):
 # the low-confidence segments. Gemini understands spoken Punjabi well, so
 # the COMMAND audio (one short clip per turn, never the always-on wake
 # loop) is sent to Gemini and transcribed into Roman Punjabi -- the same
-# script NYRA's command patterns ("chrome khol", "camera vekh") and typed
+# script Cyber's command patterns ("chrome khol", "camera vekh") and typed
 # chat already use. If Gemini fails for any reason, the local Whisper
-# provider is used instead so NYRA never goes deaf.
+# provider is used instead so Cyber never goes deaf.
 GEMINI_STT_EMPTY_MARKER = "<EMPTY>"
 GEMINI_STT_MIN_RMS = 0.002
-GEMINI_STT_TIMEOUT_SECONDS = 4.5  # live replies take 2.5-4.9s; past that, Whisper (~1s) is faster
+GEMINI_STT_TIMEOUT_SECONDS = 8.0  # live replies take 2.5-4.9s, sometimes more; 4.5s cut off good replies
 
 # After a Gemini STT failure (quota 429, 5xx, network), skip the cloud for
 # this long and transcribe locally straight away, instead of paying the
 # failed round trip again on every utterance (the main cause of slow replies).
-GEMINI_STT_COOLDOWN_SECONDS = 120.0
+# Kept short so one slow reply does not leave Punjabi to weak local Whisper
+# for minutes: the next turn after this retries Gemini (self-healing).
+GEMINI_STT_COOLDOWN_SECONDS = 20.0
 _gemini_stt_skip_until = 0.0
 GEMINI_STT_PROMPT = (
     "Transcribe this audio strictly and ONLY as spoken. The speaker is talking to their "
-    "voice assistant named NYRA to control a Windows 11 laptop. They speak mostly Majha "
+    "voice assistant named Cyber to control a Windows 11 laptop. They speak mostly Majha "
     "Punjabi, mixed with Hindi and English tech words.\n"
     "Rules:\n"
     "- Write ONLY in Roman script (Latin letters), the way Punjabi is typed "
-    "on WhatsApp, e.g. 'nyra ki haal aa', 'chrome khol de', 'D drive kholo', "
+    "on WhatsApp, e.g. 'cyber ki haal aa', 'chrome khol de', 'D drive kholo', "
     "'downloads folder kholo', 'youtube te gaana laa'. Never use Gurmukhi or Devanagari.\n"
     "- Transcribe ONLY words actually spoken in the audio. NEVER prepend, invent, or guess "
     "extra words or wake words that were not spoken.\n"
-    "- Write the assistant's name as NYRA only when the speaker actually says it.\n"
+    "- Write the assistant's name as Cyber only when the speaker actually says it.\n"
     "- Keep English words, app names, website names, file/folder names and numbers in English.\n"
     "- Single drive letters stay as ONE capital letter followed by 'drive': 'C drive', "
     "'D drive', 'E drive' (never 'see drive', 'the drive', 'di drive', 'ee drive').\n"
@@ -509,7 +515,7 @@ def get_wake_stt_provider() -> STTProvider:
     if isinstance(provider, (GeminiSTT, ElevenLabsSTT)):
         # The wake loop transcribes a chunk every few seconds, forever --
         # it must stay local (no per-chunk cloud call, no quota burn, no
-        # network latency). Wake phrases are Latin-script names ("NYRA",
+        # network latency). Wake phrases are Latin-script names ("Cyber",
         # "Cyber") and wakeword._normalize() keeps only a-z/0-9, so the
         # Keep recognition of the configured wake phrase local.
         return LocalWhisperSTT(model_size=wake_size or settings.stt_model_size, language="en", wake=True)
@@ -535,7 +541,7 @@ def get_stt_provider() -> STTProvider:
 
 def warm_up_stt_models_in_background() -> None:
     """Load the local Whisper model(s) once, in a background thread, right
-    when NYRA starts -- so the first wake word / first command doesn't sit
+    when Cyber starts -- so the first wake word / first command doesn't sit
     waiting for a cold model load (real log, 2026-09-23: loading 'base'
     on the first command took 34s; the first wake chunk took 28s).
     Never raises; failures are only logged."""

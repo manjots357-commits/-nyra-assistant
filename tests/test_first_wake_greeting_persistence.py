@@ -8,7 +8,7 @@ Proves:
 4. Multiple wake-word aliases -> greeting still only once.
 5. Conversation turns -> no greeting.
 6. Exit conversation -> next wake does NOT greet again.
-7. A fresh NYRA process/session -> greeting becomes available again.
+7. A fresh Cyber process/session -> greeting becomes available again.
 8. Greeter is not recreated on every wake loop iteration.
 
 Run with:
@@ -129,9 +129,9 @@ def test_first_wake_greets_once_second_and_third_do_not(monkeypatch):
 # =====================================================================
 
 @pytest.mark.parametrize("aliases", [
-    ["Nyra", "Hey Nyra", "Nyra wake up"],
     ["Cyber", "Hey Cyber", "Cyber wake up"],
-    ["Hey Nyra", "Cyber", "Nyra"],
+    ["Cyber", "Hey Cyber", "Cyber wake up"],
+    ["Hey Cyber", "Cyber", "Cyber"],
 ])
 def test_multiple_wake_word_aliases_greet_only_once(aliases, monkeypatch):
     tts = FakeTTS()
@@ -246,10 +246,10 @@ def test_exit_conversation_and_next_wake_does_not_greet_again(monkeypatch):
 
 
 # =====================================================================
-# 7. A fresh NYRA process/session -> greeting becomes available again
+# 7. A fresh Cyber process/session -> greeting becomes available again
 # =====================================================================
 
-def test_fresh_nyra_process_session_restores_greeting():
+def test_fresh_cyber_process_session_restores_greeting():
     tts1 = FakeTTS()
     greeter1 = FirstWakeGreeter()
     greeter1.maybe_greet(tts_provider_factory=lambda: tts1)

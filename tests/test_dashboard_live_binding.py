@@ -33,7 +33,7 @@ def test_dashboard_server_binds_and_serves_live_http_request(set_setting):
         with urllib.request.urlopen(req, timeout=5.0) as resp:
             assert resp.status == 200
             content = resp.read().decode("utf-8")
-            assert "NYRA" in content
+            assert "Cyber" in content
             assert "AI ASSISTANT" in content.upper()
 
         # Check classic endpoint
@@ -50,28 +50,28 @@ def test_dashboard_server_binds_and_serves_live_http_request(set_setting):
         server.stop()
 
 
-def test_wake_aliases_include_ida_ada_aida_and_match_verify_intent():
-    for alias in ("ida", "ada", "aida"):
+def test_wake_aliases_include_saiber_siber_cypher_and_match_verify_intent():
+    for alias in ("saiber", "siber", "cypher"):
         assert alias in ww.NAME_VARIANTS
 
-    phrases = ["nyra wake up"]
+    phrases = ["cyber wake up"]
 
     # "<alias> verify my voice" triggers immediate verification match
-    assert ww.phrase_detected("Ida, verify my voice.", phrases) is True
-    assert ww.phrase_detected("ida verify my voice", phrases) is True
-    assert ww.phrase_detected("Ada, verify my voice.", phrases) is True
-    assert ww.phrase_detected("Aida, verify my voice.", phrases) is True
-    assert ww.phrase_detected("NYRA, verify my voice.", phrases) is True
+    assert ww.phrase_detected("Saiber, verify my voice.", phrases) is True
+    assert ww.phrase_detected("saiber verify my voice", phrases) is True
+    assert ww.phrase_detected("Siber, verify my voice.", phrases) is True
+    assert ww.phrase_detected("Cypher, verify my voice.", phrases) is True
+    assert ww.phrase_detected("Cyber, verify my voice.", phrases) is True
 
     # Standalone aliases without wake up or verify do NOT match
-    assert ww.phrase_detected("ida", phrases) is False
-    assert ww.phrase_detected("ada", phrases) is False
-    assert ww.phrase_detected("aida", phrases) is False
+    assert ww.phrase_detected("saiber", phrases) is False
+    assert ww.phrase_detected("siber", phrases) is False
+    assert ww.phrase_detected("cypher", phrases) is False
 
     # Standalone "verify my voice" without any alias does NOT match
     assert ww.phrase_detected("verify my voice", phrases) is False
 
     # Full wake up phrases still match
-    assert ww.phrase_detected("ida wake up", phrases) is True
-    assert ww.phrase_detected("ada wake up", phrases) is True
-    assert ww.phrase_detected("aida wake up", phrases) is True
+    assert ww.phrase_detected("saiber wake up", phrases) is True
+    assert ww.phrase_detected("siber wake up", phrases) is True
+    assert ww.phrase_detected("cypher wake up", phrases) is True

@@ -258,9 +258,11 @@ def test_unlocked_mic_55s_window_and_direct_command():
 
     assert mock_rec.called
     args, kwargs = mock_rec.call_args
-    assert args[0] == 5.5
+    # Window grew from 5.5s/700ms to 12s/1200ms so a short pause no longer
+    # cuts a full command off (see test_unlocked_mic_flow.py).
+    assert args[0] == 12.0
     assert kwargs["dynamic"] is True
-    assert kwargs["silence_timeout_ms"] == 700
+    assert kwargs["silence_timeout_ms"] == 1200
     assert kwargs["initial_timeout_s"] == 1.5
     assert matched is True
     assert provider.last_transcript == "calculator kholo"

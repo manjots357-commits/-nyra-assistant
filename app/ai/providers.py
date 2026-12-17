@@ -1,5 +1,5 @@
 """
-Phase 2: Unified Multi-Model Provider Architecture for NYRA.
+Phase 2: Unified Multi-Model Provider Architecture for Cyber.
 
 Provides a clean, provider-independent LLM layer for:
 - Anthropic Claude
@@ -66,7 +66,7 @@ GEMINI_FALLBACK_MODELS: tuple[str, ...] = ("gemini-2.5-flash", "gemini-2.0-flash
 # cooldown so a model that just 429/503'd is skipped instead of retried every turn.
 GEMINI_SDK_TIMEOUT_SECONDS = 10.0  # API rejects deadlines under 10s
 GEMINI_COOLDOWN_SECONDS = 60.0
-GEMINI_USE_SDK = os.getenv("NYRA_GEMINI_SDK", "1") != "0"
+GEMINI_USE_SDK = os.getenv("CYBER_GEMINI_SDK", "1") != "0"
 # Primary SDK fallback chain: gemini-3.8-flash immediately backs up
 # gemini-3.5-flash-lite before older fallback models are attempted.
 GEMINI_SDK_PRIMARY_FALLBACKS: tuple[str, ...] = ("gemini-3.8-flash",)
@@ -241,7 +241,7 @@ class ClaudeProvider(LLMProvider):
         messages: list[dict] = []
         if context:
             for turn in context:
-                role = "assistant" if turn.get("role") in ("nyra", "assistant") else "user"
+                role = "assistant" if turn.get("role") in ("cyber", "assistant") else "user"
                 content = (turn.get("text") or turn.get("content") or "").strip()
                 if content:
                     messages.append({"role": role, "content": content})
@@ -370,7 +370,7 @@ class OpenAIProvider(LLMProvider):
 
         if context:
             for turn in context:
-                role = "assistant" if turn.get("role") in ("nyra", "assistant") else "user"
+                role = "assistant" if turn.get("role") in ("cyber", "assistant") else "user"
                 content = (turn.get("text") or turn.get("content") or "").strip()
                 if content:
                     messages.append({"role": role, "content": content})
@@ -514,7 +514,7 @@ class GeminiProvider(LLMProvider):
 
         contents: list[dict] = []
         for turn in context or []:
-            role = "model" if turn.get("role") in ("nyra", "assistant", "model") else "user"
+            role = "model" if turn.get("role") in ("cyber", "assistant", "model") else "user"
             text = (turn.get("text") or turn.get("content") or "").strip()
             if text:
                 contents.append({"role": role, "parts": [{"text": text}]})
@@ -606,7 +606,7 @@ class GeminiProvider(LLMProvider):
         contents: list[dict] = []
         if context:
             for turn in context:
-                role = "model" if turn.get("role") in ("nyra", "assistant", "model") else "user"
+                role = "model" if turn.get("role") in ("cyber", "assistant", "model") else "user"
                 content = (turn.get("text") or turn.get("content") or "").strip()
                 if content:
                     contents.append({"role": role, "parts": [{"text": content}]})
@@ -650,7 +650,7 @@ class GeminiProvider(LLMProvider):
 
             # One overall deadline for the whole fallback chain: a slow/failing
             # Gemini must not cost AI_TIMEOUT_SECONDS once PER model before
-            # NYRA falls back to her local reply.
+            # Cyber falls back to her local reply.
             remaining = self.timeout - (time.perf_counter() - start_time)
             if idx > 0 and remaining < 1.0:
                 logger.info("Gemini fallback chain out of time budget (%.1fs); giving up.", self.timeout)
@@ -827,7 +827,7 @@ class ProviderManager:
         system_instruction = with_current_datetime(system_instruction)
         candidate_names = order or [
             p.strip().lower()
-            for p in settings.nyra_default_provider_order.split(",")
+            for p in settings.cyber_default_provider_order.split(",")
             if p.strip()
         ]
 
@@ -925,7 +925,7 @@ class ProviderManager:
             "configured_providers": active_configured,
             "default_order": [
                 p.strip().lower()
-                for p in settings.nyra_default_provider_order.split(",")
+                for p in settings.cyber_default_provider_order.split(",")
                 if p.strip()
             ],
             "providers": provider_info,
@@ -933,7 +933,7 @@ class ProviderManager:
 
 
 def create_default_provider_manager() -> ProviderManager:
-    """Instantiates and registers standard NYRA multi-model providers."""
+    """Instantiates and registers standard Cyber multi-model providers."""
     manager = ProviderManager()
     manager.register_provider(ClaudeProvider())
     manager.register_provider(OpenAIProvider())

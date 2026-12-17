@@ -110,6 +110,20 @@ class ConfirmationStore:
                 self._pending = None
             return self._pending
 
+    def consume(self, *, expected_id: str | None = None) -> PendingConfirmation | None:
+        """Claim the current approval once; a mismatched ID leaves it untouched."""
+        with self._lock:
+            pending = self._pending
+            if pending is None:
+                return None
+            if pending.is_expired():
+                self._pending = None
+                return None
+            if expected_id is not None and pending.id != expected_id:
+                return None
+            self._pending = None
+            return pending
+
     def clear(self) -> None:
         with self._lock:
             self._pending = None

@@ -3,13 +3,13 @@ Tests for wake-word ambiguity handling, consecutive-ambiguity auto-exit,
 and STT initial_prompt separation between wake-detection and conversation turns.
 
 Requirements:
-1. Bare wake-word transcripts ("nyra", "cyber", "maira", "unaira", "myra", "naira",
-   "hey nyra", "hey cyber") alone during a conversation turn route to AMBIGUOUS,
+1. Bare wake-word transcripts ("cyber", "cyber", "saiber", "siber", "syber", "cyber",
+   "hey cyber", "hey cyber") alone during a conversation turn route to AMBIGUOUS,
    never CONVERSATION.
 2. 2 consecutive AMBIGUOUS / low-signal turns end the session, speak SILENCE_AUTO_EXIT_REPLY,
    and return cleanly to VoiceState.STANDBY.
 3. Wake-word chunk transcription (WhisperWakeWordProvider.listen_once) retains the
-   biased initial_prompt="NYRA, Cyber.", while conversation turns (run_conversation_turn,
+   biased initial_prompt="Cyber, Cyber.", while conversation turns (run_conversation_turn,
    run_first_wake_turn) use initial_prompt="" (no bias).
 """
 from __future__ import annotations
@@ -106,21 +106,21 @@ def _turn(transcript, session=None, ctx=None, tts=None, stt=None):
 # =====================================================================
 
 @pytest.mark.parametrize("bare_word", [
-    "nyra",
     "cyber",
-    "maira",
-    "unaira",
-    "myra",
-    "naira",
-    "hey nyra",
+    "cyber",
+    "saiber",
+    "siber",
+    "syber",
+    "cyber",
     "hey cyber",
-    "Nyra",
+    "hey cyber",
+    "Cyber",
     "CYBER",
-    "Maira.",
-    "Unaira!",
-    "Myra?",
-    "  naira  ",
-    "Hey Nyra.",
+    "Saiber.",
+    "Siber!",
+    "Syber?",
+    "  cyber  ",
+    "Hey Cyber.",
     "Hey Cyber!",
 ])
 def test_bare_wake_words_classified_as_ambiguous(bare_word):
@@ -130,14 +130,14 @@ def test_bare_wake_words_classified_as_ambiguous(bare_word):
 
 
 def test_bare_wake_words_are_in_ambiguous_transcripts_set():
-    required_words = {"nyra", "cyber", "maira", "unaira", "myra", "naira", "hey nyra", "hey cyber"}
+    required_words = {"cyber", "cyber", "saiber", "siber", "syber", "cyber", "hey cyber", "hey cyber"}
     assert required_words.issubset(AMBIGUOUS_TRANSCRIPTS)
 
 
 @pytest.mark.parametrize("cmd", [
-    "nyra open chrome",
     "cyber open chrome",
-    "nyra chrome kholo",
+    "cyber open chrome",
+    "cyber chrome kholo",
     "cyber youtube kholo",
 ])
 def test_commands_with_wake_words_still_classified_as_command(cmd):
@@ -146,12 +146,12 @@ def test_commands_with_wake_words_still_classified_as_command(cmd):
 
 
 @pytest.mark.parametrize("phrase", [
-    "tell me about nyra",
-    "who is nyra",
+    "tell me about cyber",
+    "who is cyber",
     "what does cyber mean",
 ])
 def test_sentences_containing_wake_words_route_to_conversation(phrase):
-    """Full natural questions that mention NYRA or Cyber in context route to CONVERSATION."""
+    """Full natural questions that mention Cyber or Cyber in context route to CONVERSATION."""
     assert classify_intent(phrase) is ConversationIntent.CONVERSATION
 
 
@@ -165,7 +165,7 @@ def test_single_ambiguous_turn_keeps_session_active():
     session.start()
     tts = FakeTTS()
 
-    still, tts, ctx, session, _ = _turn("nyra", session=session, tts=tts)
+    still, tts, ctx, session, _ = _turn("cyber", session=session, tts=tts)
 
     assert still is True
     assert session.is_active() is True
@@ -176,14 +176,14 @@ def test_single_ambiguous_turn_keeps_session_active():
 
 
 def test_two_consecutive_ambiguous_turns_end_session_and_return_to_standby():
-    """After 2 consecutive ambiguous/silent turns, NYRA auto-exits to STANDBY
+    """After 2 consecutive ambiguous/silent turns, Cyber auto-exits to STANDBY
     with SILENCE_AUTO_EXIT_REPLY."""
     session = ConversationSession()
     session.start()
     tts = FakeTTS()
 
     # Turn 1: ambiguous
-    still_1, tts, _, session, _ = _turn("nyra", session=session, tts=tts)
+    still_1, tts, _, session, _ = _turn("cyber", session=session, tts=tts)
     assert still_1 is True
     assert session.is_active() is True
     assert session.consecutive_ambiguous == 1
@@ -216,7 +216,7 @@ def test_valid_command_resets_consecutive_ambiguous_counter():
     assert ctx.opened_apps == ["chrome"]
 
     # Turn 3: ambiguous again -> count becomes 1 (not 2, does NOT exit)
-    still_3, tts, _, session, _ = _turn("naira", session=session, tts=tts)
+    still_3, tts, _, session, _ = _turn("cyber", session=session, tts=tts)
     assert still_3 is True
     assert session.is_active() is True
     assert session.consecutive_ambiguous == 1
@@ -237,7 +237,7 @@ def test_valid_conversation_turn_resets_consecutive_ambiguous_counter():
     tts = FakeTTS()
 
     # Turn 1: ambiguous
-    _turn("maira", session=session, tts=tts)
+    _turn("saiber", session=session, tts=tts)
     assert session.consecutive_ambiguous == 1
 
     # Turn 2: conversation
@@ -246,7 +246,7 @@ def test_valid_conversation_turn_resets_consecutive_ambiguous_counter():
     assert session.is_active() is True
 
     # Turn 3: ambiguous
-    _turn("unaira", session=session, tts=tts)
+    _turn("siber", session=session, tts=tts)
     assert session.consecutive_ambiguous == 1
     assert session.is_active() is True
 
@@ -257,7 +257,7 @@ def test_valid_conversation_turn_resets_consecutive_ambiguous_counter():
 
 def test_conversation_turn_passes_empty_initial_prompt_to_stt():
     """run_conversation_turn must pass initial_prompt='' to STT to avoid
-    Whisper biasing towards 'NYRA, Cyber.' during user conversation."""
+    Whisper biasing towards 'Cyber, Cyber.' during user conversation."""
     stt = FakeSTTWithPromptRecording(transcript="What is a black hole?")
     still, tts, ctx, session, _ = _turn("What is a black hole?", stt=stt)
     assert "" in stt.recorded_prompts
@@ -277,7 +277,7 @@ def test_first_wake_turn_passes_empty_initial_prompt_to_stt():
 
 def test_local_whisper_stt_uses_biased_prompt_by_default_and_none_when_empty():
     """LocalWhisperSTT.transcribe:
-    - initial_prompt=None (default) -> whisper_prompt='NYRA, Cyber.'
+    - initial_prompt=None (default) -> whisper_prompt='Cyber, Cyber.'
     - initial_prompt='' -> COMMAND_STT_PROMPT (command vocabulary)
     """
     stt = LocalWhisperSTT(model_size="base")
@@ -291,12 +291,12 @@ def test_local_whisper_stt_uses_biased_prompt_by_default_and_none_when_empty():
     # 1. Default (called by wake-word detection)
     stt.transcribe(audio)
     _, kwargs1 = mock_model.transcribe.call_args
-    assert kwargs1.get("initial_prompt") == "NYRA, Cyber."
+    assert kwargs1.get("initial_prompt") == "Cyber."
 
     # 2. Explicit None (also wake detection)
     stt.transcribe(audio, initial_prompt=None)
     _, kwargs2 = mock_model.transcribe.call_args
-    assert kwargs2.get("initial_prompt") == "NYRA, Cyber."
+    assert kwargs2.get("initial_prompt") == "Cyber."
 
     # 3. Empty string (called by conversation turn)
     stt.transcribe(audio, initial_prompt="")
@@ -309,7 +309,7 @@ def test_local_whisper_stt_uses_biased_prompt_by_default_and_none_when_empty():
 def test_wakeword_provider_calls_stt_transcribe_with_default_biased_prompt():
     """WhisperWakeWordProvider.listen_once calls stt.transcribe(window) without
     overriding initial_prompt, ensuring the wake-word bias is preserved."""
-    fake_stt = FakeSTTWithPromptRecording(transcript="nyra wake up")
+    fake_stt = FakeSTTWithPromptRecording(transcript="cyber wake up")
 
     import numpy as np
     fake_chunk = np.zeros(48000, dtype=np.float32)
@@ -322,5 +322,5 @@ def test_wakeword_provider_calls_stt_transcribe_with_default_biased_prompt():
     detected = provider.listen_once()
 
     assert detected is True
-    # The recorded prompt should be None (defaulting to "NYRA, Cyber." inside transcribe)
+    # The recorded prompt should be None (defaulting to "Cyber, Cyber." inside transcribe)
     assert fake_stt.recorded_prompts == [None]

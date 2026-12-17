@@ -1,5 +1,5 @@
 name: Bug Report
-description: Create a report to help us improve NYRA ASSISTANT
+description: Create a report to help us improve Cyber ASSISTANT
 title: "[BUG]: "
 labels: ["bug"]
 body:
@@ -23,7 +23,7 @@ body:
       description: What steps led to the issue?
       placeholder: |
         1. Run 'python main.py'
-        2. Speak wake word 'nyra wake up'
+        2. Speak wake word 'cyber wake up'
         3. Give voice command '...'
         4. See error...
     validations:

@@ -35,7 +35,7 @@ def test_clean_text_for_speech_preserves_full_folder_listing():
         "ਹਾਂਜੀ ਮਨਜੋਤ ਜੀ, ਤੁਹਾਡੇ PC ਦੇ E ਡਰਾਈਵ / ਫੋਲਡਰ ਵਿੱਚ ਕੁੱਲ 15 ਆਈਟਮਾਂ ਮੌਜੂਦ ਹਨ। "
         "ਮੁੱਖ ਫੋਲਡਰ ਅਤੇ ਫਾਈਲਾਂ ਹਨ: 1. api (ਫੋਲਡਰ), 2. BUILDER CRUSOR (ਫੋਲਡਰ), 3. claude (ਫੋਲਡਰ), "
         "4. CRYPTO (ਫੋਲਡਰ), 5. CYBER SINGH (ਫੋਲਡਰ), 6. cyber vr chat (ਫੋਲਡਰ), 7. FEVER AND PROMPTBASE (ਫੋਲਡਰ), "
-        "8. gemini corses (ਫੋਲਡਰ), 9. kiran mobile phone (ਫੋਲਡਰ), 10. NYRA SOCIAL OPERATOR (ਫੋਲਡਰ)। "
+        "8. gemini corses (ਫੋਲਡਰ), 9. kiran mobile phone (ਫੋਲਡਰ), 10. Cyber SOCIAL OPERATOR (ਫੋਲਡਰ)। "
         "ਜੇਕਰ ਤੁਸੀਂ ਕਹੋ ਤਾਂ ਮੈਂ ਇਹਨਾਂ ਵਿੱਚੋਂ ਕੋਈ ਵੀ ਫੋਲਡਰ ਜਾਂ ਫਾਈਲ ਸਕ੍ਰੀਨ 'ਤੇ ਖੋਲ੍ਹ ਸਕਦੀ ਹਾਂ।"
     )
 
@@ -45,7 +45,7 @@ def test_clean_text_for_speech_preserves_full_folder_listing():
     assert "2. BUILDER CRUSOR" in cleaned
     assert "5. CYBER SINGH" in cleaned
     assert "7. FEVER AND PROMPTBASE" in cleaned
-    assert "10. NYRA SOCIAL OPERATOR" in cleaned
+    assert "10. Cyber SOCIAL OPERATOR" in cleaned
     assert "ਕੁੱਲ 15 ਆਈਟਮਾਂ ਮੌਜੂਦ ਹਨ" in cleaned
     assert SINGLE_PASS_MAX_CHARS >= 1100
 
@@ -80,14 +80,14 @@ def test_playback_controller_has_1_5s_cooldown():
 
 
 def test_self_echo_loop_detection_and_blocking():
-    """Verify acoustic and Wispr Flow echoes of NYRA's own speech are suppressed."""
-    # Scenario A: NYRA spoke character prompt, mic heard "Is a six-three, one hundred"
+    """Verify acoustic and Wispr Flow echoes of Cyber's own speech are suppressed."""
+    # Scenario A: Cyber spoke character prompt, mic heard "Is a six-three, one hundred"
     record_assistant_reply(
         "Cyber Singh is a 6'3\" (190 cm), broad-shouldered, powerfully athletic Sikh futuristic superhero..."
     )
     assert is_self_echo("Is a six-three, one hundred") is True
 
-    # Scenario B: NYRA spoke Instagram accounts, Wispr typed Hindi echo
+    # Scenario B: Cyber spoke Instagram accounts, Wispr typed Hindi echo
     record_assistant_reply(
         "ਮਨਜੋਤ ਜੀ, ਤੁਹਾਡੇ Instagram ਦੇ ਕੁੱਲ 2 ਅਧਿਕਾਰਤ ਅਕਾਊਂਟਸ ਹਨ: 1. @cyber_singh.official — Cyber Singh Official..."
     )

@@ -180,8 +180,8 @@ def test_phase26_registry_summarize_range(isolated_knowledge_base):
 
 def test_phase26_accounts_metadata_never_leaks_secrets():
     meta = get_connected_accounts_metadata()
-    assert meta["website"]["url"] == "https://cybersingh.in"
-    assert meta["youtube"]["handle"] == "@cybersinghai"
+    assert meta["domain"]["url"] == "https://cybersingh.in"
+    assert any(ch.get("handle") == "@cybersinghai" for ch in meta["social"]["youtube"])
     assert "api_key" not in meta
     assert "password" not in meta
     assert "token" not in meta
@@ -233,7 +233,11 @@ def test_phase26_search_armor_reference(isolated_knowledge_base):
     assert result.found is True
     assert result.category == "library"
     assert result.resource_type == "character_reference"
-    assert "Nanotech chestplate" in result.message
+    # Plain lookups now get a concise Gurmukhi summary; the raw armor
+    # prompt detail is only returned when a "prompt" is asked for.
+    assert "cybersingh.in" in result.message
+    prompt_result = search.search("Cyber Singh armor prompt")
+    assert "Nanotech chestplate" in prompt_result.message
 
 
 def test_phase26_search_website_page(isolated_knowledge_base):

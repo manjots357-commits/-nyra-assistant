@@ -324,7 +324,7 @@ def test_api_command_routes_exit_phrases():
     session = get_conversation_session()
     session.start()
 
-    r = client.post("/api/command", headers=_auth(), json={"text": "bye nyra"})
+    r = client.post("/api/command", headers=_auth(), json={"text": "bye cyber"})
     assert r.status_code == 200
     assert r.json()["response"] == EXIT_REPLY
     assert session.is_active() is False

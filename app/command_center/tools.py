@@ -878,7 +878,7 @@ def voice_approve_platform_publish(episode_number: int, platform: "str | None" =
 
     from app.ai.orchestrator import resolve_pending_confirmation
 
-    result = resolve_pending_confirmation(confirmed=True)
+    result = resolve_pending_confirmation(confirmed=True, expected_id=pending.id)
     return result.response if result.ok else result.error
 
 
@@ -911,7 +911,7 @@ def voice_cancel_platform_publish(episode_number: int, platform: "str | None" = 
 
     from app.ai.orchestrator import resolve_pending_confirmation
 
-    result = resolve_pending_confirmation(confirmed=False)
+    result = resolve_pending_confirmation(confirmed=False, expected_id=pending.id)
     return result.response if result.ok else result.error
 
 

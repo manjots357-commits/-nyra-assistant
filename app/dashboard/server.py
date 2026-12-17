@@ -8,9 +8,11 @@ Security notes (Phase 1 scope):
   either as an "Authorization: Bearer <token>" header or a "token" query
   param (used by the browser UI, which stores it in memory only).
 - The token is generated fresh per run if CYBER_DASHBOARD_TOKEN is not
-  set in .env, and is printed once to the console/log at startup.
+  set in .env and may be shown in an interactive startup console.
 """
 from __future__ import annotations
+
+import secrets
 
 import asyncio
 import mimetypes
@@ -65,14 +67,13 @@ async def lifespan(_app: FastAPI):
     init_db()
     log_activity("system", "CYBER AI dashboard started", level="info")
     logger.info("CYBER AI dashboard starting on %s:%s", settings.host, settings.port)
-    logger.info("Dashboard token (keep private): %s", settings.dashboard_token)
 
     # Launch background services in a separate daemon thread so Uvicorn binds
     # to the socket and accepts HTTP connections immediately without blocking.
     def _start_background_services():
         if settings.wake_word_autostart:
             try:
-                # Load Whisper before the first "Naira wake up" (live run
+                # Load Whisper before the first "Cyber wake up" (live run
                 # 2026-11-30: a cold 'tiny' load swallowed the first wake phrase).
                 from app.voice.stt import warm_up_stt_models_in_background
 
@@ -94,7 +95,7 @@ async def lifespan(_app: FastAPI):
             except Exception as exc:
                 logger.warning("Telegram bot autostart failed (dashboard still running): %s", exc)
 
-    threading.Thread(target=_start_background_services, daemon=True, name="nyra-bg-services").start()
+    threading.Thread(target=_start_background_services, daemon=True, name="cyber-bg-services").start()
 
     yield
 
@@ -122,9 +123,7 @@ def _check_token(request: Request) -> None:
     token = ""
     if auth.lower().startswith("bearer "):
         token = auth[7:].strip()
-    if not token:
-        token = request.query_params.get("token", "")
-    if token != settings.dashboard_token:
+    if not token or not secrets.compare_digest(token.encode(), settings.dashboard_token.encode()):
         raise HTTPException(status_code=401, detail="Invalid or missing dashboard token.")
 
 
@@ -152,7 +151,7 @@ def _status_payload() -> dict:
             "image": settings.image_provider.lower() == "gemini" and get_image_provider().is_configured(),
             "android": android_ready(),
         },
-        # True while NYRA's last reply was "didn't understand" -- lets the
+        # True while Cyber's last reply was "didn't understand" -- lets the
         # HUD orb show red for "not understood" from real backend state.
         "not_understood": _was_not_understood(voice),
         "microphone": "ACTIVE" if mic_active else "OFF",
@@ -366,7 +365,7 @@ async def voice_test(request: Request) -> dict:
 @app.post("/api/voice/interrupt")
 async def voice_interrupt(request: Request) -> dict:
     """
-    Stops active NYRA speech playback immediately and resets voice state to LISTENING.
+    Stops active Cyber speech playback immediately and resets voice state to LISTENING.
     """
     _check_token(request)
     from app.core.playback_controller import get_playback_controller
@@ -447,7 +446,7 @@ async def voice_sound_check(request: Request) -> dict:
     player = get_playback_controller()
     if player.is_playing() or voice_state.snapshot()["state"] not in ("STANDBY", "CONVERSATION"):
         raise HTTPException(status_code=409, detail="Wait for the current voice turn to finish.")
-    player.speak_async("ਹਾਂ ਜੀ, ਇਹ ਨਾਇਰਾ ਦੀ ਆਵਾਜ਼ ਦਾ ਟੈਸਟ ਹੈ।")
+    player.speak_async("ਹਾਂ ਜੀ, ਇਹ ਸਾਈਬਰ ਦੀ ਆਵਾਜ਼ ਦਾ ਟੈਸਟ ਹੈ।")
     return {"ok": True}
 
 
@@ -484,6 +483,7 @@ async def avatar_media(image_id: str, request: Request) -> FileResponse:
 
 class CommandRequest(BaseModel):
     text: str
+    confirmation_id: str | None = None
 
 
 DUPLICATE_COMMAND_WINDOW_SECONDS = 3.0
@@ -510,6 +510,8 @@ async def run_text_command(request: Request, body: CommandRequest) -> dict:
     text = (body.text or "").strip()
     if not text:
         raise HTTPException(status_code=422, detail="No text given.")
+    if body.confirmation_id is not None and (not body.confirmation_id or text.casefold() not in {"yes", "no"}):
+        raise HTTPException(status_code=422, detail="Expected a pending approval and a yes/no decision.")
 
     from app.voice.echo_guard import is_self_echo, record_assistant_reply
     if is_self_echo(text):
@@ -519,7 +521,7 @@ async def run_text_command(request: Request, body: CommandRequest) -> dict:
     # Same text again within a few seconds (double-click, Wispr Flow + HUD
     # both posting, a reconnecting page) -> answer once, not twice.
     global _last_command
-    key, now = text.casefold(), time.monotonic()
+    key, now = (body.confirmation_id or "") + ":" + text.casefold(), time.monotonic()
     if _last_command[0] == key and now - _last_command[1] < DUPLICATE_COMMAND_WINDOW_SECONDS:
         logger.info("Ignored duplicate command within %.0fs: %r", DUPLICATE_COMMAND_WINDOW_SECONDS, text)
         return {"ok": True, "response": "", "duplicate_suppressed": True}
@@ -542,6 +544,14 @@ async def run_text_command(request: Request, body: CommandRequest) -> dict:
 
     if gate_reply is not None:
         response = gate_reply
+    elif body.confirmation_id is not None:
+        from app.ai.orchestrator import resolve_pending_confirmation
+        result = await asyncio.to_thread(
+            resolve_pending_confirmation, text.casefold() == "yes", expected_id=body.confirmation_id
+        )
+        if not result.ok:
+            raise HTTPException(status_code=409, detail=result.error)
+        response = result.response
     elif intent is ConversationIntent.COMMAND:
         response = await asyncio.to_thread(_build_response, text, command_context=default_context())
     elif intent is ConversationIntent.EXIT:
@@ -558,12 +568,12 @@ async def run_text_command(request: Request, body: CommandRequest) -> dict:
             session = get_conversation_session()
             session.add_turn("user", text)
             response = build_conversational_reply(text, session)
-            session.add_turn("nyra", response)
+            session.add_turn("cyber", response)
 
-    conversation_state.add_nyra_turn(response)
+    conversation_state.add_cyber_turn(response)
     record_assistant_reply(response)
 
-    # Dispatches TTS audio playback asynchronously so NYRA speaks aloud immediately
+    # Dispatches TTS audio playback asynchronously so Cyber speaks aloud immediately
     if response and response.strip():
         try:
             from app.core.playback_controller import get_playback_controller
@@ -598,8 +608,8 @@ async def wakeword_stop(request: Request) -> dict:
 @app.get("/api/confirmation/pending")
 async def confirmation_pending(request: Request) -> dict:
     """Read-only: the action awaiting a yes/no (e.g. a drafted email), so the
-    HUD can show a preview card. Resolving still goes through the normal
-    "yes"/"no" command pipeline (POST /api/command) -- nothing new can send."""
+    HUD can show a preview card. POST /api/command resolves that exact ID
+    through the same approval store used for spoken decisions."""
     _check_token(request)
     from app.google.drafting import get_draft_preview
     from app.security.confirmation import PENDING_CONFIRMATION_TTL_SECONDS, get_confirmation_store
@@ -650,7 +660,7 @@ async def clear_activity_log(request: Request) -> dict:
 @app.get("/dashboard", include_in_schema=False)
 @app.get("/classic", include_in_schema=False)
 @app.get("/avatar", include_in_schema=False)
-@app.get("/static/nyra.html", include_in_schema=False)
+@app.get("/static/cyber.html", include_in_schema=False)
 @app.get("/static/index.html", include_in_schema=False)
 async def legacy_screen() -> RedirectResponse:
     return RedirectResponse("/", headers={"Cache-Control": "no-cache"})
@@ -672,11 +682,11 @@ async def avatar_page() -> FileResponse:
 
 
 @app.get("/")
-@app.get("/nyra", include_in_schema=False)
-async def nyra_glass_page() -> FileResponse:
-    """NYRA's main screen: glassmorphism orb UI (static/nyra.html). Inline script/style, same-origin only."""
+@app.get("/cyber", include_in_schema=False)
+async def cyber_glass_page() -> FileResponse:
+    """Cyber's main screen: glassmorphism orb UI (static/cyber.html). Inline script/style, same-origin only."""
     return FileResponse(
-        STATIC_DIR / "nyra.html",
+        STATIC_DIR / "cyber.html",
         headers={
             "Cache-Control": "no-cache",
             "Content-Security-Policy": (
@@ -693,11 +703,11 @@ async def nyra_glass_page() -> FileResponse:
 @app.get("/api/avatar/3d-assets")
 async def avatar_3d_assets() -> dict:
     """Public: which optional 3D avatar files exist (lets the HUD skip 404 probes)."""
-    model = STATIC_DIR / "nyra_3d.glb"
+    model = STATIC_DIR / "cyber_3d.glb"
     has_model = model.is_file() and model.stat().st_size > 0
     return {
         "model": has_model,
-        "model_url": "/static/nyra_3d.glb" if has_model else "",
+        "model_url": "/static/cyber_3d.glb" if has_model else "",
         "three_local": (STATIC_DIR / "vendor" / "three" / "build" / "three.module.js").is_file()
         and (STATIC_DIR / "vendor" / "three" / "examples" / "jsm" / "loaders" / "GLTFLoader.js").is_file(),
     }
@@ -705,13 +715,8 @@ async def avatar_3d_assets() -> dict:
 
 @app.get("/api/token-hint")
 async def token_hint() -> JSONResponse:
-    """
-    Local-only convenience: lets the dashboard page fetch the token on
-    first load WITHOUT exposing it over any non-loopback interface.
-    Refuses to answer unless the request is confirmed to originate from
-    localhost, since this endpoint has no token of its own to check.
-    """
-    return JSONResponse({"hint": "Token is printed in the server console/logs on startup."})
+    """Provide setup guidance, never the credential."""
+    return JSONResponse({"hint": "Use your configured dashboard token or the private interactive startup console."})
 
 
 # ---------------------------------------------------------------------------
@@ -970,7 +975,7 @@ async def brain3d_page() -> FileResponse:
 
 
 # ---------------------------------------------------------------------------
-# NYRA Phase 7: Google Calendar
+# Cyber Phase 7: Google Calendar
 # ---------------------------------------------------------------------------
 
 class CalendarEventCreate(BaseModel):
@@ -1039,7 +1044,7 @@ async def calendar_quick_add(request: Request, body: CalendarQuickAdd) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# NYRA Phase 8: Spotify Control
+# Cyber Phase 8: Spotify Control
 # ---------------------------------------------------------------------------
 
 class SpotifySearchPlay(BaseModel):
@@ -1196,7 +1201,7 @@ async def spotify_recent(request: Request) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# NYRA Phase 9: WhatsApp
+# Cyber Phase 9: WhatsApp
 # ---------------------------------------------------------------------------
 
 class WhatsAppSend(BaseModel):
@@ -1228,7 +1233,7 @@ async def whatsapp_send(request: Request, body: WhatsAppSend) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# NYRA Phase 10: System Automation (Scheduler)
+# Cyber Phase 10: System Automation (Scheduler)
 # ---------------------------------------------------------------------------
 
 class SchedulerTaskCreate(BaseModel):
@@ -1322,7 +1327,7 @@ async def scheduler_stop_endpoint(request: Request) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# NYRA Step 2: AI Native Social Media Agent Team Board & API
+# Cyber Step 2: AI Native Social Media Agent Team Board & API
 # ---------------------------------------------------------------------------
 
 class SocialAgentRunRequest(BaseModel):

@@ -1,5 +1,5 @@
 """
-NYRA Phase 3 Test Suite: Human Voice System
+Cyber Phase 3 Test Suite: Human Voice System
 Comprehensive tests covering:
 1. Natural sentence/clause chunking, prosodic pauses, and short first-chunk optimization.
 2. VoiceEngine & TTS provider contracts, Edge TTS en-US-JennyNeural default, and FallbackTTS.
@@ -105,13 +105,13 @@ def test_edge_tts_defaults_to_en_us_jenny_neural(monkeypatch):
     assert "en-US-JennyNeural" in provider.voice
 
 
-def test_tts_settings_include_nyra_phase3_fields():
-    assert hasattr(settings, "nyra_voice_name")
-    assert hasattr(settings, "nyra_first_chunk_max_chars")
-    assert hasattr(settings, "nyra_tts_rate")
-    assert hasattr(settings, "nyra_stream_chunks")
-    assert hasattr(settings, "nyra_interruption_enabled")
-    assert settings.nyra_voice_name == "en-US-JennyNeural"
+def test_tts_settings_include_cyber_phase3_fields():
+    assert hasattr(settings, "cyber_voice_name")
+    assert hasattr(settings, "cyber_first_chunk_max_chars")
+    assert hasattr(settings, "cyber_tts_rate")
+    assert hasattr(settings, "cyber_stream_chunks")
+    assert hasattr(settings, "cyber_interruption_enabled")
+    assert settings.cyber_voice_name == "en-US-JennyNeural"
 
 
 def test_mock_tts_provider_synthesize_to_file():
@@ -320,7 +320,7 @@ def test_hud_status_endpoint_contains_phase3_voice_metrics():
 def test_hud_voice_interrupt_endpoint_halts_speech():
     client = TestClient(app)
     from app.core.playback_controller import get_playback_controller
-    # The endpoint only interrupts while NYRA is actually speaking.
+    # The endpoint only interrupts while Cyber is actually speaking.
     with patch("app.dashboard.server._check_token", return_value=None), \
          patch.object(get_playback_controller(), "is_speaking", return_value=True):
         resp = client.post("/api/voice/interrupt")

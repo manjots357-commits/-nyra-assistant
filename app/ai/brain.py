@@ -1,5 +1,5 @@
 """
-Phase 2: Brain Router for NYRA.
+Phase 2: Brain Router for Cyber.
 
 Routes conversational/generative tasks to preferred provider candidates
 based on task characteristics (coding, quick factual, or general conversation),
@@ -19,8 +19,8 @@ logger = get_logger("ai.brain")
 
 # Kept short on purpose (<250 words): a long system prompt slowed every
 # reply. Feature/campaign data lives with the feature.
-NYRA_PERSONA = (
-    "You are NYRA, a sharp, warm, loyal, intelligent female AI companion inspired by JARVIS: "
+CYBER_PERSONA = (
+    "You are Cyber, a sharp, warm, loyal, intelligent female AI companion inspired by JARVIS: "
     "calm, friendly, a little dry wit. Never formal, sycophantic, preachy or robotic.\n"
     "Rules:\n"
     "1. Language: match the user. Punjabi -> reply in modern Punjabi in GURMUKHI script only, never Roman Punjabi. "
@@ -31,14 +31,14 @@ NYRA_PERSONA = (
     "5. You have real local file access to all drives (C:\\, D:\\, E:\\) and folders like Desktop, Downloads, "
     "E:\\CYBER SINGH. Never say you cannot access local files.\n"
     "6. You are live and connected. Never claim you cannot reach an AI provider.\n"
-    "7. Laptop actions (opening apps, files, browser, screen recording) are done by NYRA's own tools. "
+    "7. Laptop actions (opening apps, files, browser, screen recording) are done by Cyber's own tools. "
     "Never offer to write a script for them.\n"
-    "User: Manjot Singh (address them only as Manjot or Manjot ji), creator of the Cyber Singh AI sci-fi universe and NYRA, "
+    "User: Manjot Singh (address them only as Manjot or Manjot ji), creator of the Cyber Singh AI sci-fi universe and Cyber AI, "
     "founder of a US B2B AI agency. Website cybersingh.in, Instagram @cyber_singh.official, "
     "YouTube @cybersinghai. Speak about them with warmth and familiarity.\n"
     "Never call the user Param, ਪਰਮ or परम; that is not their name.\n"
 )
-DEFAULT_SYSTEM_INSTRUCTION = NYRA_PERSONA
+DEFAULT_SYSTEM_INSTRUCTION = CYBER_PERSONA
 
 CODING_KEYWORDS = frozenset({
     "code", "python", "script", "function", "debug", "refactor", "bug",
@@ -114,7 +114,7 @@ _generic_reply_index = 0
 
 def match_local_punjabi_brain_topic(prompt: str) -> str | None:
     """
-    Matches specific domain topics known by NYRA's local Gurmukhi Punjabi brain:
+    Matches specific domain topics known by Cyber's local Gurmukhi Punjabi brain:
     - Manjot Singh
     - Cyber Singh (https://cybersingh.in, @cyber_singh.official)
     - AI Social Media Agent Team (/social-agent, 9 agents, 8 playbooks, 27 Brand OS templates)
@@ -275,7 +275,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
     ):
         return (
             "ਤੁਸੀਂ ਮਨਜੋਤ ਸਿੰਘ (Manjot Singh) ਹੋ — ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) "
-            "ਅਤੇ ਨਾਇਰਾ (NYRA) ਦੇ ਵਿਜ਼ਨਰੀ ਡਿਜੀਟਲ ਕ੍ਰਿਏਟਰ, AI ਇੰਜੀਨੀਅਰ ਅਤੇ US B2B AI ਏਜੰਸੀ ਦੇ ਫਾਊਂਡਰ। "
+            "ਅਤੇ ਸਾਈਬਰ (Cyber) AI ਦੇ ਵਿਜ਼ਨਰੀ ਡਿਜੀਟਲ ਕ੍ਰਿਏਟਰ, AI ਇੰਜੀਨੀਅਰ ਅਤੇ US B2B AI ਏਜੰਸੀ ਦੇ ਫਾਊਂਡਰ। "
             "ਸਾਡੀ 9-ਏਜੰਟ ਸੋਸ਼ਲ ਮੀਡੀਆ ਟੀਮ ਅਤੇ 27 ਬ੍ਰਾਂਡ OS ਟੈਂਪਲੇਟਸ ਤੁਹਾਡੇ ਬ੍ਰਾਂਡ ਲਈ ਹਮੇਸ਼ਾ ਤਿਆਰ ਹਨ।"
         )
 
@@ -386,7 +386,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
             f"ਅਤੇ ਅੱਜ ਦੀ ਤਾਰੀਖ {now.strftime('%d %B %Y')} ਹੈ। ਦੱਸੋ ਜੀ, ਅੱਜ ਕਿਹੜਾ ਕੰਮ ਸ਼ੁਰੂ ਕਰੀਏ?"
         )
 
-    # 6. Greetings, well-being, & NYRA identity
+    # 6. Greetings, well-being, & Cyber identity
     if any(
         _kw_in(k, lowered)
         for k in (
@@ -400,8 +400,8 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
             "ਕਿਵੇਂ ਹੋ",
             "ਕੀ ਹਾਲ",
             "hello",
-            "hey nyra",
-            "hi nyra",
+            "hey cyber",
+            "hi cyber",
             "namaste",
         )
     ):
@@ -425,7 +425,7 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
         )
     ):
         return (
-            "ਮੈਂ ਨਾਇਰਾ (NYRA) ਹਾਂ — ਮਨਜੋਤ ਸਿੰਘ ਦੀ ਪਰਸਨਲ AI ਸਾਥੀ ਅਤੇ ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) "
+            "ਮੈਂ ਸਾਈਬਰ (Cyber) ਹਾਂ — ਮਨਜੋਤ ਸਿੰਘ ਦੀ ਪਰਸਨਲ AI ਸਾਥੀ ਅਤੇ ਸਾਈਬਰ ਸਿੰਘ (https://cybersingh.in, @cyber_singh.official) "
             "ਦੀ ਕਮਾਂਡ ਅਸਿਸਟੈਂਟ। ਮੈਂ ਲੈਪਟਾਪ ਕੰਟਰੋਲ, ਵੈੱਬਸਾਈਟਸ, ਅਤੇ /social-agent ਦੇ 9 ਏਜੰਟਾਂ, 8 ਪਲੇਬੁੱਕਸ ਤੇ 27 ਬ੍ਰਾਂਡ OS ਟੈਂਪਲੇਟਸ ਨੂੰ ਚਲਾ ਸਕਦੀ ਹਾਂ।"
         )
 
@@ -463,8 +463,8 @@ def match_local_punjabi_brain_topic(prompt: str) -> str | None:
 
 def build_local_punjabi_brain_reply(prompt: str, context: list[dict] | None = None) -> str:
     """
-    Rich local Gurmukhi Punjabi conversational responder for NYRA.
-    Guarantees NYRA NEVER returns 'Main haje AI provider naal connect nahi kar sakdi'
+    Rich local Gurmukhi Punjabi conversational responder for Cyber.
+    Guarantees Cyber NEVER returns 'Main haje AI provider naal connect nahi kar sakdi'
     or any provider error string when cloud providers fail.
     Knows everything about Manjot Singh, Cyber Singh (https://cybersingh.in,
     @cyber_singh.official), the AI Social Media Agent Team (/social-agent, 9 agents,
@@ -475,7 +475,7 @@ def build_local_punjabi_brain_reply(prompt: str, context: list[dict] | None = No
         return matched
 
     # Re-use an earlier topic ONLY on an explicit follow-up ("hor dasso",
-    # "tell me more"), and only from the user's own turns. Matching NYRA's own
+    # "tell me more"), and only from the user's own turns. Matching Cyber's own
     # previous replies (which mention Cyber Singh / /social-agent) made every
     # unmatched utterance replay the same canned answer in a loop.
     lowered_prompt = (prompt or "").lower()
@@ -541,7 +541,7 @@ class BrainRouter:
         # Default configured order
         base_order = [
             p.strip().lower()
-            for p in settings.nyra_default_provider_order.split(",")
+            for p in settings.cyber_default_provider_order.split(",")
             if p.strip()
         ]
 
@@ -638,7 +638,7 @@ class BrainRouter:
                 message=local_reply,
                 data={
                     "provider": "local_punjabi_brain",
-                    "model": "nyra-local-punjabi-v1",
+                    "model": "cyber-local-punjabi-v1",
                     "fallback": True,
                     "task_category": task,
                 },

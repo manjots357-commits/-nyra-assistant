@@ -221,7 +221,7 @@ def test_conversation_context_accumulates_across_turns():
     assert "What about his theory?" in texts
     # Both sides of each exchange are recorded, so a provider adapter
     # can resolve "he"/"his" against what was actually discussed.
-    assert {t.role for t in history} == {"user", "nyra"}
+    assert {t.role for t in history} == {"user", "cyber"}
 
 
 def test_context_is_bounded_and_does_not_grow_forever():
@@ -255,8 +255,8 @@ def test_session_stays_active_across_multiple_turns():
 # =====================================================================
 
 @pytest.mark.parametrize("phrase", [
-    "bye nyra", "Bye NYRA!", "good night nyra", "goodnight cyber",
-    "stop listening", "conversation end", "that's all nyra",
+    "bye cyber", "Bye Cyber!", "good night cyber", "goodnight cyber",
+    "stop listening", "conversation end", "that's all cyber",
 ])
 def test_exit_phrases_end_the_session(phrase):
     assert classify_intent(phrase) is ConversationIntent.EXIT
@@ -274,13 +274,13 @@ def test_session_ends_and_clears_context():
     session.start()
     _turn("What is a black hole?", session=session)
     assert session.history() != []
-    _turn("bye nyra", session=session)
+    _turn("bye cyber", session=session)
     assert session.is_active() is False
     assert session.history() == []
 
 
 def test_recording_failure_fails_closed_and_ends_the_session():
-    """A broken mic must never leave NYRA stuck in a conversational
+    """A broken mic must never leave Cyber stuck in a conversational
     loop holding the microphone."""
     from app.voice.errors import MicrophoneUnavailableError
 

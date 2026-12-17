@@ -1,12 +1,12 @@
 """
 Unit tests for the 'Once-Per-Laptop-Boot' Voice Unlock flow:
-1. One-time verification on laptop boot via "NYRA wake up verify my voice" (or "verify my voice").
+1. One-time verification on laptop boot via "Cyber wake up verify my voice" (or "verify my voice").
 2. Persistence of verified state + OS boot timestamp (psutil.boot_time()) in voice_unlock_session.json.
-3. Stays permanently unlocked across NYRA process restarts during the same boot session.
+3. Stays permanently unlocked across Cyber process restarts during the same boot session.
 4. Direct wake-free command execution in the listening loop (e.g. 'Facebook open karo',
-   'meri website kholo', 'Instagram kholo', 'brightness kini aa', 'NYRA, Facebook open karo').
+   'meri website kholo', 'Instagram kholo', 'brightness kini aa', 'Cyber, Facebook open karo').
 5. Noise and hallucinations ignored.
-6. Explicit lock ('NYRA lock', 'NYRA go to sleep') and laptop reboot (psutil.boot_time() change) reset the lock.
+6. Explicit lock ('Cyber lock', 'Cyber go to sleep') and laptop reboot (psutil.boot_time() change) reset the lock.
 """
 from __future__ import annotations
 
@@ -111,7 +111,7 @@ def test_unlock_with_voice_verification_persists_boot_timestamp(session_and_prof
         session_path=sess_path,
     )
 
-    reply = gate.special_reply("NYRA wake up and verify my voice", _tone(OWNER_HZ))
+    reply = gate.special_reply("Cyber wake up and verify my voice", _tone(OWNER_HZ))
     assert reply == sv.VERIFIED_REPLY
     assert gate.is_verified()
     assert sv.is_boot_unlocked(sess_path)
@@ -140,7 +140,7 @@ def test_process_restart_remains_unlocked_on_same_boot(session_and_profile_paths
     gate.special_reply("verify my voice", _tone(OWNER_HZ))
     assert gate.is_verified()
 
-    # Simulate NYRA process exit and fresh restart (same OS boot)
+    # Simulate Cyber process exit and fresh restart (same OS boot)
     restarted_gate = sv.SpeakerGate(
         verifier_factory=lambda: sv.SpeakerVerifier(loader=lambda: mock_bundle, profile_path=prof_path),
         session_path=sess_path,
@@ -182,16 +182,16 @@ def test_explicit_lock_or_sleep_re_locks_session(session_and_profile_paths, mock
     assert gate.is_verified()
     assert sv.is_boot_unlocked(sess_path)
 
-    # User explicitly locks NYRA
-    lock_reply = gate.special_reply("NYRA lock")
+    # User explicitly locks Cyber
+    lock_reply = gate.special_reply("Cyber lock")
     assert lock_reply == sv.LOCKED_NOW_REPLY
     assert not gate.is_verified()
     assert not sv.is_boot_unlocked(sess_path)
 
-    # Check "NYRA go to sleep" lock phrase as well
+    # Check "Cyber go to sleep" lock phrase as well
     gate.special_reply("verify my voice", _tone(OWNER_HZ))
     assert gate.is_verified()
-    sleep_reply = gate.special_reply("NYRA go to sleep")
+    sleep_reply = gate.special_reply("Cyber go to sleep")
     assert sleep_reply == sv.LOCKED_NOW_REPLY
     assert not gate.is_verified()
     assert not sv.is_boot_unlocked(sess_path)
@@ -207,7 +207,7 @@ class _FakeWakeProvider:
         self.last_audio = np.zeros(16000, dtype=np.float32)
 
     def listen_once(self) -> bool:
-        # Default wake matcher would return False since there's no "nyra wake up"
+        # Default wake matcher would return False since there's no "cyber wake up"
         return False
 
 
@@ -220,10 +220,10 @@ def test_direct_command_detection_helper(session_and_profile_paths):
     assert ww.is_direct_command("Instagram kholo")
     assert ww.is_direct_command("brightness kini aa")
     assert ww.is_direct_command("open chrome")
-    assert ww.is_direct_command("NYRA, Facebook open karo")
-    assert ww.is_direct_command("Hey NYRA meri website kholo")
-    assert ww.is_direct_command("NYRA lock")
-    assert ww.is_direct_command("NYRA go to sleep")
+    assert ww.is_direct_command("Cyber, Facebook open karo")
+    assert ww.is_direct_command("Hey Cyber meri website kholo")
+    assert ww.is_direct_command("Cyber lock")
+    assert ww.is_direct_command("Cyber go to sleep")
 
     # Noise and hallucinations are rejected
     assert not ww.is_direct_command("")
@@ -276,9 +276,9 @@ def test_direct_command_executed_in_wake_loop_when_boot_unlocked(session_and_pro
     assert detected is True
     assert executed_transcripts == ["brightness kini aa"]
 
-    # 5. Direct address to NYRA with command: "NYRA, Facebook open karo"
+    # 5. Direct address to Cyber with command: "Cyber, Facebook open karo"
     executed_transcripts.clear()
-    provider = _FakeWakeProvider("NYRA, Facebook open karo")
+    provider = _FakeWakeProvider("Cyber, Facebook open karo")
     detected = ws.run_wake_loop_iteration(provider, run_test_fn=fake_run_test)
     assert detected is True
     assert executed_transcripts == ["Facebook open karo"]

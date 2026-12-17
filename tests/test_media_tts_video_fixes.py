@@ -1,4 +1,4 @@
-"""Media play/pause key, bare-NYRA reply, TTS pronunciation, Gurmukhi replies,
+"""Media play/pause key, bare-Cyber reply, TTS pronunciation, Gurmukhi replies,
 and video-only social uploads."""
 import os
 from pathlib import Path
@@ -29,7 +29,7 @@ def _registry_hit(phrase):
 # ---- 1. media play/pause ----------------------------------------------------
 
 MEDIA_PHRASES = ["pause song", "SONG PAUSE KRO", "gaana roko", "play song", "resume song",
-                 "pause", "resume", "NYRA, pause song", "ਗਾਣਾ ਰੋਕੋ", "music pause karo"]
+                 "pause", "resume", "Cyber, pause song", "ਗਾਣਾ ਰੋਕੋ", "music pause karo"]
 
 
 @pytest.mark.parametrize("phrase", MEDIA_PHRASES)
@@ -73,7 +73,7 @@ def test_media_key_uses_vk_media_play_pause(monkeypatch):
 
 # ---- 2. bare wake word --------------------------------------------------------
 
-@pytest.mark.parametrize("phrase", ["NYRA", "Naira", "Naira!", "hey nyra", "ਨਾਇਰਾ"])
+@pytest.mark.parametrize("phrase", ["Cyber", "Cyber", "Cyber!", "hey cyber", "ਸਾਈਬਰ"])
 def test_bare_wake_word_gets_listening_reply(phrase, no_gemini):
     assert is_bare_wake_word(phrase)
     r = execute_command(phrase, speak=False)
@@ -81,7 +81,7 @@ def test_bare_wake_word_gets_listening_reply(phrase, no_gemini):
     assert "Sorry" not in r.response
 
 
-@pytest.mark.parametrize("phrase", ["nyra youtube kholo", "hello", "Cyber Singh"])
+@pytest.mark.parametrize("phrase", ["cyber youtube kholo", "hello", "Cyber Singh"])
 def test_wake_word_with_command_is_not_bare(phrase):
     assert not is_bare_wake_word(phrase)
 

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Makes a sample with NYRA's OFFLINE Punjabi voice (facebook/mms-tts-pan)
+Makes a sample with Cyber's OFFLINE Punjabi voice (facebook/mms-tts-pan)
 through the real app code (app.voice.tts.MmsPunjabiTTS). The text is
 already Gurmukhi, so no internet/Gemini call is needed for the rewrite.
 First run downloads the model (~150 MB) into the Hugging Face cache.
@@ -14,7 +14,7 @@ import traceback
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 OUT_DIR = os.path.join(ROOT, "voice_samples_gemini")
-TEXT_1 = "ਸਤ ਸ੍ਰੀ ਅਕਾਲ ਜੀ! ਮੈਂ ਨਾਇਰਾ ਹਾਂ। ਦੱਸੋ ਕੀ ਹਾਲ ਆ?"
+TEXT_1 = "ਸਤ ਸ੍ਰੀ ਅਕਾਲ ਜੀ! ਮੈਂ ਸਾਈਬਰ ਹਾਂ। ਦੱਸੋ ਕੀ ਹਾਲ ਆ?"
 TEXT_2 = "ਅੱਜ ਪੱਚੀ ਸਤੰਬਰ ਆ। ਯੂਟਿਊਬ ਖੋਲ੍ਹ ਰਹੀ ਆਂ।"
 
 

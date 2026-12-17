@@ -45,34 +45,27 @@ from app.voice.microphone import SAMPLE_RATE, WakeAudioBuffer, record_audio, res
 
 logger = get_logger("voice.wakeword")
 
-# Canonical single wake phrase strictly accepted by NYRA:
-PRIMARY_WAKE_WORDS = ["nyra wake up"]
+# Canonical single wake phrase strictly accepted by Cyber:
+PRIMARY_WAKE_WORDS = ["cyber wake up"]
 
-# Phonetic variants of the name "Nyra" allowed ONLY when paired strictly with "wake up"
+# Phonetic variants of the name "Cyber" allowed ONLY when paired strictly with "wake up"
 NAME_VARIANTS = [
-    "nyra",
-    "naira",
-    "laira",
-    "ryder",
-    "myra",
-    "ira",
-    "kyra",
-    "nayra",
-    "niyra",
-    "layra",
-    "maira",
-    "unaira",
-    "rider",
-    "ida",
-    "ada",
-    "aida",
-    # Tiny-Whisper spellings of a Punjabi-accented "Naira" (live run 2026-11-30).
-    "nira",
-    "neera",
-    "naera",
-    "nairah",
-    "nyrah",
-    "nayara",
+    "cyber",
+    "saiber",
+    "siber",
+    "syber",
+    "cybar",
+    "ciber",
+    "saber",
+    "sabre",
+    "saibar",
+    "cypher",
+    "sypher",
+    "cyba",
+    "saiba",
+    "siba",
+    "cybr",
+    "saibr",
 ]
 
 # Strict wake phrases: name paired strictly with "wake up" / "wakeup"
@@ -88,8 +81,6 @@ REMOVED_WAKE_PHRASES = {
     "verify my voice",
     "verify my",
     "verify voice",
-    "nyra",
-    "hey nyra",
     "cyber",
     "hey cyber",
 }
@@ -107,32 +98,26 @@ DISALLOWED_WAKE_PHRASES = {
     "check my voice",
 }
 
-# Standalone phrases that are explicitly blocked from waking NYRA on their own
+# Standalone phrases that are explicitly blocked from waking Cyber on their own
 STANDALONE_NON_WAKE_WORDS = {
-    "nyra",
-    "hey nyra",
     "cyber",
     "hey cyber",
+    "saiber",
+    "siber",
+    "syber",
+    "saber",
+    "cypher",
     "verify my voice",
     "verify my",
     "verify voice",
     "check my voice",
     "verify",
-    "laira",
-    "naira",
-    "ryder",
-    "myra",
-    "kyra",
-    "ira",
-    "ida",
-    "ada",
-    "aida",
 }
 
 
 def _parse_phrases(raw: str) -> list[str]:
     """Parse comma-separated wake phrases from config.
-    Ensures 'nyra wake up' is the default active wake phrase.
+    Ensures 'cyber wake up' is the default active wake phrase.
     """
     raw_list = [p.strip() for p in (raw or "").split(",") if p.strip()]
     cleaned = [p for p in raw_list if _normalize(p) not in REMOVED_WAKE_PHRASES]
@@ -199,15 +184,15 @@ def phrase_detected(
     transcript: str, phrases: list[str], variant_phrases: "list[str] | None" = None,
 ) -> bool:
     """
-    True if `transcript` contains the strict wake phrase 'nyra wake up' (or phonetic
-    transcriptions of Nyra paired strictly with 'wake up').
-    Standalone 'nyra', 'hey nyra', or 'verify my voice' alone must NEVER match.
+    True if `transcript` contains the strict wake phrase 'cyber wake up' (or phonetic
+    transcriptions of Cyber paired strictly with 'wake up').
+    Standalone 'cyber', 'hey cyber', or 'verify my voice' alone must NEVER match.
     """
     norm = _canonical_wake_action(_normalize(transcript))
     if not norm:
         return False
 
-    # Disallowed user names, greetings, or standalone phrases must NEVER wake NYRA on their own
+    # Disallowed user names, greetings, or standalone phrases must NEVER wake Cyber on their own
     if norm in DISALLOWED_WAKE_PHRASES or norm.startswith("hey manjot singh kive ho"):
         return False
 
@@ -226,7 +211,7 @@ def phrase_detected(
     if norm in STANDALONE_NON_WAKE_WORDS:
         return False
 
-    # Direct alias + voice verification matching (e.g. "Ida, verify my voice", "NYRA, verify my voice")
+    # Direct alias + voice verification matching (e.g. "Ida, verify my voice", "Cyber, verify my voice")
     if is_verify_intent_text(norm):
         words = set(norm.split())
         if any(v in words or f"{v} " in norm or f" {v}" in norm for v in NAME_VARIANTS):
@@ -250,13 +235,13 @@ def phrase_detected(
 
 def strip_direct_address(transcript: str) -> str:
     """
-    Strips leading direct address like 'NYRA,', 'Hey NYRA,', 'Cyber,'
+    Strips leading direct address like 'Cyber,', 'Hey Cyber,', 'Cyber,'
     leaving the core command intact (never strips 'Cyber' from 'Cyber Singh').
     """
     if not transcript:
         return ""
     stripped = re.sub(
-        r"^(?:hey\s+)?(?:nyra|naira|laira|kyra|myra|ryder|cyber(?!\s+singh\b)|ida|ada|aida)\b[,:\s]*",
+        r"^(?:hey\s+)?(?:(?:cyber|saiber|siber|syber|saber|cypher)(?!\s+singh\b)|(?:ਸਾਈਬਰ|ਸਾਇਬਰ)(?!\s+ਸਿੰਘ)|(?:साइबर)(?!\s+सिंह))[,:\s]*",
         "",
         transcript.strip(),
         flags=re.IGNORECASE,
@@ -307,7 +292,7 @@ UNLOCKED_NOISE_HALLUCINATIONS: frozenset[str] = frozenset({
 
 def is_unlocked_utterance(transcript: str) -> bool:
     """
-    Returns True for any real, non-noise spoken utterance when NYRA is boot-unlocked,
+    Returns True for any real, non-noise spoken utterance when Cyber is boot-unlocked,
     rejecting empty strings, single-character fragments, and known Whisper silence
     hallucinations (e.g. 'thank you', 'i don't know', 'you', 'subtitles by', etc.).
     """
@@ -324,7 +309,7 @@ def is_unlocked_utterance(transcript: str) -> bool:
     stripped = _normalize(strip_direct_address(transcript))
     if not stripped or stripped in UNLOCKED_NOISE_HALLUCINATIONS:
         return False
-    if stripped in {"nyra", "cyber", "hey nyra", "hey cyber"}:
+    if stripped in {"cyber", "hey cyber"}:
         return False
 
     words = stripped.split()
@@ -337,7 +322,7 @@ def is_unlocked_utterance(transcript: str) -> bool:
 def is_direct_command(transcript: str) -> bool:
     """
     Checks if a transcript directly matches a registered command from COMMAND_REGISTRY
-    or is an explicit lock/sleep command, with or without direct address to NYRA.
+    or is an explicit lock/sleep command, with or without direct address to Cyber.
     Ignores blank text, noise, or unmapped utterances.
     """
     if not transcript or not transcript.strip():
@@ -363,7 +348,7 @@ def is_direct_command(transcript: str) -> bool:
         cmd, _ = find_command(transcript)
         if cmd is not None:
             return True
-        # Also test after stripping leading address (e.g. 'NYRA, Facebook open karo')
+        # Also test after stripping leading address (e.g. 'Cyber, Facebook open karo')
         stripped = strip_direct_address(transcript)
         if stripped and stripped != transcript:
             if is_lock_phrase(stripped):
@@ -377,26 +362,26 @@ def is_direct_command(transcript: str) -> bool:
     return False
 
 
-# "Chup kar ja" -- the user telling NYRA to go quiet. Matched on the
-# normalized transcript (direct address like "NYRA," stripped first).
+# "Chup kar ja" -- the user telling Cyber to go quiet. Matched on the
+# normalized transcript (direct address like "Cyber," stripped first).
 SILENCE_PHRASES: tuple[str, ...] = (
     "chup kar", "chup karja", "chupkar", "chup ho", "chupp", "chup chap",
     "chup ker", "chup krja", "chup kr", "bas kar", "bas karo", "bus kar",
     "shant ho", "shaant ho", "be quiet", "shut up", "stop talking",
     "keep quiet", "quiet please", "ਚੁੱਪ", "ਚੁਪ", "ਬਸ ਕਰ", "चुप", "बस कर",
-    "ਸਟਾਪ", "ਸਟੌਪ", "ਰੁਕ ਜਾ", "स्टॉप", "स्टाप", "nyra stop", "naira stop", "stop nyra",
+    "ਸਟਾਪ", "ਸਟੌਪ", "ਰੁਕ ਜਾ", "स्टॉप", "स्टाप", "cyber stop", "saiber stop", "stop cyber", "ਸਾਈਬਰ ਸਟਾਪ", "साइबर स्टॉप",
 )
-SILENCE_EXACT: frozenset[str] = frozenset({"stop", "nyra stop", "stop nyra", "quiet", "chup", "bas"})
+SILENCE_EXACT: frozenset[str] = frozenset({"stop", "cyber stop", "stop cyber", "quiet", "chup", "bas"})
 
 _quiet_mode = False
 
 
-_NYRA_COMMAND_NAMES = frozenset((
-    *NAME_VARIANTS, "ਨਾਇਰਾ", "ਨਾਈਰਾ", "ਨੈਰਾ", "ਨਇਰਾ", "ਨਾਯਰਾ", "ਨੀਰਾ", "नायरा", "नाइरा", "नैरा",
+_CYBER_COMMAND_NAMES = frozenset((
+    *NAME_VARIANTS, "ਸਾਈਬਰ", "ਸਾਇਬਰ", "ਸੈਬਰ", "साइबर", "सायबर",
 ))
 _LOCAL_WAKE_UP_ACTIONS = ("ਵੇਕ ਅੱਪ", "ਵੇਕ ਅਪ", "ਵੇਕਅੱਪ", "ਵੇਕਅਪ", "वेक अप", "वेकअप")
 _WAKE_UP_ACTIONS = frozenset(("wake up", "wakeup", *_LOCAL_WAKE_UP_ACTIONS))
-# Polite tails people add after the wake phrase ("Naira wake up ji").
+# Polite tails people add after the wake phrase ("Cyber wake up ji").
 _WAKE_UP_FILLERS = (
     " ho jao", " ho ja", " please", " ji", " now", " ਹੋ ਜਾਓ", " ਹੋ ਜਾ", " ਜੀ", " हो जाओ", " जी",
 )
@@ -413,7 +398,7 @@ _STANDBY_ACTIONS = frozenset({
     "सो जाओ", "सो जा", "स्लीप", "स्टैंडबाय", "स्टैंड बाय",
 })
 # Unaddressed phrases that are unambiguous enough to end the session
-# without saying "NYRA" first.
+# without saying "Cyber" first.
 _STANDBY_UNADDRESSED = frozenset({
     "standby", "stand by", "go to standby", "standby mode", "go to sleep", "sleep mode",
 })
@@ -422,7 +407,7 @@ _STANDBY_UNADDRESSED_PARTS = (
 )
 
 
-# STT soundalikes of "wake up" heard after the name ("nyra breakup").
+# STT soundalikes of "wake up" heard after the name ("cyber breakup").
 _WAKE_UP_SOUNDALIKES = (
     "breakup", "break up", "weak up", "wake op", "wakey up", "wake-up",
     "week up", "weekup", "vake up", "vakeup", "wake app", "wakeapp",
@@ -433,7 +418,7 @@ def _canonical_wake_action(norm: str) -> str:
     """Rewrite '<name> breakup' style mishearings to '<name> wake up'."""
     if not norm or not any(s in norm for s in _WAKE_UP_SOUNDALIKES):
         return norm
-    names = "|".join(sorted((re.escape(n) for n in _NYRA_COMMAND_NAMES), key=len, reverse=True))
+    names = "|".join(sorted((re.escape(n) for n in _CYBER_COMMAND_NAMES), key=len, reverse=True))
     sounds = "|".join(re.escape(s) for s in _WAKE_UP_SOUNDALIKES)
     return re.sub(rf"\b({names}) (?:{sounds})\b", r"\1 wake up", norm)
 
@@ -450,7 +435,7 @@ def is_wake_up_phrase(transcript: str) -> bool:
             norm = norm[: -len(filler)]
             break
     name, _, action = norm.partition(" ")
-    return name in _NYRA_COMMAND_NAMES and action in _WAKE_UP_ACTIONS
+    return name in _CYBER_COMMAND_NAMES and action in _WAKE_UP_ACTIONS
 
 
 def is_bare_wake_up(transcript: str) -> bool:
@@ -461,14 +446,14 @@ def is_bare_wake_up(transcript: str) -> bool:
 
 
 def is_addressed_stop(transcript: str) -> bool:
-    """True for "NYRA stop" / "stop NYRA". While NYRA is speaking this only
+    """True for "Cyber stop" / "stop Cyber". While Cyber is speaking this only
     interrupts her (barge-in); while she is idle-listening it ends the session."""
     norm = _normalize(transcript).removeprefix("hey ")
     first, _, rest = norm.partition(" ")
-    if first in _NYRA_COMMAND_NAMES and rest == "stop":
+    if first in _CYBER_COMMAND_NAMES and rest == "stop":
         return True
     head, _, last = norm.rpartition(" ")
-    return head == "stop" and last in _NYRA_COMMAND_NAMES
+    return head == "stop" and last in _CYBER_COMMAND_NAMES
 
 
 def is_standby_command(transcript: str) -> bool:
@@ -476,7 +461,7 @@ def is_standby_command(transcript: str) -> bool:
     session -- except a few explicit sleep phrases ("listening band karo")."""
     norm = _normalize(transcript)
     name, _, action = norm.removeprefix("hey ").partition(" ")
-    if name in _NYRA_COMMAND_NAMES and action in _STANDBY_ACTIONS:
+    if name in _CYBER_COMMAND_NAMES and action in _STANDBY_ACTIONS:
         return True
     if norm in _STANDBY_UNADDRESSED:
         return True
@@ -484,25 +469,25 @@ def is_standby_command(transcript: str) -> bool:
 
 
 # Runtime switch for hands-free continuous conversation (UI toggle).
-# Starts from settings.nyra_continuous_mode (NYRA_CONTINUOUS_MODE, ON by default).
+# Starts from settings.cyber_continuous_mode (CYBER_CONTINUOUS_MODE, ON by default).
 _continuous_mode: bool | None = None
 
 
 def is_continuous_mode() -> bool:
     if _continuous_mode is None:
-        return bool(getattr(settings, "nyra_continuous_mode", True))
+        return bool(getattr(settings, "cyber_continuous_mode", True))
     return _continuous_mode
 
 
 def set_continuous_mode(value: bool) -> None:
     global _continuous_mode
     if _continuous_mode != bool(value):
-        logger.info("NYRA continuous mode %s.", "ON" if value else "OFF")
+        logger.info("Cyber continuous mode %s.", "ON" if value else "OFF")
     _continuous_mode = bool(value)
 
 
 def is_silence_command(transcript: str) -> bool:
-    """True when the user is telling NYRA to stop talking / go quiet."""
+    """True when the user is telling Cyber to stop talking / go quiet."""
     if not transcript or not transcript.strip():
         return False
     norm = _normalize(transcript)
@@ -514,10 +499,10 @@ def is_silence_command(transcript: str) -> bool:
 
 
 def set_quiet_mode(value: bool) -> None:
-    """Quiet mode: NYRA ignores everything except the wake word."""
+    """Quiet mode: Cyber ignores everything except the wake word."""
     global _quiet_mode
     if _quiet_mode != value:
-        logger.info("NYRA quiet mode %s.", "ON" if value else "OFF")
+        logger.info("Cyber quiet mode %s.", "ON" if value else "OFF")
     _quiet_mode = value
 
 
@@ -541,12 +526,12 @@ def enter_quiet_mode() -> None:
 def unlocked_accepts(transcript: str) -> bool:
     """
     Boot-unlocked, no wake word: accept only real commands. Free talk
-    (any utterance) is opt-in via NYRA_UNLOCKED_FREE_TALK, because
-    otherwise background audio (YouTube/TV) makes NYRA talk on its own.
+    (any utterance) is opt-in via CYBER_UNLOCKED_FREE_TALK, because
+    otherwise background audio (YouTube/TV) makes Cyber talk on its own.
     """
     if is_direct_command(transcript):
         return True
-    return bool(getattr(settings, "nyra_unlocked_free_talk", False)) and is_unlocked_utterance(transcript)
+    return bool(getattr(settings, "cyber_unlocked_free_talk", False)) and is_unlocked_utterance(transcript)
 
 
 class WakeWordProvider(ABC):
@@ -637,7 +622,7 @@ class WhisperWakeWordProvider(WakeWordProvider):
             from app.core.playback_controller import get_playback_controller
             ctrl = get_playback_controller()
             if ctrl.is_playing() or ctrl.is_speaking():
-                logger.debug("Skipping mic capture while NYRA TTS playback is active.")
+                logger.debug("Skipping mic capture while Cyber TTS playback is active.")
                 self.close_capture()
                 return False
         except Exception:
@@ -693,7 +678,7 @@ class WhisperWakeWordProvider(WakeWordProvider):
             logger.info("Unlocked mic transcript=%r normalized=%r", transcript, normalized)
 
             if is_silence_command(transcript):
-                logger.info("Silence command heard %r -- NYRA going quiet.", transcript)
+                logger.info("Silence command heard %r -- Cyber going quiet.", transcript)
                 enter_quiet_mode()
                 self._previous_chunk = None
                 self.last_transcript = ""

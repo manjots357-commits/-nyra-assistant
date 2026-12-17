@@ -1,5 +1,5 @@
 """
-Google Chrome Profile Bridge for NYRA.
+Google Chrome Profile Bridge for Cyber.
 
 Launches URLs specifically inside the user's real Google Chrome
 with their authenticated profile (`--profile-directory="Default"`)

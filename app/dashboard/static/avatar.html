@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>NYRA — Voice console</title>
+<title>CYBER — Voice console</title>
 <style>
   :root {
     color-scheme: dark;
@@ -37,8 +37,8 @@
     inset: 0;
     isolation: isolate;
     overflow: hidden;
-    background: #111d24;
-    --portrait-position: 50% 46%;
+    background: #05070c;
+    --portrait-position: 50% 30%;
     --core-size: clamp(124px, 15vw, 210px);
   }
 
@@ -52,6 +52,18 @@
     pointer-events: none;
     user-select: none;
   }
+
+  .fog-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: .75;
+    pointer-events: none;
+  }
+
+  .hood-scene { object-position: 50% 30%; mix-blend-mode: lighten; filter: contrast(1.08) saturate(1.1); }
 
   #speechPose {
     opacity: 0;
@@ -314,8 +326,9 @@
 </head>
 <body data-state="STANDBY" data-theme="cyan">
   <div id="stage" aria-hidden="true">
-    <img class="character-scene" src="/static/nyra-character.webp" alt="" draggable="false" fetchpriority="high">
-    <img class="character-scene" id="speechPose" src="/static/nyra-speaking.webp" alt="" draggable="false">
+    <video class="fog-video" src="/static/cyber-fog.mp4" autoplay muted loop playsinline aria-hidden="true"></video>
+    <img class="character-scene hood-scene" src="/static/cyber-hood.webp" alt="" draggable="false" fetchpriority="high">
+    <img class="character-scene" id="speechPose" src="/static/cyber-hood.webp" alt="" draggable="false">
     <div class="scan-grid"></div>
     <canvas id="c"></canvas>
     <div class="scanner"></div>
@@ -339,8 +352,8 @@
 
   <main>
     <section class="intro" aria-labelledby="consoleTitle">
-      <h1 id="consoleTitle">NYRA</h1>
-      <p id="wakeHint">Say “NYRA, wake up”</p>
+      <h1 id="consoleTitle">CYBER</h1>
+      <p id="wakeHint">Say “CYBER, wake up”</p>
       <div class="signal" aria-hidden="true"></div>
       <button class="primary-action" type="button" id="localMicBtn" aria-keyshortcuts="Space">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -366,7 +379,7 @@
           <button class="pill" id="phoneShortcut" type="button" data-command="Take a screenshot of my phone">Phone</button>
         </div>
         <div class="composer">
-          <input id="composer" aria-label="Message for NYRA" placeholder="Message NYRA…" autocomplete="off">
+          <input id="composer" aria-label="Message for CYBER" placeholder="Message CYBER…" autocomplete="off">
           <button class="iconbtn send" id="sendBtn" type="button" title="Send" aria-label="Send">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
           </button>
@@ -409,14 +422,15 @@
 
   <div class="login" id="login" hidden>
     <div class="card">
-      <h2>NYRA</h2>
-      <p>Enter the dashboard token to connect.<br/>It is printed in NYRA's console at startup.</p>
+      <h2>CYBER</h2>
+      <p>Enter the dashboard token to connect.<br/>It is printed in CYBER's console at startup.</p>
       <input id="tokenInput" type="password" placeholder="Dashboard token" autocomplete="off" />
       <button id="connectBtn">CONNECT</button>
       <div class="err" id="loginErr"></div>
     </div>
   </div>
 
+<script src="/static/cyber-voice-fx.js?v=1" defer></script>
 <script src="/static/avatar-hud.js?v=1" defer></script>
 </body>
 </html>

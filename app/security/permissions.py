@@ -225,7 +225,7 @@ DEFAULT_TOOL_LEVELS: dict[str, PermissionLevel] = {
     "open_davinci": PermissionLevel.SAFE,
     "open_cyber_singh_folder": PermissionLevel.LOW_RISK,
     "app_running_status": PermissionLevel.SAFE,
-    # --- NYRA Phase 4: JARVIS Computer Control ---
+    # --- Cyber Phase 4: JARVIS Computer Control ---
     "focus_application": PermissionLevel.LOW_RISK,
     "close_application": PermissionLevel.LOW_RISK,
     "open_spotify": PermissionLevel.SAFE,
@@ -233,7 +233,7 @@ DEFAULT_TOOL_LEVELS: dict[str, PermissionLevel] = {
     "open_fiverr": PermissionLevel.LOW_RISK,
     "open_project_folder": PermissionLevel.SAFE,
     "open_approved_file": PermissionLevel.LOW_RISK,
-    # --- NYRA Phase 5: Smart Browser ---
+    # --- Cyber Phase 5: Smart Browser ---
     "browser_back": PermissionLevel.SAFE,
     "browser_forward": PermissionLevel.SAFE,
     "browser_new_tab": PermissionLevel.SAFE,
@@ -242,9 +242,9 @@ DEFAULT_TOOL_LEVELS: dict[str, PermissionLevel] = {
     "browser_list_tabs": PermissionLevel.SAFE,
     "browser_safe_click": PermissionLevel.LOW_RISK,
     "browser_safe_fill": PermissionLevel.LOW_RISK,
-    # --- NYRA Phase 6: Universal Knowledge + Web Intelligence ---
+    # --- Cyber Phase 6: Universal Knowledge + Web Intelligence ---
     "web_research": PermissionLevel.SAFE,
-    # --- NYRA Phases 1-10 + voice fix rounds: commands that existed in
+    # --- Cyber Phases 1-10 + voice fix rounds: commands that existed in
     # app/ai/commands.py but were never mirrored here (found by the
     # phase12/14/24 consistency tests). Levels copied from each Command,
     # except email_send / whatsapp_send, raised to CONFIRM_REQUIRED: they
@@ -293,7 +293,7 @@ DEFAULT_TOOL_LEVELS: dict[str, PermissionLevel] = {
     "focus_start": PermissionLevel.SAFE,
     "focus_stop": PermissionLevel.SAFE,
     "focus_status": PermissionLevel.SAFE,
-    # --- NYRA voice commands (app/ai/commands.py); levels mirror each
+    # --- Cyber voice commands (app/ai/commands.py); levels mirror each
     # Command's own `permission` so the registry and this table agree. ---
     "open_social_media_agent": PermissionLevel.SAFE,
     "generate_social_post": PermissionLevel.SAFE,

@@ -1,5 +1,5 @@
 """
-NYRA Phase 6: 3D Second-Brain visualization engine.
+Cyber Phase 6: 3D Second-Brain visualization engine.
 
 Generates the node-graph data that powers the Three.js 3D brain UI.
 Three node types form the neural network:

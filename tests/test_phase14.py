@@ -145,7 +145,7 @@ CANONICAL_PHRASES: list[tuple[str, str]] = [
     ("type hello in username field", "browser_safe_fill"),
     # Phase 6: Universal Knowledge + Web Intelligence
     ("research quantum computing", "web_research"),
-    # --- 2026-09-25: NYRA phases 1-10 + voice fix rounds (were missing) ---
+    # --- 2026-09-25: Cyber phases 1-10 + voice fix rounds (were missing) ---
     ("camera vekh", "eyes_look"),
     ("screen vekh", "watch_screen"),
     ("telegram chalu kar", "telegram_start"),
@@ -184,6 +184,38 @@ CANONICAL_PHRASES: list[tuple[str, str]] = [
     ("focus mode 30 minutes", "focus_start"),
     ("focus off", "focus_stop"),
     ("focus status", "focus_status"),
+    # Cyber laptop / notebook / social / media commands added after Phase 25.
+    ("pause song", "media_play_pause"),
+    ("upload a video to facebook", "social_video_upload"),
+    ("generate an image of a red car", "hud_image"),
+    ("take a screenshot of my phone", "phone_screenshot"),
+    ("make hud red", "hud_controls"),
+    ("stop recording", "screen_record_stop"),
+    ("cyber screen record kar", "screen_record_start"),
+    ("introduce yourself", "capabilities_intro"),
+    ("daily briefing", "daily_briefing"),
+    ("email draft kar user@example.com about meeting", "email_draft"),
+    ("open social media agent", "open_social_media_agent"),
+    ("generate social post about ai tools", "generate_social_post"),
+    ("run viral post playbook", "run_social_playbook"),
+    ("replit accounts dasso", "notebook_replit"),
+    ("kis account te kehri email lagi hai", "notebook_emails"),
+    ("instagram de kede accounts han", "single_platform_account"),
+    ("mere saare accounts dasso", "notebook_accounts"),
+    ("domain kadon renew hona", "domain_renewal"),
+    ("mere web projects dasso", "notebook_web_projects"),
+    ("mere laptop ch kehre folders te projects ne", "list_laptop_folders"),
+    ("documents kholo", "open_known_folder"),
+    ("open folder test-notes", "open_laptop_item"),
+    ("e folder ch kehdiyan files paiyan ne", "list_drive_or_folder_files"),
+    ("instagram te post upload karo", "social_media_upload"),
+    ("find image cyber singh", "find_image"),
+    ("send this image to ravi on whatsapp", "whatsapp_send_this_image"),
+    ("whatsapp te ravi nu logo photo bhejo", "whatsapp_send_named_media"),
+    ("ਸਾਈਬਰ ਗੂਗਲ ਚ ਜਾਓ weather ਸਰਚ ਕਰੋ ਤੇ ਮੈਨੂੰ ਦੱਸੋ ਇਸਦਾ ਕੀ ਰਿਜ਼ਲਟ ਆਇਆ", "live_web_search_and_summarize"),
+    ("e drive open karo", "open_drive"),
+    ("who is cyber singh", "about_cyber_singh"),
+    ("my social media", "user_social_media"),
 ]
 
 
@@ -262,7 +294,7 @@ _KNOWN_ENV_VAR_NAMES = {
     "dashboard_token": "CYBER_DASHBOARD_TOKEN",
     "voice_volume": "TTS_VOLUME",  # VOICE_VOLUME is only the legacy fallback name
     # 2026-09-26: greeting removed on request; old key retired on purpose.
-    "first_wake_greeting_enabled": "NYRA_FIRST_WAKE_GREETING",
+    "first_wake_greeting_enabled": "CYBER_FIRST_WAKE_GREETING",
 }
 
 # Fields that are genuinely internal/derived and have NO env var by

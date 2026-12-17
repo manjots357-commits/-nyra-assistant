@@ -503,7 +503,7 @@ def test_tools_module_never_calls_evaluate_or_shell():
 
 
 def test_manager_exposes_no_click_type_or_form_submit_methods():
-    # Phase 6 scope was read-only + navigation only. NYRA Phase 5 safely
+    # Phase 6 scope was read-only + navigation only. Cyber Phase 5 safely
     # introduces safe_click and safe_fill with strict blocking on sensitive
     # fields and destructive actions. Raw/arbitrary/destructive methods remain forbidden.
     forbidden_substrings = ("submit", "raw_click", "eval", "destroy", "shutdown", "restart", "delete")

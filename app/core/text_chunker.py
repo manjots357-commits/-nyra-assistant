@@ -1,5 +1,5 @@
 """
-Conversational text chunker for NYRA Phase 3.
+Conversational text chunker for Cyber Phase 3.
 
 Splits long AI responses into natural, speakable chunks for low-latency
 first-audio playback and natural prosody pauses.
@@ -241,7 +241,7 @@ def clean_text_for_speech(text: str, max_chars: int = 1100) -> str:
       (e.g., summary\n\n### or summary\n\n|), returns the conversational summary (up to max_chars)!
     - Strips markdown formatting tokens: headers (#), bold/italic (*, _), table pipes (|), code fences.
     - Preserves numbered items (1. api, 2. BUILDER CRUSOR...) and folder/account names intact.
-    - Allows full spoken responses up to 900-1200 characters (~6-10 sentences) so NYRA reads
+    - Allows full spoken responses up to 900-1200 characters (~6-10 sentences) so Cyber reads
       out full listings without premature sentence truncation.
     """
     if not text:

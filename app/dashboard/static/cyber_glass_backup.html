@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>NYRA — Voice Assistant</title>
+<title>CYBER — Voice Assistant</title>
 <style>
 :root {
   color-scheme: dark;
@@ -94,7 +94,7 @@ body:not([data-state="STANDBY"]) .live i { background: rgb(var(--accent-rgb)); b
 .turn { display: grid; grid-template-columns: 54px 1fr; gap: 10px; align-items: baseline; font-size: 14.5px; line-height: 1.5; animation: rise 0.35s ease both; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 .turn .who { font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
-.turn.nyra .who { color: rgb(var(--accent-rgb)); }
+.turn.cyber .who { color: rgb(var(--accent-rgb)); }
 .turn .what { white-space: pre-wrap; word-break: break-word; color: #dfe7f5; }
 .turn.user .what { color: var(--dim); }
 .turn .when { font-size: 10.5px; color: var(--faint); margin-left: 8px; }
@@ -212,7 +212,7 @@ body.hidden-tab * { animation-play-state:paused !important; }
 <div class="app">
   <!-- ============ TOP BAR ============ -->
   <header class="top">
-    <div class="brand"><h1>NYRA</h1><span>Voice Assistant</span></div>
+    <div class="brand"><h1>CYBER</h1><span>Voice Assistant</span></div>
     <div class="top-right">
       <div class="conn glass disconnected" id="connectionState"><i class="dot"></i><span id="connectionLabel">CONNECTING</span></div>
       <button class="icon-btn" id="btnSettings" type="button" aria-label="Open settings and diagnostics" aria-controls="settingsDrawer" title="Settings &amp; diagnostics">
@@ -223,12 +223,12 @@ body.hidden-tab * { animation-play-state:paused !important; }
 
   <!-- ============ CENTERPIECE ORB ============ -->
   <main class="stage">
-    <div class="orb-wrap" id="reactorOrb" role="button" tabindex="0" aria-label="Tap to talk to NYRA">
+    <div class="orb-wrap" id="reactorOrb" role="button" tabindex="0" aria-label="Tap to talk to CYBER">
       <canvas id="orbCanvas" aria-hidden="true"></canvas>
     </div>
     <div class="state" aria-live="polite">
       <b id="coreStateText">STANDBY</b>
-      <span id="stateHint">Say “NYRA, wake up”</span>
+      <span id="stateHint">Say “CYBER, wake up”</span>
     </div>
   </main>
 
@@ -239,7 +239,7 @@ body.hidden-tab * { animation-play-state:paused !important; }
         <h2>Live transcript</h2>
         <span class="live"><i></i><span id="activityText">Idle</span></span>
       </div>
-      <div class="convo" id="convo" aria-live="polite"><div class="empty">Say “NYRA, wake up” or type a command below.</div></div>
+      <div class="convo" id="convo" aria-live="polite"><div class="empty">Say “CYBER, wake up” or type a command below.</div></div>
       <div class="notice" id="notice" hidden><b id="noticeTitle">Confirmation required — nothing has run</b><span id="noticeBody"></span></div>
       <div class="composer">
         <input id="composerInput" type="text" placeholder="Type a command, e.g. “Facebook open karo”…" autocomplete="off" />
@@ -357,8 +357,8 @@ body.hidden-tab * { animation-play-state:paused !important; }
 <!-- ============ LOGIN OVERLAY ============ -->
 <div class="overlay" id="login" hidden>
   <div class="glass login-box">
-    <h3>NYRA</h3>
-    <p>Enter the dashboard token to connect.<br />It is printed in NYRA's console at startup.</p>
+    <h3>CYBER</h3>
+    <p>Enter the dashboard token to connect.<br />It is printed in CYBER's console at startup.</p>
     <input id="tokenInput" class="field" type="password" placeholder="Dashboard token" autocomplete="off" />
     <button id="connectBtn" class="btn" type="button">Connect</button>
     <div id="loginErr"></div>
@@ -366,7 +366,7 @@ body.hidden-tab * { animation-play-state:paused !important; }
 </div>
 <div class="toast" id="toast" role="status"></div>
 
-<!-- ======================== NYRA SCRIPT ======================== -->
+<!-- ======================== CYBER SCRIPT ======================== -->
 <script>
 "use strict";
 /* ------------------------------------------------------------------
@@ -396,8 +396,8 @@ function toast(msg, ms = 3200) {
   toast._t = setTimeout(() => t.classList.remove("show"), ms);
 }
 
-function saveToken(v) { try { sessionStorage.setItem("nyra_token", v); } catch (e) { /* storage unavailable */ } }
-function loadToken() { try { return sessionStorage.getItem("nyra_token") || ""; } catch (e) { return ""; } }
+function saveToken(v) { try { sessionStorage.setItem("cyber_token", v); } catch (e) { /* storage unavailable */ } }
+function loadToken() { try { return sessionStorage.getItem("cyber_token") || ""; } catch (e) { return ""; } }
 
 async function api(path, opts = {}) {
   opts.headers = Object.assign({}, opts.headers, { Authorization: "Bearer " + TOKEN });
@@ -494,12 +494,12 @@ function renderConversation(convo) {
   if (!turns.length) return;
   const frag = document.createDocumentFragment();
   for (const t of turns.slice(-8)) {
-    const isNyra = t.role === "nyra";
+    const isCyber = t.role === "cyber";
     const row = document.createElement("div");
-    row.className = "turn " + (isNyra ? "nyra" : "user");
+    row.className = "turn " + (isCyber ? "cyber" : "user");
     const who = document.createElement("div");
     who.className = "who";
-    who.textContent = isNyra ? "NYRA" : "You";
+    who.textContent = isCyber ? "CYBER" : "You";
     const body = document.createElement("div");
     const what = document.createElement("span");
     what.className = "what";
@@ -564,7 +564,7 @@ function renderChecks(checks) {
 }
 
 const HINTS = {
-  STANDBY: "Say “NYRA, wake up”",
+  STANDBY: "Say “CYBER, wake up”",
   CONVERSATION: "I'm awake — go ahead",
   LISTENING: "Listening…",
   THINKING: "Thinking…",
@@ -582,7 +582,7 @@ function renderState(data) {
   document.body.dataset.state = state;
   $("coreStateText").textContent = state === "CONVERSATION" ? "AWAKE" : state;
   let hint = HINTS[state] || "";
-  if (handsFree) hint = "Listening… (hands-free — say “NYRA standby” to stop)";
+  if (handsFree) hint = "Listening… (hands-free — say “CYBER standby” to stop)";
   if (state === "STANDBY" && data.wake_word !== "ON") hint = "Wake word is off — tap the orb to talk";
   const contOn = cont.enabled !== false;
   $("continuousBtn").textContent = "Continuous mode: " + (contOn ? "ON" : "OFF");

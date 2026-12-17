@@ -1,5 +1,5 @@
 """
-Focus Lock (Phase 1) -- NYRA watches which window/tab is in front and
+Focus Lock (Phase 1) -- Cyber watches which window/tab is in front and
 calls the user out, in Punjabi, when he drifts off the locked task.
 
 Deliberately needs NO AI provider and NO network: the only signal is the
@@ -33,11 +33,11 @@ POLL_SECONDS = 2.0
 # notification toast from being scored as lost focus.
 DRIFT_GRACE_SECONDS = 6.0
 
-# NYRA never nags more often than this, however long the drift lasts.
+# Cyber never nags more often than this, however long the drift lasts.
 CALLOUT_COOLDOWN_SECONDS = 45.0
 
 # Spoken when the user drifts. Pure Majha Punjabi, matching
-# app/ai/brain.py's NYRA_PERSONA register. "{app}" is filled with the
+# app/ai/brain.py's CYBER_PERSONA register. "{app}" is filled with the
 # window he drifted TO (already shortened by _app_label()).
 DRIFT_CALLOUTS = (
     "Oye, {app} te ki kar reha? Kamm te wapas aa.",
@@ -91,7 +91,7 @@ def get_foreground_title() -> str:
     Current foreground window title, or "" when it cannot be read.
 
     pywin32 is imported lazily and every failure is swallowed: this must
-    never be the reason NYRA's dashboard or voice loop falls over, and
+    never be the reason Cyber's dashboard or voice loop falls over, and
     the same code has to stay importable on the Linux CI/test path where
     win32gui does not exist at all.
     """
@@ -112,7 +112,7 @@ def get_foreground_title() -> str:
 def _speak(text: str) -> None:
     """
     Speaks one callout through the EXISTING TTS provider -- never a new
-    voice path. Silently skips if NYRA is already speaking or listening,
+    voice path. Silently skips if Cyber is already speaking or listening,
     so a focus nag can never talk over a conversation turn or get
     recorded into one.
     """
@@ -121,7 +121,7 @@ def _speak(text: str) -> None:
 
         state = voice_state.snapshot().get("state")
         if state in (VoiceState.SPEAKING.value, VoiceState.LISTENING.value):
-            logger.debug("Skipping focus callout -- NYRA is busy (state=%s).", state)
+            logger.debug("Skipping focus callout -- Cyber is busy (state=%s).", state)
             return
     except Exception:
         pass

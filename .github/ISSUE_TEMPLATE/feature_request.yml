@@ -1,12 +1,12 @@
 name: Feature Request
-description: Suggest an idea or new capability for NYRA ASSISTANT
+description: Suggest an idea or new capability for Cyber ASSISTANT
 title: "[FEATURE]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for suggesting improvements to NYRA ASSISTANT!
+        Thank you for suggesting improvements to Cyber ASSISTANT!
   - type: textarea
     id: problem
     attributes:

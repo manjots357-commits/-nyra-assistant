@@ -1,5 +1,5 @@
 """
-Full Laptop File & Folder Indexer and File Opener for NYRA.
+Full Laptop File & Folder Indexer and File Opener for Cyber.
 
 Indexes folders, projects, videos, images, documents, and code directories across:
 - Desktop, Documents, Downloads, Pictures, Videos

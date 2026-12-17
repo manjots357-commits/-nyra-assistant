@@ -1,16 +1,16 @@
-/* NYRA particle point-cloud talking face (Three.js, free, no paid APIs).
+/* CYBER particle point-cloud talking face (Three.js, free, no paid APIs).
  *
- * Classic script: defines window.NyraAvatar = { mount(canvas, opts), setState(state) }.
+ * Classic script: defines window.CyberAvatar = { mount(canvas, opts), setState(state) }.
  *  - three.js r160 comes from /static/vendor/three/ when vendored, else jsDelivr
  *    (pinned three@0.160.0) through an injected import map.
  *  - The canvas is a full-viewport layer behind the HUD. ~15k glowing points start
  *    scattered in deep space and swirl, wave by wave, into a head-and-shoulders face
  *    framed inside opts.anchor (the stage element). Ambient star-dust drifts behind.
- *  - Face source: dense surface samples of /static/nyra_3d.glb (skin, hair, eyes,
+ *  - Face source: dense surface samples of /static/cyber_3d.glb (skin, hair, eyes,
  *    brows, lashes; clothing/teeth/tongue skipped). Each point also carries the
  *    model's own jawOpen / blink / smile / brow morph deltas, so lip-sync and blinks
  *    move the real anatomy. The solid mesh is never rendered.
- *    No GLB (or it fails) -> a depth-mapped cloud sampled from /static/nyra_avatar.png.
+ *    No GLB (or it fails) -> a depth-mapped cloud sampled from /static/cyber_avatar.png.
  *    No WebGL / three.js -> opts.onFail(); the page keeps its static <img>.
  *  - Lip-sync is driven by opts.getLevel(): the real TTS envelope streamed from
  *    /api/avatar/speech (audio plays server-side).
@@ -21,7 +21,7 @@
   const CDN_BASE = "https://cdn.jsdelivr.net/npm/three@" + THREE_VERSION + "/";
   const LOCAL_BASE = "/static/vendor/three/";
   const ASSETS_URL = "/api/avatar/3d-assets";
-  const PNG_URL = "/static/nyra_avatar.png";
+  const PNG_URL = "/static/cyber_avatar.png";
   // N_FACE points are sampled from the model; N_STRAND more form procedural flowing hair locks.
   const N_FACE = 15000, N_STRAND = 6000, N_STARS = 5200;
 
@@ -35,9 +35,9 @@
 
   let state = "STANDBY";
   let started = false;
-  let cloudInfo = null;   // what the cloud was built from (NyraAvatar.info, for debugging)
-  let replayFn = null;    // set once the renderer runs (NyraAvatar.replay)
-  let live = null;        // current animation uniforms (NyraAvatar.live, read-only, for debugging/tests)
+  let cloudInfo = null;   // what the cloud was built from (CyberAvatar.info, for debugging)
+  let replayFn = null;    // set once the renderer runs (CyberAvatar.replay)
+  let live = null;        // current animation uniforms (CyberAvatar.live, read-only, for debugging/tests)
 
   function injectImportMap(base) {
     const s = document.createElement("script");
@@ -67,7 +67,7 @@
     started = true;
     opts = opts || {};
     const onFail = opts.onFail || (() => {});
-    if (!webglOK()) { console.info("NYRA avatar: WebGL unavailable, keeping static portrait."); onFail(); return; }
+    if (!webglOK()) { console.info("CYBER avatar: WebGL unavailable, keeping static portrait."); onFail(); return; }
 
     const info = await assets();
     injectImportMap(info.three_local ? LOCAL_BASE : CDN_BASE);
@@ -76,14 +76,14 @@
       THREE = await import("three");
       if (info.model && info.model_url) ({ GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js"));
     } catch (e) {
-      console.warn("NYRA avatar: three.js could not load (offline and not vendored?) -- keeping static portrait.", e);
+      console.warn("CYBER avatar: three.js could not load (offline and not vendored?) -- keeping static portrait.", e);
       onFail();
       return;
     }
     try {
       run(THREE, GLTFLoader, el, info, opts);
     } catch (e) {
-      console.warn("NYRA avatar: renderer failed -- keeping static portrait.", e);
+      console.warn("CYBER avatar: renderer failed -- keeping static portrait.", e);
       onFail();
     }
   }
@@ -695,23 +695,23 @@
       const img = new Image();
       img.onload = () => {
         try { applyCloud(samplePNG(img)); }
-        catch (e) { console.warn("NYRA avatar: portrait sampling failed", e); onFail(); }
+        catch (e) { console.warn("CYBER avatar: portrait sampling failed", e); onFail(); }
       };
-      img.onerror = () => { console.warn("NYRA avatar: " + PNG_URL + " unavailable"); onFail(); };
+      img.onerror = () => { console.warn("CYBER avatar: " + PNG_URL + " unavailable"); onFail(); };
       img.src = PNG_URL;
     }
 
     if (GLTFLoader && info.model && info.model_url) {
       new GLTFLoader().load(info.model_url, (gltf) => {
         let cloud = null;
-        try { cloud = sampleGLB(gltf); } catch (e) { console.warn("NYRA avatar: GLB sampling failed -- using the portrait cloud.", e); }
+        try { cloud = sampleGLB(gltf); } catch (e) { console.warn("CYBER avatar: GLB sampling failed -- using the portrait cloud.", e); }
         // The solid mesh is never shown: free its GPU-side resources right away.
         gltf.scene.traverse((o) => {
           if (o.geometry) o.geometry.dispose();
           if (o.material) [].concat(o.material).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
         });
         if (cloud) applyCloud(cloud); else loadPNG();
-      }, undefined, (err) => { console.warn("NYRA avatar: could not load " + info.model_url + " -- using the portrait cloud.", err); loadPNG(); });
+      }, undefined, (err) => { console.warn("CYBER avatar: could not load " + info.model_url + " -- using the portrait cloud.", err); loadPNG(); });
     } else {
       loadPNG();
     }
@@ -795,7 +795,7 @@
     replayFn = () => { if (cloudInfo) { asm0 = t; return true; } return false; };
   }
 
-  window.NyraAvatar = {
+  window.CyberAvatar = {
     mount,
     setState(next) { state = String(next || "STANDBY"); },
     /** Re-run the edge-to-face assembly. Returns false until a cloud has been built. */

@@ -1,4 +1,4 @@
-/* NYRA's local holographic console */
+/* CYBER's local holographic console */
 :root {
   --edge-space: clamp(22px, 4.6vw, 72px);
   --console-width: min(510px, 45vw);

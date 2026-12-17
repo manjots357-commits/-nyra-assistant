@@ -1,5 +1,5 @@
 """
-WhatsApp integration for NYRA via WhatsApp Business Cloud API.
+WhatsApp integration for Cyber via WhatsApp Business Cloud API.
 
 Uses the official Meta WhatsApp Business API (free tier: 1000 conversations/month).
 Requires a Meta Business account and WhatsApp Business API setup.

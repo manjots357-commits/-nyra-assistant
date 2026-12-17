@@ -1,3 +1,3 @@
 """
-NYRA Multi-Agent Autonomous Team Package.
+Cyber Multi-Agent Autonomous Team Package.
 """

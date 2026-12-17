@@ -164,9 +164,9 @@ def test_various_wake_phrases_with_trailing_text():
     """Test different wake phrases with trailing text."""
     test_cases = [
         ("hey cyber", "open chrome"),
-        ("hey nyra", "open chrome"),
+        ("hey cyber", "open chrome"),
         ("cyber", "open chrome"),
-        ("nyra", "open chrome")
+        ("cyber", "open chrome")
     ]
 
     for wake_phrase, command in test_cases:

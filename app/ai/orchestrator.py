@@ -293,16 +293,17 @@ def execute_command(
 
     if registry is None:
         # A pending email draft wins over EVERY other route (agent, browser,
-        # open_url, nyra_feature): "guess send karo" / "email send karo" /
+        # open_url, cyber_feature): "guess send karo" / "email send karo" /
         # "hanji bhej do" must send the draft, never open guess.com or Gmail.
         # A corrected address / text while a draft waits -> re-draft, re-read, never send.
         correction = handle_pending_email_correction(transcript)
         if correction is not None:
             return _dispatch_speak(correction)
-        email_intent = pending_email_intent(transcript)
+        pending_email = get_confirmation_store().get()
+        email_intent = _pending_email_intent_for(transcript, pending_email)
         if email_intent is not None:
             logger.info("Pending email draft: %s via %r", "send" if email_intent else "cancel", transcript)
-            return _dispatch_speak(resolve_pending_confirmation(email_intent))
+            return _dispatch_speak(resolve_pending_confirmation(email_intent, expected_id=pending_email.id))
         # Voice email dictation with a remembered recipient -> draft + ask "yes",
         # never a bare Gmail tab (live run 2026-11-30).
         compose = handle_email_compose(transcript)
@@ -329,7 +330,7 @@ def execute_command(
         video_match = social_video_upload_match(transcript)
         if video_match is not None:
             return _dispatch_speak(_run_matched_command(SOCIAL_VIDEO_UPLOAD_COMMAND, video_match, context, transcript))
-        # Bare wake word ("NYRA" / "Naira") -> a warm "I'm listening".
+        # Bare wake word ("Cyber" / "Saiber") -> a warm "I'm listening".
         if is_bare_wake_word(transcript):
             return _dispatch_speak(CommandResult(ok=True, command_name="wake_ack", response=WAKE_ACK_REPLY))
 
@@ -435,16 +436,16 @@ def is_pending_email(pending) -> bool:
 
 
 WAKE_ACK_REPLY = "ਹਾਂਜੀ ਦੱਸੋ, ਮੈਂ ਸੁਣ ਰਹੀ ਹਾਂ।"
-_WAKE_NAME_RE = re.compile(r"\b(?:nyra|naira|nayra|myra|laira|kyra)\b|ਨਾਇਰਾ|ਨੈਰਾ|नायरा", re.IGNORECASE)
+_WAKE_NAME_RE = re.compile(r"\b(?:cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|siber|syber)\b|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ)|साइबर(?!\s+सिंह)", re.IGNORECASE)
 
 
 def is_bare_wake_word(transcript: str) -> bool:
-    """'NYRA' / 'Naira!' / 'Cyber NYRA' / 'hey NYRA' -- only the name, no request."""
+    """'Cyber' / 'Cyber!' / 'Hey Cyber' -- only the name, no request."""
     text = (transcript or "").strip()
     if not text or not _WAKE_NAME_RE.search(text):
         return False
     from app.ai.gemini_agent import _strip_wake_words
-    return _strip_wake_words(re.sub(r"\bnayra\b", "nyra", text, flags=re.IGNORECASE)) == ""
+    return _strip_wake_words(text) == ""
 
 
 def website_close_target(transcript: str) -> str | None:
@@ -458,18 +459,22 @@ def website_close_target(transcript: str) -> str | None:
 
 
 def pending_email_intent(transcript: str) -> bool | None:
+    return _pending_email_intent_for(transcript, get_confirmation_store().get())
+
+
+def _pending_email_intent_for(transcript: str, pending: PendingConfirmation | None) -> bool | None:
     """With an email draft pending: True = send it, False = cancel it,
     None = not about the pending draft (route normally). Deliberately loose
     on the "send" side because STT mangles "yes" (guess/jess), but only
     ever acts on the one draft the user already heard read aloud."""
-    if not is_pending_email(get_confirmation_store().get()):
+    if not is_pending_email(pending):
         return None
     text = (transcript or "").lower()
     if _EMAIL_ADDRESS_RE.search(text):
         return None  # a new recipient = a new draft, not a confirmation
     clean = re.sub(r"[^\w\s'ऀ-੿]", " ", text)
     words = clean.split()
-    if words and words[0] in {"nyra", "naira", "ਨਾਇਰਾ", "नायरा"}:
+    if words and words[0] in {"cyber", "saiber", "ਸਾਈਬਰ", "ਸਾਇਬਰ", "साइबर"} and (len(words) == 1 or words[1] not in {"singh", "ਸਿੰਘ", "सिंह"}):
         words = words[1:]
     if not words:
         return None
@@ -587,7 +592,7 @@ def _spoken_email_to_text(text: str) -> str:
 
 def _email_compose_plan(transcript: str) -> tuple[str, str | None, str] | None:
     """Pure check (no side effects): (kind, recipient, body) when this turn is
-    voice email dictation NYRA should handle itself, else None."""
+    voice email dictation Cyber should handle itself, else None."""
     text = _spoken_email_to_text((transcript or "").strip())
     if not text or is_pending_email(get_confirmation_store().get()):
         return None
@@ -709,15 +714,16 @@ def _try_gemini_agent(transcript: str) -> CommandResult | None:
     """Yes/No for a pending action, capability intro, then the Gemini agent.
     Returns None to let the legacy registry handle the transcript."""
     clean = re.sub(r"[^\w\sऀ-੿]", "", transcript).strip().lower()
-    clean = re.sub(r"^(?:nyra|naira|ਨਾਇਰਾ|नायरा)\s+", "", clean)
+    clean = re.sub(r"^(?:cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ)|साइबर(?!\s+सिंह))\s+", "", clean)
     for command in COMMAND_REGISTRY:
         if command.name in _AGENT_BYPASS_COMMANDS and command.match(transcript):
             return None  # legacy confirm_yes / confirm_no / capabilities_intro
-    if get_confirmation_store().get() is not None:
+    pending = get_confirmation_store().get()
+    if pending is not None:
         if _YES_WORDS.match(clean):
-            return resolve_pending_confirmation(True)
+            return resolve_pending_confirmation(True, expected_id=pending.id)
         if _NO_WORDS.match(clean):
-            return resolve_pending_confirmation(False)
+            return resolve_pending_confirmation(False, expected_id=pending.id)
     try:
         from app.ai.gemini_agent import run_agent
 
@@ -800,7 +806,7 @@ def _request_confirmation(
     return CommandResult(ok=True, command_name=command.name, response=message)
 
 
-def resolve_pending_confirmation(confirmed: bool) -> CommandResult:
+def resolve_pending_confirmation(confirmed: bool, *, expected_id: str | None = None) -> CommandResult:
     """
     Resolves whatever confirmation is currently pending: if `confirmed`
     is True, actually runs the gated command now (via
@@ -812,11 +818,12 @@ def resolve_pending_confirmation(confirmed: bool) -> CommandResult:
     nothing waiting on it), not a failure.
     """
     store = get_confirmation_store()
-    pending = store.get()
+    pending = store.consume(expected_id=expected_id)
     if pending is None:
+        if expected_id is not None and store.get() is not None:
+            return CommandResult(ok=False, error="The pending action changed. Review it before confirming or cancelling.")
         return CommandResult(ok=True, response="There's nothing waiting for confirmation.")
 
-    store.clear()
     command: Command = pending.command  # type: ignore[assignment]
 
     if not confirmed:

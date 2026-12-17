@@ -88,10 +88,10 @@ def test_pending_endpoint_shows_draft_then_clears_after_no(_clean):
     assert client.get("/api/confirmation/pending", headers=auth).json() == {"pending": False}
 
 
-def test_nyra_glass_page_served():
+def test_cyber_glass_page_served():
     client, _ = _client()
     r = client.get("/")
-    assert r.status_code == 200 and client.get("/nyra").status_code == 200 and 'id="reactorOrb"' in r.text
+    assert r.status_code == 200 and client.get("/cyber").status_code == 200 and 'id="reactorOrb"' in r.text
 
 
 # ---- voice send flow: a pending draft wins over every other route ----
@@ -130,7 +130,7 @@ def _draft(ctx):
 
 
 SEND_PHRASES = [
-    "yes", "NYRA, yes send karo", "guess send karo", "guess", "jess", "bhej do", "send karo",
+    "yes", "Cyber, yes send karo", "guess send karo", "guess", "jess", "bhej do", "send karo",
     "email send karo", "email te oho mail send karo", "oho mail send karo", "hanji bhej do",
     "Main wait karda paya wa email send karo", "ਹਾਂ ਜੀ ਭੇਜ ਦਿਓ", "ਭੇਜ ਦਿਓ",
 ]
@@ -169,14 +169,14 @@ def test_no_pending_draft_means_no_interception(_clean):
     assert pending_email_intent("yes") is None
 
 
-def test_nyra_feature_send_email_uses_pending_draft(_clean, routes):
+def test_cyber_feature_send_email_uses_pending_draft(_clean, routes):
     _draft(routes.ctx)
-    res = ga.nyra_feature("send email")
+    res = ga.cyber_feature("send email")
     assert res["ok"] and len(_clean) == 1 and routes.ctx.calls == []
 
 
-def test_nyra_feature_send_email_without_draft_asks_in_gurmukhi(_clean):
-    res = ga.nyra_feature("send email")
+def test_cyber_feature_send_email_without_draft_asks_in_gurmukhi(_clean):
+    res = ga.cyber_feature("send email")
     assert res["ok"] and "ਕਿਸ ਨੂੰ" in res["message"] and _clean == []
 
 
@@ -247,7 +247,7 @@ def test_agent_plain_text_send_claim_is_blocked(_clean):
 
 # ---- "new mail type karo": draft flow, never a blocked Gmail click --------------------------
 
-@pytest.mark.parametrize("phrase", ["new mail type karo", "NYRA new mail type karo", "mail likho",
+@pytest.mark.parametrize("phrase", ["new mail type karo", "Cyber new mail type karo", "mail likho",
                                     "compose mail", "ਨਵੀਂ ਮੇਲ ਲਿਖੋ"])
 def test_new_mail_without_recipient_asks_for_address(phrase, monkeypatch, _clean):
     from app.ai import gemini_agent as ga, orchestrator

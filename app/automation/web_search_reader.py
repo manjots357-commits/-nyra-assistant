@@ -1,5 +1,5 @@
 """
-Live Google / Web Search & Spoken Result Summarizer for NYRA.
+Live Google / Web Search & Spoken Result Summarizer for Cyber.
 
 Fetches real-time web search results (without requiring paid Search API keys),
 extracts top organic titles and snippets, opens Google in the user's logged-in
@@ -29,7 +29,7 @@ _USER_AGENT = (
 # Common regex patterns to extract the query from Punjabi, Gurmukhi, Hinglish, & English prompts
 _SEARCH_PROMPT_PATTERNS = [
     re.compile(
-        r"(?:ਨਾਇਰਾ\s*[,:]?\s*)?(?:ਗੂਗਲ\s+(?:ਚ\s+ਜਾਓ|ਤੇ)\s+)?(?P<q>.+?)\s+"
+        r"(?:ਸਾਈਬਰ\s*[,:]?\s*)?(?:ਗੂਗਲ\s+(?:ਚ\s+ਜਾਓ|ਤੇ)\s+)?(?P<q>.+?)\s+"
         r"(?:ਸਰਚ\s+ਕਰੋ\s+ਤੇ\s+ਮੈਨੂੰ\s+ਦੱਸੋ\s+ਇਸਦਾ\s+ਕੀ\s+ਰਿਜ਼ਲਟ\s+ਆਇਆ(?:\s+ਵਾ)?|ਸਰਚ\s+ਕਰਕੇ\s+ਦੱਸੋ|ਬਾਰੇ\s+ਸਰਚ\s+ਕਰਕੇ\s+ਦੱਸੋ)",
         re.IGNORECASE,
     ),
@@ -44,7 +44,7 @@ _SEARCH_PROMPT_PATTERNS = [
         re.IGNORECASE,
     ),
     re.compile(
-        r"(?:ਨਾਇਰਾ\s*[,:]?\s*)?(?P<q>.+?)\s+(?:ਬਾਰੇ\s+ਸਰਚ\s+ਕਰਕੇ\s+ਦੱਸੋ|bare\s+search\s+karke\s+dasso)",
+        r"(?:ਸਾਈਬਰ\s*[,:]?\s*)?(?P<q>.+?)\s+(?:ਬਾਰੇ\s+ਸਰਚ\s+ਕਰਕੇ\s+ਦੱਸੋ|bare\s+search\s+karke\s+dasso)",
         re.IGNORECASE,
     ),
     re.compile(
@@ -58,7 +58,7 @@ _SEARCH_PROMPT_PATTERNS = [
 def extract_search_query(prompt: str) -> str:
     """
     Extracts the core search topic from conversational prompts like:
-    - 'ਨਾਇਰਾ ਗੂਗਲ ਚ ਜਾਓ AI agents ਸਰਚ ਕਰੋ ਤੇ ਮੈਨੂੰ ਦੱਸੋ ਇਸਦਾ ਕੀ ਰਿਜ਼ਲਟ ਆਇਆ ਵਾ' -> 'AI agents'
+    - 'ਸਾਈਬਰ ਗੂਗਲ ਚ ਜਾਓ AI agents ਸਰਚ ਕਰੋ ਤੇ ਮੈਨੂੰ ਦੱਸੋ ਇਸਦਾ ਕੀ ਰਿਜ਼ਲਟ ਆਇਆ ਵਾ' -> 'AI agents'
     - 'ਗੂਗਲ ਤੇ python programming ਸਰਚ ਕਰਕੇ ਦੱਸੋ' -> 'python programming'
     - 'google te search karo machine learning te result dasso' -> 'machine learning'
     """
@@ -74,7 +74,7 @@ def extract_search_query(prompt: str) -> str:
 
     # Fallback: remove common trigger words
     candidate = re.sub(
-        r"\b(?:ਨਾਇਰਾ|ਗੂਗਲ\s+ਚ\s+ਜਾਓ|ਗੂਗਲ\s+ਤੇ|google\s+te|search\s+karo|ਸਰਚ\s+ਕਰੋ|result\s+dasso|ਕੀ\s+ਰਿਜ਼ਲਟ\s+ਆਇਆ|ਰਿਜ਼ਲਟ\s+ਦੱਸੋ|ਦੱਸੋ|ਬਾਰੇ|bare|search\s+google\s+for)\b",
+        r"\b(?:ਸਾਈਬਰ|ਗੂਗਲ\s+ਚ\s+ਜਾਓ|ਗੂਗਲ\s+ਤੇ|google\s+te|search\s+karo|ਸਰਚ\s+ਕਰੋ|result\s+dasso|ਕੀ\s+ਰਿਜ਼ਲਟ\s+ਆਇਆ|ਰਿਜ਼ਲਟ\s+ਦੱਸੋ|ਦੱਸੋ|ਬਾਰੇ|bare|search\s+google\s+for)\b",
         "",
         clean,
         flags=re.IGNORECASE,

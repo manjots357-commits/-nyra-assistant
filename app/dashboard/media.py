@@ -1,4 +1,4 @@
-"""Generate and display vetted local images in the NYRA console."""
+"""Generate and display vetted local images in the Cyber console."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def generate_preview(prompt: str) -> str:
 
     from app.image.tools import get_image_provider
 
-    with TemporaryDirectory(prefix="nyra-image-") as scratch:
+    with TemporaryDirectory(prefix="cyber-image-") as scratch:
         output = Path(scratch) / "generated.png"
         provider = get_image_provider()
         result = provider.generate_image(prompt, "", output)
@@ -82,7 +82,7 @@ def generate_preview(prompt: str) -> str:
 
 
 def _adb_target() -> tuple[str | None, str]:
-    serial = os.getenv("NYRA_ANDROID_SERIAL", "").strip()
+    serial = os.getenv("CYBER_ANDROID_SERIAL", "").strip()
     if not _SERIAL.fullmatch(serial):
         return None, ""
     return shutil.which("adb.exe" if os.name == "nt" else "adb"), serial
@@ -96,7 +96,7 @@ def android_ready() -> bool:
 def capture_phone_preview() -> str:
     executable, serial = _adb_target()
     if not executable or not serial:
-        return "Android screenshot ਲਈ ADB ਅਤੇ paired device ਦਾ NYRA_ANDROID_SERIAL ਸੈੱਟ ਕਰੋ ਜੀ।"
+        return "Android screenshot ਲਈ ADB ਅਤੇ paired device ਦਾ CYBER_ANDROID_SERIAL ਸੈੱਟ ਕਰੋ ਜੀ।"
     try:
         result = subprocess.run(
             [executable, "-s", serial, "exec-out", "screencap", "-p"],

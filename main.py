@@ -8,7 +8,7 @@ app/dashboard/server.py). Run with:
     python main.py
 
 Then open http://127.0.0.1:8756 in a browser and paste in the dashboard
-token that is printed below / written to logs/cyber-ai.log.
+token from your configuration or from the private interactive startup console.
 
 Phase 13 adds two flags, both of which run the same preflight checks
 main.py always runs before starting the server (see
@@ -44,11 +44,11 @@ _browser_launch_lock = threading.Lock()
 
 def open_dashboard_browser_once(url: str) -> bool:
     """Ensures the browser is only opened ONCE per process run."""
-    # When supervised (start_nyra.bat auto-restart), skip re-opening the
+    # When supervised (start_cyber.bat auto-restart), skip re-opening the
     # browser on every restart -- the already-open dashboard/avatar tab
     # reconnects on its own, so a crash loop never spawns new tabs.
-    if os.getenv("NYRA_NO_BROWSER"):
-        logger.info("NYRA_NO_BROWSER set; skipping browser auto-launch.")
+    if os.getenv("CYBER_NO_BROWSER"):
+        logger.info("CYBER_NO_BROWSER set; skipping browser auto-launch.")
         return False
     global _browser_opened
     with _browser_launch_lock:
@@ -119,7 +119,7 @@ class DashboardServer:
                 except Exception:
                     pass
 
-        self.thread = threading.Thread(target=_target, name="nyra-dashboard-server", daemon=True)
+        self.thread = threading.Thread(target=_target, name="cyber-dashboard-server", daemon=True)
         self.thread.start()
 
     def wait_until_ready(self, timeout: float = 15.0) -> bool:
@@ -153,7 +153,10 @@ def _print_banner() -> None:
     print(f" CYBER AI — v{__version__}", flush=True)
     print("=" * 60, flush=True)
     print(f" Dashboard:  http://{settings.host}:{settings.port}", flush=True)
-    print(f" Token:      {settings.dashboard_token}", flush=True)
+    if sys.stdout.isatty():
+        print(f" Token (private): {settings.dashboard_token}", flush=True)
+    else:
+        print(" Token: use CYBER_DASHBOARD_TOKEN from your private configuration.", flush=True)
     print("=" * 60, flush=True)
 
 
@@ -220,7 +223,7 @@ def main() -> int:
         while server.thread and server.thread.is_alive():
             server.thread.join(timeout=1.0)
     except KeyboardInterrupt:
-        print("\nShutting down NYRA...")
+        print("\nShutting down Cyber...")
         server.stop()
 
     return 0

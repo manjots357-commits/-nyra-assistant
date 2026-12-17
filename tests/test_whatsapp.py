@@ -1,5 +1,5 @@
 """
-Tests for NYRA Phase 9: WhatsApp Integration.
+Tests for Cyber Phase 9: WhatsApp Integration.
 
 Tests the WhatsApp client module, phone number normalization,
 voice command handlers, and command regex patterns.
@@ -178,13 +178,13 @@ class TestGetStatus(unittest.TestCase):
         mock_urlopen.return_value = self._mock_urlopen({
             "display_phone_number": "+1 555 123 4567",
             "quality_rating": "GREEN",
-            "verified_name": "NYRA Test Business",
+            "verified_name": "Cyber Test Business",
         })
         from app.whatsapp.client import get_status
         result = get_status()
         self.assertIn("connected", result)
         self.assertIn("+1 555 123 4567", result)
-        self.assertIn("NYRA Test Business", result)
+        self.assertIn("Cyber Test Business", result)
         self.assertIn("GREEN", result)
 
 
@@ -245,7 +245,7 @@ class TestWhatsAppCommandPatterns(unittest.TestCase):
         self.assertIsNotNone(self._match(pattern, "whatsapp connection"))
         self.assertIsNotNone(self._match(pattern, "whatsapp chal reha"))
         self.assertIsNotNone(self._match(pattern, "whatsapp kaam kar reha"))
-        self.assertIsNone(self._match(pattern, "hello nyra"))
+        self.assertIsNone(self._match(pattern, "hello cyber"))
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 """
-Thread-safe live conversation state for NYRA's display.
+Thread-safe live conversation state for Cyber's display.
 
 Separate from app.voice.state.VoiceStateHolder (STANDBY/LISTENING/
-THINKING/SPEAKING/ERROR -- "what is NYRA doing right now") and from
+THINKING/SPEAKING/ERROR -- "what is Cyber doing right now") and from
 app.voice.wake_state.WakeWordStateHolder ("is the wake-word listener
 running") because "what was actually said, by whom, in what order" is a
 third, different question. Same established pattern as both of those:
@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 MAX_TURNS = 60
 
 ROLE_USER = "user"
-ROLE_NYRA = "nyra"
+ROLE_CYBER = "cyber"
 
 # task_status values -- all set only from real dispatch/result events.
 TASK_IDLE = ""
@@ -50,7 +50,7 @@ def _utcnow() -> str:
 @dataclass
 class _ConversationStatus:
     turns: list = field(default_factory=list)
-    # The command/action NYRA is actually running right now, if any --
+    # The command/action Cyber is actually running right now, if any --
     # e.g. "open_chrome". Empty when nothing is executing.
     active_task: str = ""
     task_status: str = TASK_IDLE
@@ -83,9 +83,9 @@ class ConversationStateHolder:
         """One real transcription of what the user actually said."""
         self._add_turn(ROLE_USER, text)
 
-    def add_nyra_turn(self, text: str) -> None:
-        """One real response NYRA actually spoke."""
-        self._add_turn(ROLE_NYRA, text)
+    def add_cyber_turn(self, text: str) -> None:
+        """One real response Cyber actually spoke."""
+        self._add_turn(ROLE_CYBER, text)
 
     # ------------------------- task -------------------------
 

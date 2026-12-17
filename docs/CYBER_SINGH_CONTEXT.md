@@ -1,7 +1,7 @@
 # CYBER SINGH — Brand & Portfolio Context
 
-> Scope: brand identity, portfolio, and creative projects. NYRA/CYBER AI
-> engineering detail lives in `NYRA_CONTEXT.md` — not repeated here.
+> Scope: brand identity, portfolio, and creative projects. Cyber/CYBER AI
+> engineering detail lives in `CYBER_CONTEXT.md` — not repeated here.
 
 ## Brand identity
 
@@ -121,8 +121,8 @@ production side:
 
 ## Related projects
 
-- **Cyber AI / NYRA** — voice-controlled Windows assistant; also appears
-  on the portfolio as "Cyber AI Command Center". See `NYRA_CONTEXT.md`.
+- **Cyber AI / Cyber** — voice-controlled Windows assistant; also appears
+  on the portfolio as "Cyber AI Command Center". See `CYBER_CONTEXT.md`.
   Its Command Center reads the Cyber Singh reference library at
   `E:\CYBER SINGH\CYBER SINGH` (overridable via
   `CYBER_SINGH_REFERENCE_ROOT`).

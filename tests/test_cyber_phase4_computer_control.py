@@ -1,5 +1,5 @@
 """
-NYRA — PHASE 4: JARVIS COMPUTER CONTROL TEST SUITE
+Cyber — PHASE 4: JARVIS COMPUTER CONTROL TEST SUITE
 
 Comprehensive tests for safe, allowlisted Windows PC control:
 - Typed ComputerAction abstraction layer (ComputerActionType, ComputerAction, ComputerActionResult, ComputerActionExecutor)
@@ -270,7 +270,7 @@ def test_open_project_folder_command():
     assert cmd is not None
     assert cmd.name == "open_project_folder"
 
-    cmd2, match2 = find_command("nyra project folder kholo")
+    cmd2, match2 = find_command("cyber project folder kholo")
     assert cmd2 is not None
     assert cmd2.name == "open_project_folder"
 

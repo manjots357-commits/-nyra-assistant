@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS episodes (
     updated_at TEXT NOT NULL
 );
 
--- Phase 7: NYRA Personal Memory System. Structured, categorized,
+-- Phase 7: Cyber Personal Memory System. Structured, categorized,
 -- long-term persistent memory with explicit consent, project scoping,
 -- importance ranking, and accuracy classification.
 CREATE TABLE IF NOT EXISTS personal_memory (

@@ -1,5 +1,5 @@
 """
-Spotify playback control for NYRA.
+Spotify playback control for Cyber.
 
 Uses Spotify Web API via direct REST calls.
 Requires the user to have authorized with playback scopes.

@@ -1,5 +1,5 @@
 """
-Tests for NYRA Phase 10: System Automation / Task Scheduler.
+Tests for Cyber Phase 10: System Automation / Task Scheduler.
 
 Tests task CRUD, scheduling logic, next-run computation, and
 voice command patterns. Uses a temp file for task storage.
@@ -405,7 +405,7 @@ class TestSchedulerCommandPatterns(unittest.TestCase):
         self.assertIsNotNone(self._match(pattern, "task list"))
         self.assertIsNotNone(self._match(pattern, "schedule check"))
         self.assertIsNotNone(self._match(pattern, "schedule ki aa"))
-        self.assertIsNone(self._match(pattern, "hello nyra"))
+        self.assertIsNone(self._match(pattern, "hello cyber"))
 
     def test_scheduler_create_patterns(self):
         pattern = (

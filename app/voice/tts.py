@@ -487,7 +487,7 @@ class TTSProvider(ABC):
 # shortly after a previous one (without it being fully torn down first)
 # frequently makes the second engine's runAndWait() return immediately
 # with NO audio produced -- no exception, nothing logged, just silence.
-# This is the confirmed root cause of "NYRA speaks the first-wake
+# This is the confirmed root cause of "Cyber speaks the first-wake
 # greeting but then never replies to the actual command that follows
 # it in the same wake cycle" (two speak() calls landing on the local
 # fallback back-to-back). The documented, correct fix is to reuse a
@@ -828,9 +828,9 @@ PUNJABI_SPEECH_MAP = {
     "Awaaz pakki ho gayi, Manjot ji. Hun main tuhadi har gal mannangi. Dasso ki karna aa?": "ਮੈਂ ਤੁਹਾਨੂੰ ਪਹਿਚਾਣ ਲਿਆ ਮਨਜੋਤ ਸਿੰਘ। ਦੱਸੋ ਜੀ, ਹੁਣ ਕੀ ਹੁਕਮ ਹੈ?",
     "ਮੈਂ ਤੁਹਾਨੂੰ ਪਹਿਚਾਣ ਲਿਆ ਮਨਜੋਤ ਸਿੰਘ। ਦੱਸੋ ਜੀ, ਹੁਣ ਕੀ ਹੁਕਮ ਹੈ?": "ਮੈਂ ਤੁਹਾਨੂੰ ਪਹਿਚਾਣ ਲਿਆ ਮਨਜੋਤ ਸਿੰਘ। ਦੱਸੋ ਜੀ, ਹੁਣ ਕੀ ਹੁਕਮ ਹੈ?",
     "Maaf karna, eh awaaz Manjot ji di nahi lagdi. Main kam nahi kar sakdi.": "ਮਾਫ਼ ਕਰਨਾ, ਇਹ ਆਵਾਜ਼ ਮਨਜੋਤ ਜੀ ਦੀ ਨਹੀਂ ਲੱਗਦੀ। ਮੈਂ ਕੰਮ ਨਹੀਂ ਕਰ ਸਕਦੀ।",
-    "Main lock aa. Pehla bolo: NYRA, verify my voice.": "ਮੈਂ ਲੌਕ ਹਾਂ। ਪਹਿਲਾਂ ਬੋਲੋ: ਨਾਇਰਾ, ਵੈਰੀਫਾਈ ਮਾਈ ਵੌਇਸ।",
+    "Main lock aa. Pehla bolo: Cyber, verify my voice.": "ਮੈਂ ਲੌਕ ਹਾਂ। ਪਹਿਲਾਂ ਬੋਲੋ: ਸਾਈਬਰ, ਵੈਰੀਫਾਈ ਮਾਈ ਵੌਇਸ।",
     "Theek aa, main lock ho gayi aa. Dobara kam layi apni awaaz verify karo.": "ਠੀਕ ਹੈ, ਮੈਂ ਲੌਕ ਹੋ ਗਈ ਹਾਂ। ਦੁਬਾਰਾ ਕੰਮ ਲਈ ਆਪਣੀ ਆਵਾਜ਼ ਵੈਰੀਫਾਈ ਕਰੋ।",
-    "Awaaz saaf nahi aayi. Dobara bolo: NYRA, verify my voice.": "ਆਵਾਜ਼ ਸਾਫ਼ ਨਹੀਂ ਆਈ। ਦੁਬਾਰਾ ਬੋਲੋ: ਨਾਇਰਾ, ਵੈਰੀਫਾਈ ਮਾਈ ਵੌਇਸ।",
+    "Awaaz saaf nahi aayi. Dobara bolo: Cyber, verify my voice.": "ਆਵਾਜ਼ ਸਾਫ਼ ਨਹੀਂ ਆਈ। ਦੁਬਾਰਾ ਬੋਲੋ: ਸਾਈਬਰ, ਵੈਰੀਫਾਈ ਮਾਈ ਵੌਇਸ।",
     "Hale tuhadi awaaz save nahi aa. Pehla enroll my voice wali file chalao.": "ਹਾਲੇ ਤੁਹਾਡੀ ਆਵਾਜ਼ ਸੇਵ ਨਹੀਂ ਹੈ। ਪਹਿਲਾਂ ਇਨਰੋਲ ਮਾਈ ਵੌਇਸ ਵਾਲੀ ਫ਼ਾਈਲ ਚਲਾਓ।",
     "Bahut vaari galat awaaz aayi. Das minute baad dobara koshish karna.": "ਬਹੁਤ ਵਾਰੀ ਗ਼ਲਤ ਆਵਾਜ਼ ਆਈ। ਦਸ ਮਿੰਟ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਨਾ।",
     "Awaaz check karan wala system hale chal nahi reha, esliye main lock hi rahangi.": "ਆਵਾਜ਼ ਚੈੱਕ ਕਰਨ ਵਾਲਾ ਸਿਸਟਮ ਹਾਲੇ ਚੱਲ ਨਹੀਂ ਰਿਹਾ।",
@@ -1122,7 +1122,7 @@ def resolve_elevenlabs_voice_id(
 
 class ElevenLabsProvider(TTSProvider):
     """
-    ElevenLabs TTS provider for NYRA using official elevenlabs Python SDK.
+    ElevenLabs TTS provider for Cyber using official elevenlabs Python SDK.
     Supports Anvi (default) and Kanika (alternate) voices with seamless switching,
     multilingual synthesis (Punjabi, Hindi, Hinglish, English), and integration
     with PlaybackController.
@@ -1207,7 +1207,7 @@ class ElevenLabsProvider(TTSProvider):
 
     def speak(self, text: str, voice_id: str | None = None) -> None:
         """Direct audio synthesis and playback."""
-        handle, tmp_path = tempfile.mkstemp(prefix="nyra_elevenlabs_", suffix=".mp3")
+        handle, tmp_path = tempfile.mkstemp(prefix="cyber_elevenlabs_", suffix=".mp3")
         os.close(handle)
         try:
             self.synthesize_to_file(text, tmp_path, voice_id=voice_id)
@@ -1223,10 +1223,10 @@ class ElevenLabsProvider(TTSProvider):
 # Gemini TTS (natural Punjabi voice)
 # ---------------------------------------------------------------------
 
-# Edge TTS has no Punjabi voice, so NYRA's Punjabi replies were read by an
+# Edge TTS has no Punjabi voice, so Cyber's Punjabi replies were read by an
 # English voice. Gemini's TTS models speak Punjabi natively. Opt-in with
 # TTS_PROVIDER=gemini; any failure (quota 429, timeout, no internet) falls
-# back to the existing Edge -> local chain, so NYRA never goes silent.
+# back to the existing Edge -> local chain, so Cyber never goes silent.
 GEMINI_TTS_DEFAULT_MODEL = "gemini-3.8-flash-tts"
 GEMINI_TTS_DEFAULT_VOICE = "Kore"
 GEMINI_TTS_TIMEOUT_SECONDS = 12.0
@@ -1236,7 +1236,7 @@ GEMINI_TTS_RETRY_SECONDS = 300.0
 GEMINI_TTS_STYLE = ""  # no longer prepended; kept so old imports don't break
 
 # The sample the user picked (Aoede) was made from GURMUKHI text -- full
-# Punjabi pronunciation. NYRA's brain replies in Roman Punjabi, so with
+# Punjabi pronunciation. Cyber's brain replies in Roman Punjabi, so with
 # GEMINI_TTS_SCRIPT=gurmukhi (default) the reply is rewritten in Gurmukhi
 # by a quick Gemini text call right before speaking. This changes ONLY what
 # is spoken; the dashboard/logs keep the original reply. Any failure or odd
@@ -1249,7 +1249,7 @@ GEMINI_TTS_TRANSLIT_PROMPT = (
     "Output ONLY the rewritten text in Gurmukhi script, nothing else.\n"
     "- Punjabi written in Roman letters: write the SAME words in Gurmukhi. "
     "Do not add, remove or change words.\n"
-    "- Names, app and website names (YouTube, Chrome, NYRA): write how they "
+    "- Names, app and website names (YouTube, Chrome, Cyber): write how they "
     "sound, in Gurmukhi.\n"
     "- If a sentence is fully English, say it in simple, natural Majha "
     "Punjabi in Gurmukhi, keeping names and numbers exactly.\n"
@@ -1474,7 +1474,7 @@ class GeminiTTS(TTSProvider):
         return latency
 
     def speak(self, text: str) -> None:
-        handle, tmp_path = tempfile.mkstemp(prefix="nyra_gemini_tts_", suffix=".wav")
+        handle, tmp_path = tempfile.mkstemp(prefix="cyber_gemini_tts_", suffix=".wav")
         os.close(handle)
         try:
             self.synthesize_to_file(text, tmp_path)
@@ -1491,7 +1491,7 @@ class GeminiTTS(TTSProvider):
 # ---------------------------------------------------------------------
 
 # Free forever, no internet, no quota: the backup when Gemini TTS hits its
-# free-tier limit, so NYRA keeps speaking PUNJABI instead of dropping to
+# free-tier limit, so Cyber keeps speaking PUNJABI instead of dropping to
 # the English Edge voice. Optional dependency (torch + transformers, see
 # install_punjabi_voice.bat); if it is missing, the chain simply moves on
 # to Edge. License: CC-BY-NC 4.0 -- personal, non-commercial use.
@@ -1614,7 +1614,7 @@ class MmsPunjabiTTS(TTSProvider):
         return latency
 
     def speak(self, text: str) -> None:
-        handle, tmp_path = tempfile.mkstemp(prefix="nyra_mms_tts_", suffix=".wav")
+        handle, tmp_path = tempfile.mkstemp(prefix="cyber_mms_tts_", suffix=".wav")
         os.close(handle)
         try:
             self.synthesize_to_file(text, tmp_path)
@@ -1845,7 +1845,7 @@ class VoiceEngine:
         created_temp = False
         if not target_path:
             suffix = ".mp3"
-            handle, target_path = tempfile.mkstemp(prefix="nyra_tts_chunk_", suffix=suffix)
+            handle, target_path = tempfile.mkstemp(prefix="cyber_tts_chunk_", suffix=suffix)
             os.close(handle)
             created_temp = True
 

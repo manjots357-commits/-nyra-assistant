@@ -1,5 +1,5 @@
 """
-Social Media Upload Assistant & Post Publisher for NYRA.
+Social Media Upload Assistant & Post Publisher for Cyber.
 
 Handles 1-click & voice-driven social post uploads for:
 - Instagram (https://www.instagram.com/)

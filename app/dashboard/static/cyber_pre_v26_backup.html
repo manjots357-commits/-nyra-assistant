@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>NYRA — AI Assistant</title>
+<title>CYBER — AI Assistant</title>
 <style>
 :root {
   color-scheme: dark;
@@ -107,7 +107,7 @@ body:not([data-state="STANDBY"]) .live i { background: rgb(var(--accent-rgb)); b
 .turn { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.45; animation: rise 0.35s ease both; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 .turn .who { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); font-weight: 650; }
-.turn.nyra .who { color: var(--cyan); }
+.turn.cyber .who { color: var(--cyan); }
 .turn .what { white-space: pre-wrap; word-break: break-word; color: #e3e6ff; }
 .turn.user .what { color: var(--dim); }
 .turn .when { font-size: 10px; color: var(--faint); margin-left: 6px; }
@@ -379,7 +379,7 @@ body.hidden-tab * { animation-play-state: paused !important; }
 <div class="app">
   <!-- ============ TOP BAR ============ -->
   <header class="top">
-    <div class="brand"><div class="logo" aria-hidden="true">N</div><h1>NYRA</h1><span>Holographic AI Assistant</span></div>
+    <div class="brand"><div class="logo" aria-hidden="true">C</div><h1>CYBER</h1><span>Holographic AI Assistant</span></div>
     <div class="top-right">
       <div class="conn glass connecting" id="connectionState"><i class="dot"></i><span id="connectionLabel">CONNECTING</span></div>
       <button class="icon-btn" id="btnReplayIntro" type="button" aria-label="Replay intro animation" title="Replay intro">
@@ -426,7 +426,7 @@ body.hidden-tab * { animation-play-state: paused !important; }
           <h2>Live transcript</h2>
           <span class="live"><i></i><span id="activityText">Idle</span></span>
         </div>
-        <div class="convo" id="convo" aria-live="polite"><div class="empty">Say “NYRA, wake up” or type a command.</div></div>
+        <div class="convo" id="convo" aria-live="polite"><div class="empty">Say “CYBER, wake up” or type a command.</div></div>
         <div class="notice" id="notice" hidden><b id="noticeTitle">Confirmation required — nothing has run</b><span id="noticeBody"></span></div>
       </section>
     </aside>
@@ -446,16 +446,16 @@ body.hidden-tab * { animation-play-state: paused !important; }
           <span class="spark"></span><span class="spark"></span><span class="spark"></span><span class="spark"></span><span class="spark"></span><span class="spark"></span>
           <div class="ring r3"></div>
         </div>
-        <div class="avatar-wrap" id="reactorOrb" role="button" tabindex="0" aria-label="Tap to talk to NYRA">
+        <div class="avatar-wrap" id="reactorOrb" role="button" tabindex="0" aria-label="Tap to talk to CYBER">
           <div class="aura" aria-hidden="true"></div>
-          <div class="float"><img class="avatar" src="/static/nyra_avatar.png" alt="NYRA holographic avatar" draggable="false" /></div>
+          <div class="float"><img class="avatar" src="/static/cyber_avatar.png" alt="CYBER holographic avatar" draggable="false" /></div>
         </div>
         <canvas class="wave" id="orbCanvas" aria-hidden="true"></canvas>
       </div>
       <div class="glass bubble" aria-live="polite">
-        <span class="hint" id="stateHint">Say “NYRA, wake up”</span>
+        <span class="hint" id="stateHint">Say “CYBER, wake up”</span>
         <p class="user" id="bubbleUser" hidden></p>
-        <p class="reply" id="bubbleReply">Hello! I'm NYRA, your AI Assistant. Say 'NYRA wake up' to start.</p>
+        <p class="reply" id="bubbleReply">Hello! I'm CYBER, your AI Assistant. Say 'CYBER wake up' to start.</p>
       </div>
       <div class="composer">
         <input id="composerInput" type="text" placeholder="Type a command, e.g. “YouTube open karo”…" autocomplete="off" aria-label="Message composer" />
@@ -504,7 +504,7 @@ body.hidden-tab * { animation-play-state: paused !important; }
   </div>
 
   <!-- ============ PERSONALIZE STRIP ============ -->
-  <section class="glass personalize" aria-label="Personalize NYRA">
+  <section class="glass personalize" aria-label="Personalize CYBER">
     <h2>Personalize</h2>
     <input id="prefName" class="field" type="text" maxlength="60" placeholder="Your name" autocomplete="off" />
     <input id="prefRole" class="field" type="text" maxlength="60" placeholder="Your role (e.g. Creator, Developer)" autocomplete="off" />
@@ -613,8 +613,8 @@ body.hidden-tab * { animation-play-state: paused !important; }
 <!-- ============ LOGIN OVERLAY ============ -->
 <div class="overlay" id="login" hidden>
   <div class="glass login-box">
-    <h3>NYRA</h3>
-    <p>Enter the dashboard token to connect.<br />It is printed in NYRA's console at startup.</p>
+    <h3>CYBER</h3>
+    <p>Enter the dashboard token to connect.<br />It is printed in CYBER's console at startup.</p>
     <input id="tokenInput" class="field" type="password" placeholder="Dashboard token" autocomplete="off" aria-label="Dashboard token" />
     <button id="connectBtn" class="btn" type="button">Connect</button>
     <div id="loginErr"></div>
@@ -622,8 +622,8 @@ body.hidden-tab * { animation-play-state: paused !important; }
 </div>
 <div class="toast" id="toast" role="status"></div>
 
-<!-- ======================== NYRA SCRIPT ======================== -->
-<script src="/static/nyra-avatar3d.js"></script>
+<!-- ======================== CYBER SCRIPT ======================== -->
+<script src="/static/cyber-avatar3d.js"></script>
 <script>
 "use strict";
 /* ------------------------------------------------------------------
@@ -655,8 +655,8 @@ function toast(msg, ms = 3200) {
   toast._t = setTimeout(() => t.classList.remove("show"), ms);
 }
 
-function saveToken(v) { try { sessionStorage.setItem("nyra_token", v); } catch (e) { /* storage unavailable */ } }
-function loadToken() { try { return sessionStorage.getItem("nyra_token") || ""; } catch (e) { return ""; } }
+function saveToken(v) { try { sessionStorage.setItem("cyber_token", v); } catch (e) { /* storage unavailable */ } }
+function loadToken() { try { return sessionStorage.getItem("cyber_token") || ""; } catch (e) { return ""; } }
 
 async function api(path, opts = {}) {
   opts.headers = Object.assign({}, opts.headers, { Authorization: "Bearer " + TOKEN });
@@ -754,12 +754,12 @@ function renderConversation(convo) {
   if (!turns.length) return;
   const frag = document.createDocumentFragment();
   for (const t of turns.slice(-8)) {
-    const isNyra = t.role === "nyra";
+    const isCyber = t.role === "cyber";
     const row = document.createElement("div");
-    row.className = "turn " + (isNyra ? "nyra" : "user");
+    row.className = "turn " + (isCyber ? "cyber" : "user");
     const who = document.createElement("div");
     who.className = "who";
-    who.textContent = isNyra ? "NYRA" : "You";
+    who.textContent = isCyber ? "CYBER" : "You";
     const body = document.createElement("div");
     const what = document.createElement("span");
     what.className = "what";
@@ -824,7 +824,7 @@ function renderChecks(checks) {
 }
 
 const HINTS = {
-  STANDBY: "Say “NYRA, wake up”",
+  STANDBY: "Say “CYBER, wake up”",
   CONVERSATION: "I'm awake — go ahead",
   LISTENING: "Listening…",
   THINKING: "Thinking…",
@@ -861,16 +861,16 @@ function renderState(data) {
   document.body.dataset.state = state;
   $("coreStateText").textContent = state === "CONVERSATION" ? "AWAKE" : state;
   let hint = HINTS[state] || "";
-  if (handsFree) hint = "Listening… (hands-free — say “NYRA standby” to stop)";
+  if (handsFree) hint = "Listening… (hands-free — say “CYBER standby” to stop)";
   if (state === "STANDBY" && data.wake_word !== "ON") hint = "Wake word is off — tap the orb to talk";
-  if (softError) hint = "Last voice turn hit a snag — " + (data.wake_word === "ON" ? "say “NYRA, wake up” to retry" : "tap the orb to retry");
+  if (softError) hint = "Last voice turn hit a snag — " + (data.wake_word === "ON" ? "say “CYBER, wake up” to retry" : "tap the orb to retry");
   const contOn = cont.enabled !== false;
   $("continuousBtn").textContent = "Continuous mode: " + (contOn ? "ON" : "OFF");
   $("continuousBtn").classList.toggle("on", contOn);
   $("continuousBtn").setAttribute("aria-pressed", String(contOn));
   $("stateHint").textContent = voiceTestBusy ? "Listening for your voice test…" : hint;
   Orb.setMood(Orb.moodFor(state, data.not_understood === true));
-  if (window.NyraAvatar) NyraAvatar.setState(state);
+  if (window.CyberAvatar) CyberAvatar.setState(state);
 
   everConnected = true; statusFails = 0;
   setConn("ONLINE", "");
@@ -952,14 +952,20 @@ function tickPending() {
 setInterval(() => { if (!$("pendingCard").hidden) tickPending(); }, 1000);
 
 async function answerPending(yes) {
+  const id = pendingId;
+  if (!id) return;
   $("btnConfirmYes").disabled = true;
   $("btnConfirmNo").disabled = true;
-  await sendCommand(yes ? "yes" : "no");   // same gated pipeline as spoken "yes"/"no"
-  refreshPending();
+  await sendCommand(yes ? "yes" : "no", id);
+  await refreshPending();
+  if (pendingId === id && Date.now() < pendingDeadline) {
+    $("btnConfirmYes").disabled = false;
+    $("btnConfirmNo").disabled = false;
+  }
 }
 
 /* ---------------- commands ---------------- */
-async function sendCommand(text) {
+async function sendCommand(text, confirmationId = null) {
   text = (text || "").trim();
   if (!text) return;
   $("sendBtn").disabled = true;
@@ -968,7 +974,7 @@ async function sendCommand(text) {
     await api("/api/command", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(confirmationId ? { text, confirmation_id: confirmationId } : { text }),
     });
     lastTurnCount = -1;
     await refresh();
@@ -1232,7 +1238,7 @@ $("openWhatsAppWebOnlyBtn").addEventListener("click", () => { closeFilesModal();
 
 
 /* ==================== SPEECH BUBBLE ==================== */
-const IDLE_TEXT = "Hello! I'm NYRA, your AI Assistant. Say 'NYRA wake up' to start.";
+const IDLE_TEXT = "Hello! I'm CYBER, your AI Assistant. Say 'CYBER wake up' to start.";
 // New-turn reset: anything at or before staleAt (server seconds), and the
 // transcript that was on screen then, belongs to the previous turn and is
 // hidden. Only server timestamps are compared, never the browser clock.
@@ -1249,11 +1255,11 @@ function markTurnStart() {
 }
 function renderBubble(data) {
   const turns = (data && data.conversation && data.conversation.turns) || [];
-  let lastUser = "", lastUserAt = 0, lastNyra = "", lastNyraAt = 0;
-  for (let i = turns.length - 1; i >= 0 && (!lastUser || !lastNyra); i--) {
+  let lastUser = "", lastUserAt = 0, lastCyber = "", lastCyberAt = 0;
+  for (let i = turns.length - 1; i >= 0 && (!lastUser || !lastCyber); i--) {
     const t = turns[i];
-    if (t.role === "nyra") {
-      if (!lastNyra) { lastNyra = t.text || ""; lastNyraAt = (Date.parse(t.at) || 0) / 1000; }
+    if (t.role === "cyber") {
+      if (!lastCyber) { lastCyber = t.text || ""; lastCyberAt = (Date.parse(t.at) || 0) / 1000; }
     }
     else if (!lastUser) { lastUser = t.text || ""; lastUserAt = (Date.parse(t.at) || 0) / 1000; }
   }
@@ -1262,19 +1268,19 @@ function renderBubble(data) {
   // and some spoken paths never add one. Show whichever reply is newer so
   // the bubble never sticks on an old line.
   const v = (data && data.voice) || {};
-  if (v.last_response && (v.last_response_at || 0) > lastNyraAt) {
-    lastNyra = v.last_response; lastNyraAt = v.last_response_at || 0;
+  if (v.last_response && (v.last_response_at || 0) > lastCyberAt) {
+    lastCyber = v.last_response; lastCyberAt = v.last_response_at || 0;
   }
-  bubbleSeenAt = Math.max(bubbleSeenAt, lastUserAt, lastNyraAt);
+  bubbleSeenAt = Math.max(bubbleSeenAt, lastUserAt, lastCyberAt);
   seenTranscript = v.last_transcript || "";
   // Drop text from before the current turn started.
-  if (lastNyraAt <= staleAt) lastNyra = "";
+  if (lastCyberAt <= staleAt) lastCyber = "";
   if (lastUserAt <= staleAt) lastUser = "";
   if (!lastUser && seenTranscript && seenTranscript !== staleTranscript) lastUser = seenTranscript;
   const u = $("bubbleUser"), r = $("bubbleReply");
   u.hidden = !lastUser;
   u.textContent = lastUser ? "“" + lastUser + "”" : "";
-  r.textContent = lastNyra || bubblePlaceholder();
+  r.textContent = lastCyber || bubblePlaceholder();
 }
 
 /* ==================== PROFILE (persona / tone / personalize) ==================== */
@@ -1431,7 +1437,7 @@ const Intro = (() => {
     },
     replay() {
       fired = true;
-      const face = !!(window.NyraAvatar && NyraAvatar.replay());
+      const face = !!(window.CyberAvatar && CyberAvatar.replay());
       if (reduce) return;
       clearTimeout(endTimer);
       document.body.classList.remove("intro-run");
@@ -1442,11 +1448,11 @@ const Intro = (() => {
 })();
 $("btnReplayIntro").addEventListener("click", () => Intro.replay());
 
-/* ==================== 3D TALKING AVATAR (static/nyra-avatar3d.js) ==================== */
+/* ==================== 3D TALKING AVATAR (static/cyber-avatar3d.js) ==================== */
 /* Lip-sync level: the real TTS envelope from /api/avatar/speech while that stream is up
    (0 = mouth shut); synthetic chatter otherwise. Falls back to the <img> without WebGL. */
-if (window.NyraAvatar) {
-  NyraAvatar.mount($("avatar3d"), {
+if (window.CyberAvatar) {
+  CyberAvatar.mount($("avatar3d"), {
     getLevel: () => {
       if (Orb.streaming) return Orb.audio;
       const t = performance.now() / 1000;

@@ -1,7 +1,7 @@
-# NYRA 3D particle avatar
+# Cyber 3D particle avatar
 
-The HUD (`/` → `app/dashboard/static/nyra.html`) renders NYRA as a **3D particle point-cloud
-talking face** (`app/dashboard/static/nyra-avatar3d.js`, Three.js `THREE.Points` with a custom
+The HUD (`/` → `app/dashboard/static/cyber.html`) renders Cyber as a **3D particle point-cloud
+talking face** (`app/dashboard/static/cyber-avatar3d.js`, Three.js `THREE.Points` with a custom
 additive glow shader). About 20k glowing dots (cyan / violet / gold / soft white) start scattered
 at the outer screen edges and swirl inward, wave by wave, into a face, hair, neck and shoulders
 (~2 s). The HUD panels then glide in one by one: left cards from the left, right cards from the
@@ -13,9 +13,9 @@ indigo / violet / cyan nebula glows, a perspective cyber-grid floor with a horiz
 
 Fallback chain, so the stage is never blank:
 
-1. a point cloud sampled from `app/dashboard/static/nyra_3d.glb` (if present)
-2. a depth-mapped point cloud built from `nyra_avatar.png`
-3. the static `nyra_avatar.png` (no WebGL / three.js unreachable)
+1. a point cloud sampled from `app/dashboard/static/cyber_3d.glb` (if present)
+2. a depth-mapped point cloud built from `cyber_avatar.png`
+3. the static `cyber_avatar.png` (no WebGL / three.js unreachable)
 
 **The solid GLB mesh is never rendered.** It is only read once to sample surface points, then its
 geometries, materials and textures are disposed.
@@ -54,15 +54,15 @@ Clean-up and detail passes (GLB cloud only):
 - **Lips / eyelids** get extra sampling density so lip-sync and blinks read crisply.
 - **Flowing hair locks:** ~150 procedural locks (6k points) start at a centre part, arc over the
   measured skull to the temples, hug the cheeks, then fall past the jaw and flare over the
-  shoulders. Roots stay fixed; tips sway with idle breathing, swing faster and glint while NYRA
+  shoulders. Roots stay fixed; tips sway with idle breathing, swing faster and glint while Cyber
   speaks (`aHair` attribute). The scalp above the hairline is tinted as a soft hair cap.
 
 **Licence:** only use a model you are allowed to use (CC0 / CC-BY with attribution, or your
-own). Do not commit models with unclear licensing (`nyra_3d.glb` is git-ignored).
+own). Do not commit models with unclear licensing (`cyber_3d.glb` is git-ignored).
 
 ### Current local model
 
-`nyra_3d.glb` here is `mpfb.glb` (36.8 MB) from
+`cyber_3d.glb` here is `mpfb.glb` (36.8 MB) from
 [met4citizen/TalkingHead](https://github.com/met4citizen/TalkingHead) `avatars/`, a female
 avatar made with Blender + MPFB, released under **CC0**. It takes a few seconds to download and
 parse; the starfield shows meanwhile.
@@ -77,8 +77,8 @@ parse; the starfield shows meanwhile.
   `/api/avatar/speech` (syllable-shaped), with head micro-nods and a voice-energy pulse from the
   mouth; shuts as soon as the level drops to 0
 
-`NyraAvatar.info` (what the cloud was built from, incl. `strands` and `occluded` counts) and `NyraAvatar.live` (current jaw / blink /
-voice / listen / think values) are read-only debugging hooks. `NyraAvatar.replay()` restarts the
+`CyberAvatar.info` (what the cloud was built from, incl. `strands` and `occluded` counts) and `CyberAvatar.live` (current jaw / blink /
+voice / listen / think values) are read-only debugging hooks. `CyberAvatar.replay()` restarts the
 assembly; the HUD's replay button (↻, next to Settings) replays the whole intro.
 
 ## three.js source

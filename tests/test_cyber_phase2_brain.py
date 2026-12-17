@@ -1,5 +1,5 @@
 """
-NYRA Phase 2 Test Suite: AI Brain / Multi-Model Layer
+Cyber Phase 2 Test Suite: AI Brain / Multi-Model Layer
 Tests provider contracts, Claude, OpenAI, Gemini adapters, fallback routing,
 failure tracking and cooldown, task routing, conversation integration,
 command priority preservation, and HUD diagnostics.
@@ -46,7 +46,7 @@ def test_settings_contains_phase2_provider_fields():
     assert hasattr(settings, "anthropic_api_key")
     assert hasattr(settings, "openai_api_key")
     assert hasattr(settings, "gemini_api_key")
-    assert hasattr(settings, "nyra_default_provider_order")
+    assert hasattr(settings, "cyber_default_provider_order")
     assert hasattr(settings, "claude_model")
     assert hasattr(settings, "openai_model")
     assert hasattr(settings, "gemini_model")
@@ -415,22 +415,22 @@ def test_brain_router_singleton_and_reset():
 
 def test_conversation_session_format_provider_messages():
     session = ConversationSession(max_context_turns=5, max_context_chars=1000)
-    session.add_turn("user", "Hello Nyra")
-    session.add_turn("nyra", "Hello! How can I help?")
+    session.add_turn("user", "Hello Cyber")
+    session.add_turn("cyber", "Hello! How can I help?")
     session.add_turn("user", "What is an atom?")
 
     formatted = session.format_provider_messages(current_prompt="What is an atom?")
     assert len(formatted) == 2
-    assert formatted[0] == {"role": "user", "content": "Hello Nyra"}
+    assert formatted[0] == {"role": "user", "content": "Hello Cyber"}
     assert formatted[1] == {"role": "assistant", "content": "Hello! How can I help?"}
 
 
 def test_conversation_session_bounds_context():
     session = ConversationSession(max_context_turns=2, max_context_chars=100)
     session.add_turn("user", "Turn 1")
-    session.add_turn("nyra", "Reply 1")
+    session.add_turn("cyber", "Reply 1")
     session.add_turn("user", "Turn 2")
-    session.add_turn("nyra", "Reply 2")
+    session.add_turn("cyber", "Reply 2")
 
     formatted = session.format_provider_messages()
     assert len(formatted) <= 2

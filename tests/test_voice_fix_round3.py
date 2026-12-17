@@ -1,11 +1,11 @@
 """
 Voice fix round 3 (2026-09-25), from the real log of that day:
 
-- "NYRA Cyber Singh search karo" / "NYRA YouTube te Cyber Singh search karo"
+- "Cyber Cyber Singh search karo" / "Cyber YouTube te Cyber Singh search karo"
   were heard perfectly by Gemini STT but searched Google for "karo".
   -> Punjabi word order ("<X> search karo") and YouTube search are handled.
-- Pure silence made NYRA say "Maaf karin, samajh nai aayi".
-  -> First silence: NYRA says nothing and listens again; second silence
+- Pure silence made Cyber say "Maaf karin, samajh nai aayi".
+  -> First silence: Cyber says nothing and listens again; second silence
      still ends the session (unchanged 2-strike rule).
 """
 from __future__ import annotations
@@ -45,7 +45,7 @@ class Ctx:
 # ------------------------------------------------------------ routing
 
 @pytest.mark.parametrize("phrase,query", [
-    ("NYRA YouTube te Cyber Singh search karo", "cyber singh"),
+    ("Cyber YouTube te Cyber Singh search karo", "cyber singh"),
     ("youtube te punjabi gaane search kar do", "punjabi gaane"),
     ("Cyber Singh YouTube te labh", "cyber singh"),
     ("search arijit singh on youtube", "arijit singh"),
@@ -73,7 +73,7 @@ def test_youtube_search_query_is_url_encoded_not_executed():
 
 
 @pytest.mark.parametrize("phrase,query", [
-    ("NYRA Cyber Singh search karo", "cyber singh"),
+    ("Cyber Cyber Singh search karo", "cyber singh"),
     ("weather google karo", "weather"),
     ("punjab news search kar do", "punjab news"),
     ("search for cats", "cats"),                 # old English form still works
@@ -89,15 +89,15 @@ def test_web_search_takes_the_real_query_not_karo(phrase, query):
 
 
 def test_open_youtube_and_labh_knowledge_search_are_unchanged():
-    assert find_command("NYRA YouTube open karo")[0].name == "open_youtube"
+    assert find_command("Cyber YouTube open karo")[0].name == "open_youtube"
     assert find_command("Episode 9 di script labh")[0].name == "browser_search"
     assert find_command("arijit singh chalaa")[0].name == "spotify_search_play"
 
 
 @pytest.mark.parametrize("raw,clean", [
-    ("nyra cyber singh", "cyber singh"),
-    ("hey nyra punjabi songs", "punjabi songs"),
-    ("naira  weather ji", "weather"),
+    ("cyber cyber singh", "cyber singh"),
+    ("hey cyber punjabi songs", "punjabi songs"),
+    ("cyber  weather ji", "weather"),
     ("", ""),
 ])
 def test_clean_spoken_query(raw, clean):
@@ -164,7 +164,7 @@ def test_unclear_speech_still_asks_to_repeat():
 @pytest.mark.parametrize("raw,clean", [
     ("cyber singh episode", "cyber singh episode"),   # brand name kept
     ("cyber punjabi news", "punjabi news"),           # wake word dropped
-    ("nyra cyber cyber singh", "cyber singh"),
+    ("cyber cyber cyber singh", "cyber singh"),
 ])
 def test_cyber_is_only_stripped_as_a_wake_word(raw, clean):
     assert _clean_spoken_query(raw) == clean
@@ -183,7 +183,7 @@ def test_status_reports_not_understood_only_for_the_ambiguous_reply():
 def test_orb_colour_follows_real_backend_state_only():
     from pathlib import Path
 
-    html = (Path(__file__).resolve().parents[1] / "app" / "dashboard" / "static" / "nyra.html").read_text(encoding="utf-8")
+    html = (Path(__file__).resolve().parents[1] / "app" / "dashboard" / "static" / "cyber.html").read_text(encoding="utf-8")
     script = html.split("<script>")[1].split("</script>")[0]
     assert 'id="reactorOrb"' in html
     assert "Orb.setMood(Orb.moodFor(state, data.not_understood === true))" in script

@@ -1,8 +1,8 @@
 @echo off
-title NYRA offline Punjabi voice install
+title Cyber offline Punjabi voice install
 cd /d "C:\Users\hp\cyber-laptop-agent"
 set LOG=punjabi_voice_install_log.txt
-echo Installing NYRA offline Punjabi voice (about 1-2 GB). Please wait, this can take 10+ minutes...
+echo Installing Cyber offline Punjabi voice (about 1-2 GB). Please wait, this can take 10+ minutes...
 echo [START] %date% %time% > "%LOG%"
 echo [STEP] torch (CPU) >> "%LOG%"
 ".venv\Scripts\python.exe" -m pip install torch --index-url https://download.pytorch.org/whl/cpu >> "%LOG%" 2>&1

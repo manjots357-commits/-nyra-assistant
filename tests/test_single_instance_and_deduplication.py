@@ -174,14 +174,14 @@ def test_open_dashboard_browser_once_fires_only_once():
 # ---------------------------------------------------------------------------
 
 def test_hud_html_has_no_duplicate_elements_or_overlapping_cores():
-    hud_path = Path(__file__).resolve().parent.parent / "app" / "dashboard" / "static" / "nyra.html"
-    assert hud_path.is_file(), "nyra.html must exist in static dir"
+    hud_path = Path(__file__).resolve().parent.parent / "app" / "dashboard" / "static" / "cyber.html"
+    assert hud_path.is_file(), "cyber.html must exist in static dir"
     content = hud_path.read_text(encoding="utf-8")
 
     # Exactly ONE orb container and ONE canvas; no static core artwork
     assert content.count('id="reactorOrb"') == 1
     assert content.count('id="orbCanvas"') == 1
-    assert "nyra_ai_core" not in content and "nyra-armored-core" not in content
+    assert "cyber_ai_core" not in content and "cyber-armored-core" not in content
 
     # Zero duplicate element IDs
     ids = re.findall(r'id="([^"]+)"', content)

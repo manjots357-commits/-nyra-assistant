@@ -2,7 +2,7 @@
 First-wake greeting -- focused tests.
 
 Requirement: the FIRST time the wake word is successfully detected
-after NYRA starts, it must immediately speak "Hey Manjot Singh, kive
+after Cyber starts, it must immediately speak "Hey Manjot Singh, kive
 ho?" via the EXISTING TTS pipeline, exactly once per session, and
 never again on any later wake (from any of the six supported wake
 phrases/aliases). Command-capture timing, the orchestrator, security/
@@ -172,9 +172,9 @@ def test_multiple_wake_iterations_only_greet_once():
 
 
 @pytest.mark.parametrize("phrase_transcript", [
-    "nyra", "hey nyra", "nyra wake up",
     "cyber", "hey cyber", "cyber wake up",
-    "naira", "myra",  # the variant fix's aliases too
+    "cyber", "hey cyber", "cyber wake up",
+    "cyber", "myra",  # the variant fix's aliases too
 ])
 def test_every_wake_alias_only_greets_once_across_repeated_wakes(phrase_transcript):
     """Whichever of the six phrases (or their evidence-based variants)
@@ -206,7 +206,7 @@ def test_every_wake_alias_only_greets_once_across_repeated_wakes(phrase_transcri
 
 
 # =====================================================================
-# 3. Greeting uses the existing NYRA female TTS path
+# 3. Greeting uses the existing Cyber female TTS path
 # =====================================================================
 
 def test_greeter_default_factory_is_the_existing_get_tts_provider():
@@ -256,11 +256,11 @@ def test_greeter_tts_failure_never_raises_and_still_consumes_the_one_shot():
 
 
 # =====================================================================
-# 4. Restarting NYRA resets the first-wake greeting state
+# 4. Restarting Cyber resets the first-wake greeting state
 # =====================================================================
 
 def test_fresh_greeter_instance_is_ungreeted():
-    """A NYRA restart re-imports app.voice.wake_service from scratch,
+    """A Cyber restart re-imports app.voice.wake_service from scratch,
     producing a brand-new FirstWakeGreeter() -- this is exactly that
     scenario, proven directly."""
     greeter = FirstWakeGreeter()
@@ -296,7 +296,7 @@ def test_a_new_greeter_after_an_old_one_was_used_greets_again():
 def test_module_level_singleton_exists_for_real_process_use():
     """app.voice.wake_service.first_wake_greeter is the real,
     process-wide instance WakeWordService._run() opts into -- a real
-    NYRA restart re-imports the module and creates a fresh one."""
+    Cyber restart re-imports the module and creates a fresh one."""
     import app.voice.wake_service as wake_service_mod
 
     assert isinstance(wake_service_mod.first_wake_greeter, FirstWakeGreeter)

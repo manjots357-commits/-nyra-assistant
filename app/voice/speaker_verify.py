@@ -1,19 +1,19 @@
 """
-Voice lock (speaker verification): NYRA obeys only Manjot's own voice.
+Voice lock (speaker verification): Cyber obeys only Manjot's own voice.
 
 How it works (user's design, 2026-09-27):
 
 * Once, `enroll_my_voice.bat` records 8 short lines and saves a "voice
   print" (an averaged speaker embedding -- numbers only, no audio) to
   data/voice_profile.json on the laptop. Nothing goes to the cloud.
-* With SPEAKER_VERIFY_ENABLED=true, NYRA starts LOCKED. Every command and
+* With SPEAKER_VERIFY_ENABLED=true, Cyber starts LOCKED. Every command and
   every chat reply is refused ("Main lock aa...") until he says
-  "NYRA wake up and verify my voice". That audio is compared with the
-  saved voice print. On a match NYRA remains unlocked for the same
+  "Cyber wake up and verify my voice". That audio is compared with the
+  saved voice print. On a match Cyber remains unlocked for the same
   laptop boot, across assistant restarts, until explicitly locked.
-* "NYRA lock ho jaa" / "lock my voice" locks her again at any time.
+* "Cyber lock ho jaa" / "lock my voice" locks her again at any time.
 * 3 failed checks in a row -> verification is refused for 10 minutes.
-  A failed check also re-locks an unlocked NYRA (someone else is there).
+  A failed check also re-locks an unlocked Cyber (someone else is there).
 
 Model: microsoft/wavlm-base-plus-sv (WavLM x-vector, CC BY-SA 3.0 via
 microsoft/UniSpeech), loaded through `transformers` + `torch`, which
@@ -22,7 +22,7 @@ model cannot be downloaded in CI, so tests inject a fake loader; the real
 model is checked on the laptop by enroll_my_voice.bat.
 
 Limits (told to the user): a recording or an AI clone of his voice can
-fool any voice check, and a sore throat or loud room can make NYRA refuse
+fool any voice check, and a sore throat or loud room can make Cyber refuse
 him. That is why uninstall-type actions will ALSO need confirmations,
 a spoken password and the Windows UAC prompt.
 """
@@ -60,25 +60,25 @@ UNLOCK_SESSION_VERSION = 2
 # Lines read aloud during enrollment -- plain ASCII so the Windows console
 # can print them. Mixed Punjabi/English, like his real commands.
 ENROLL_LINES = (
-    "NYRA wake up and verify my voice",
-    "Sat Sri Akal NYRA, main Manjot Singh haan",
+    "Cyber wake up and verify my voice",
+    "Sat Sri Akal Cyber, main Manjot Singh haan",
     "Chrome khol ke YouTube te gaana laa de",
     "Ajj mausam kiho jeha aa, mainu das",
     "Mere laptop di battery kinni reh gayi aa",
     "Spotify te Punjabi gaane chala de",
     "Kal savere das vaje mainu yaad karaa dena",
-    "NYRA, meri awaaz pehchan te kam shuru kar",
+    "Cyber, meri awaaz pehchan te kam shuru kar",
 )
 
-# --- What NYRA says (Roman Punjabi; the Gemini voice speaks it in Gurmukhi)
+# --- What Cyber says (Roman Punjabi; the Gemini voice speaks it in Gurmukhi)
 VERIFIED_REPLY = "ਮੈਂ ਤੁਹਾਨੂੰ ਪਹਿਚਾਣ ਲਿਆ ਮਨਜੋਤ ਸਿੰਘ। ਦੱਸੋ ਜੀ, ਹੁਣ ਕੀ ਹੁਕਮ ਹੈ?"
 MISMATCH_REPLY = "Maaf karna, eh awaaz Manjot ji di nahi lagdi. Main kam nahi kar sakdi."
 LOCKOUT_REPLY = "Bahut vaari galat awaaz aayi. Das minute baad dobara koshish karna."
-TOO_SHORT_REPLY = "Awaaz saaf nahi aayi. Dobara bolo: NYRA, wake up."
+TOO_SHORT_REPLY = "Awaaz saaf nahi aayi. Dobara bolo: Cyber, wake up."
 NOT_ENROLLED_REPLY = "Hale tuhadi awaaz save nahi aa. Pehla enroll my voice wali file chalao."
 ENGINE_ERROR_REPLY = "Awaaz check karan wala system hale chal nahi reha, esliye main lock hi rahangi."
-MIC_REQUIRED_REPLY = "Voice lock kholan layi microphone vich bolo: NYRA, wake up."
-LOCKED_REPLY = "Main lock aa. Pehla bolo: NYRA, wake up."
+MIC_REQUIRED_REPLY = "Voice lock kholan layi microphone vich bolo: Cyber, wake up."
+LOCKED_REPLY = "Main lock aa. Pehla bolo: Cyber, wake up."
 LOCKED_NOW_REPLY = "Theek aa, main lock ho gayi aa. Dobara kam layi apni awaaz verify karo."
 
 
@@ -99,19 +99,19 @@ _VERIFY_WORD = (
 _VOICE_RE = re.compile(_VOICE_WORD)
 _VERIFY_RE = re.compile(_VERIFY_WORD)
 _LOCK_RE = re.compile(
-    r"(?<![a-z])(?:lock\s+(?:my\s+)?voice|voice\s+lock|lock\s+ho\s+ja+o?|lock\s+nyra|nyra\s+lock"
-    r"|lock\s+kar\s+(?:de|do|dyo|deo)(?:\s+nyra)?|nyra\s+(?:lock|go\s+to\s+sleep|sleep)|go\s+to\s+sleep)(?![a-z])"
+    r"(?<![a-z])(?:lock\s+(?:my\s+)?voice|voice\s+lock|lock\s+ho\s+ja+o?|lock\s+cyber|cyber\s+lock"
+    r"|lock\s+kar\s+(?:de|do|dyo|deo)(?:\s+cyber)?|cyber\s+(?:lock|go\s+to\s+sleep|sleep)|go\s+to\s+sleep)(?![a-z])"
     r"|ਲੌਕ ਹੋ ਜਾ|ਲਾਕ ਹੋ ਜਾ|ਸੌਂ ਜਾ|ਸੌਂ ਜਾਓ|लॉक हो जा|लोक हो जा|सो जा|सो जाओ"
 )
 
 
 _VERIFY_WAKE_PREFIX_PATTERN = re.compile(
     r"^(?:"
-    r"(?:hey\s+|hi\s+|hello\s+)?(?:nyra|naira|laira|myra|ਨਾਇਰਾ|ਨੈਰਾ|नायਰਾ)(?:\s*ਜੀ|\s*ji)?[,\s]*(?:wake\s+up)?[,\s]*(?:and\s+)?(?:please\s+)?verify\s+(?:my\s+)?voice"
+    r"(?:hey\s+|hi\s+|hello\s+)?(?:cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|siber|syber|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ)|साइबर(?!\s+सिंह))(?:\s*ਜੀ|\s*ji)?[,\s]*(?:wake\s+up)?[,\s]*(?:and\s+)?(?:please\s+)?verify\s+(?:my\s+)?voice"
     r"|(?:please\s+)?verify\s+(?:my\s+)?voice"
     r"|(?:ਮੇਰੀ\s+)?ਅਵਾਜ਼\s+(?:ਵੈਰੀਫਾਈ|ਚੈੱਕ)\s+ਕਰੋ"
     r"|(?:मेरी\s+)?आवाज़\s+(?:वेरीफाई|चेक)\s+करो"
-    r"|(?:hey\s+|hi\s+)?(?:nyra|naira|laira|myra|ਨਾਇਰਾ|ਨੈਰਾ|नायरा)(?:\s*ਜੀ|\s*ji)?[,\s]*(?:wake\s+up)?"
+    r"|(?:hey\s+|hi\s+)?(?:cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|siber|syber|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ)|साइबर(?!\s+सिंह))(?:\s*ਜੀ|\s*ji)?[,\s]*(?:wake\s+up)?"
     r")[,\.\s!?-]*",
     re.IGNORECASE,
 )
@@ -120,7 +120,7 @@ _VERIFY_WAKE_PREFIX_PATTERN = re.compile(
 def strip_wake_and_verify_prefix(transcript: str) -> tuple[bool, str]:
     """
     Checks if transcript contains leading wake or voice verify prefixes
-    (e.g., 'Naira, wake up and verify my voice. ਨਾਇਰਾ, ਮੇਰੇ PC ਦੇ E ਫੋਲਡਰ ਵਿੱਚ ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ ਪਈਆਂ ਵਾ?').
+    (e.g., 'Cyber, wake up and verify my voice. ਸਾਈਬਰ, ਮੇਰੇ PC ਦੇ E ਫੋਲਡਰ ਵਿੱਚ ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ ਪਈਆਂ ਵਾ?').
     Returns (has_verify_intent: bool, remaining_command: str).
     """
     cur = (transcript or "").strip()
@@ -138,12 +138,12 @@ def strip_wake_and_verify_prefix(transcript: str) -> tuple[bool, str]:
             break
         cur = cur[matched_len:].strip()
 
-    cur = re.sub(r"^(?:ਨਾਇਰਾ|ਨੈਰਾ|ਨਾਇਰਾ\s*ਜੀ|नायरा|nyra|naira)[,\s]+", "", cur, flags=re.IGNORECASE).strip()
+    cur = re.sub(r"^(?:ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ)|ਸਾਈਬਰ\s*ਜੀ|साइबर(?!\s+सिंह)|cyber(?!\s+singh\b)|saiber(?!\s+singh\b))[,\s]+", "", cur, flags=re.IGNORECASE).strip()
     return has_verify, cur
 
 
 def is_verify_phrase(transcript: str) -> bool:
-    """'NYRA wake up and verify my voice', 'meri awaaz check karo', ..."""
+    """'Cyber wake up and verify my voice', 'meri awaaz check karo', ..."""
     text = (transcript or "").lower()
     try:
         from app.voice.wakeword import is_verify_intent_text
@@ -155,7 +155,7 @@ def is_verify_phrase(transcript: str) -> bool:
 
 
 def is_lock_phrase(transcript: str) -> bool:
-    """'NYRA lock ho jaa', 'lock my voice', ... (not 'lock on this tab')."""
+    """'Cyber lock ho jaa', 'lock my voice', ... (not 'lock on this tab')."""
     return bool(_LOCK_RE.search((transcript or "").lower()))
 
 

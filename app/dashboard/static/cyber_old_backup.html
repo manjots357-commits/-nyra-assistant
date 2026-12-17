@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>NYRA — AI ASSISTANT</title>
+<title>CYBER — AI ASSISTANT</title>
 <style>
-  /* Dashboard layout and component styles. Shared presentation lives in nyra-armor.css. */
+  /* Dashboard layout and component styles. Shared presentation lives in cyber-armor.css. */
   :root {
     --bg-dark: #0b0b0e;
     --bg-grad-1: #171417;
@@ -700,7 +700,7 @@
     max-width: 90%;
   }
   .turn.user { align-self: flex-end; flex-direction: row-reverse; }
-  .turn.nyra { align-self: flex-start; }
+  .turn.cyber { align-self: flex-start; }
   .turn .av {
     width: 32px;
     height: 32px;
@@ -930,7 +930,7 @@
     border-color: rgba(255, 82, 99, 0.35);
   }
 </style>
-<link rel="stylesheet" href="/static/nyra-armor.css">
+<link rel="stylesheet" href="/static/cyber-armor.css">
 </head>
 <body class="armor-hud" data-state="STANDBY">
 <div class="hud-backdrop"></div>
@@ -941,7 +941,7 @@
   <aside class="col-left">
     <!-- Top Branding Header -->
     <header class="brand-header">
-      <h1 class="brand-title">NYRA <span class="tri" aria-hidden="true">▲</span></h1>
+      <h1 class="brand-title">CYBER <span class="tri" aria-hidden="true">▲</span></h1>
       <div class="brand-sub">AI ASSISTANT</div>
     </header>
 
@@ -1049,7 +1049,7 @@
 
   <!-- ======================== COLUMN 2: CENTER (AI CORE REACTOR) ======================== -->
   <main class="col-center">
-    <div class="core-reactor-container" id="reactorOrb" role="button" tabindex="0" aria-label="Open NYRA command console">
+    <div class="core-reactor-container" id="reactorOrb" role="button" tabindex="0" aria-label="Open CYBER command console">
       <!-- Pure Holographic AI Core Reactor (Circular Vector Art) -->
       <div class="reactor-art-bg">
         <svg class="core-visual-svg" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
@@ -1132,7 +1132,7 @@
           <path d="M 120 290 A 170 170 0 0 0 460 290" fill="none" stroke="#ff5263" stroke-width="2" stroke-dasharray="30 15" opacity="0.6" />
         </g>
       </svg>
-      <img class="armor-core-image" src="/static/nyra-armored-core.webp" alt="" draggable="false">
+      <img class="armor-core-image" src="/static/cyber-armored-core.webp" alt="" draggable="false">
     </div>
 
     <div class="core-controls">
@@ -1159,7 +1159,7 @@
           </div>
           <div class="model-meta">
             <span class="sub">AI MODEL</span>
-            <h3>NYRA</h3>
+            <h3>CYBER</h3>
             <p>MULTI-MODAL AI ASSISTANT</p>
           </div>
         </div>
@@ -1244,7 +1244,7 @@
     <!-- Primary CTA Button -->
     <div class="cta-section">
       <button class="cta-button" id="btnStartChat">
-        START CHAT WITH NYRA
+        START CHAT WITH CYBER
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="5" y1="12" x2="19" y2="12"></line>
           <polyline points="12 5 19 12 12 19"></polyline>
@@ -1258,7 +1258,7 @@
 <!-- ======================== INTERACTIVE HUD COMMAND DRAWER ======================== -->
 <div class="hud-drawer" id="chatDrawer">
   <div class="drawer-head">
-    <h3>NYRA COMMAND CONSOLE</h3>
+    <h3>CYBER COMMAND CONSOLE</h3>
     <button class="drawer-close" id="btnCloseDrawer">&times;</button>
   </div>
 
@@ -1273,10 +1273,10 @@
   </div>
 
   <div class="convo-body" id="convo">
-    <div class="turn nyra">
+    <div class="turn cyber">
       <div class="av">N</div>
       <div class="body">
-        <div class="who"><b>NYRA</b><span>Just now</span></div>
+        <div class="who"><b>CYBER</b><span>Just now</span></div>
         <div class="what">Type a command or use your microphone.</div>
       </div>
     </div>
@@ -1373,9 +1373,9 @@
 <!-- ======================== LOGIN OVERLAY ======================== -->
 <div class="overlay" id="login" hidden>
   <div class="login-box">
-    <h3>NYRA</h3>
+    <h3>CYBER</h3>
     <p style="font-size: 13px; color: var(--text-dim); margin-bottom: 12px;">
-      Enter the dashboard token to connect.<br />It is printed in NYRA's console at startup.
+      Enter the dashboard token to connect.<br />It is printed in CYBER's console at startup.
     </p>
     <input id="tokenInput" type="password" placeholder="Dashboard token" autocomplete="off" />
     <button id="connectBtn" type="button">Connect</button>
@@ -1450,18 +1450,18 @@ function renderConversation(convo) {
 
   const frag = document.createDocumentFragment();
   for (const t of turns) {
-    const isNyra = t.role === "nyra";
+    const isCyber = t.role === "cyber";
     const row = document.createElement("div");
-    row.className = "turn " + (isNyra ? "nyra" : "user");
+    row.className = "turn " + (isCyber ? "cyber" : "user");
     const av = document.createElement("div");
     av.className = "av";
-    av.textContent = isNyra ? "N" : "M";
+    av.textContent = isCyber ? "N" : "M";
     const body = document.createElement("div");
     body.className = "body";
     const who = document.createElement("div");
     who.className = "who";
     const b = document.createElement("b");
-    b.textContent = isNyra ? "NYRA" : "Manjot";
+    b.textContent = isCyber ? "CYBER" : "Manjot";
     const span = document.createElement("span");
     span.textContent = fmtTime(t.at);
     who.appendChild(b);
@@ -1476,7 +1476,7 @@ function renderConversation(convo) {
     frag.appendChild(row);
 
     // Update bottom voice card live text with latest response
-    if (isNyra && t.text) {
+    if (isCyber && t.text) {
       $("voiceLiveText").textContent = t.text;
     }
   }

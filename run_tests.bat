@@ -1,5 +1,5 @@
 @echo off
-title NYRA pytest suite
+title Cyber pytest suite
 cd /d "C:\Users\hp\cyber-laptop-agent"
 echo Running full pytest suite, please wait...
 ".venv\Scripts\python.exe" -m pytest -q > pytest_run.txt 2>&1

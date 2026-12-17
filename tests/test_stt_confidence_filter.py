@@ -23,7 +23,7 @@ Also covers the companion fix: app/voice/pipeline.py::run_voice_test()
 now clears the wake-word bias (initial_prompt="") for command/
 conversation transcription, matching what app/voice/wake_service.py's
 run_first_wake_turn()/run_conversation_turn() already did -- wake-word
-detection keeps its "NYRA"/"Cyber" bias, general transcription does not.
+detection keeps its "Cyber"/"Cyber" bias, general transcription does not.
 
 Run with:
     pytest tests/test_stt_confidence_filter.py -v
@@ -151,9 +151,9 @@ def test_mixed_segments_keeps_only_the_confident_part():
     stt = LocalWhisperSTT()
     stt._get_model = lambda: FakeModel([
         FakeSegment(" Thanks for watching.", no_speech_prob=0.9, avg_logprob=-1.5, compression_ratio=1.0),
-        FakeSegment(" NYRA open chrome", no_speech_prob=0.02, avg_logprob=-0.2, compression_ratio=1.2),
+        FakeSegment(" Cyber open chrome", no_speech_prob=0.02, avg_logprob=-0.2, compression_ratio=1.2),
     ])
-    assert stt.transcribe(_audio()) == "NYRA open chrome"
+    assert stt.transcribe(_audio()) == "Cyber open chrome"
 
 
 # =====================================================================
@@ -179,8 +179,8 @@ def test_thank_you_with_high_confidence_is_kept():
 
 def test_segment_without_confidence_attributes_is_kept():
     stt = LocalWhisperSTT()
-    stt._get_model = lambda: FakeModel([FakeSegmentNoConfidence(" NYRA open chrome")])
-    assert stt.transcribe(_audio()) == "NYRA open chrome"
+    stt._get_model = lambda: FakeModel([FakeSegmentNoConfidence(" Cyber open chrome")])
+    assert stt.transcribe(_audio()) == "Cyber open chrome"
 
 
 def test_empty_segment_list_returns_empty_string():
@@ -215,7 +215,7 @@ def test_wake_word_bias_present_by_default():
     stt = LocalWhisperSTT()
     stt._get_model = lambda: FakeModel([], capture=capture)
     stt.transcribe(_audio())  # no initial_prompt override -- the wake-word path's own default
-    assert "NYRA" in capture["initial_prompt"]
+    assert "Cyber" in capture["initial_prompt"]
     assert "Cyber" in capture["initial_prompt"]
 
 
@@ -225,7 +225,7 @@ def test_wake_word_bias_cleared_when_caller_passes_empty_prompt():
     stt._get_model = lambda: FakeModel([], capture=capture)
     stt.transcribe(_audio(), initial_prompt="")
     # empty string -> command vocabulary instead of the wake-word bias
-    # (the command vocabulary itself still lists "NYRA, Cyber" among others)
+    # (the command vocabulary itself still lists "Cyber, Cyber" among others)
     from app.voice.stt import COMMAND_STT_PROMPT
     assert capture["initial_prompt"] == COMMAND_STT_PROMPT
     wake: dict = {}
@@ -236,7 +236,7 @@ def test_wake_word_bias_cleared_when_caller_passes_empty_prompt():
 
 def test_run_voice_test_clears_the_wake_bias_for_command_capture():
     """app/voice/pipeline.py::run_voice_test() -- the general command/
-    question capture path -- must not carry the NYRA/Cyber wake bias."""
+    question capture path -- must not carry the Cyber/Cyber wake bias."""
     import numpy as _np
 
     from app.voice.pipeline import run_voice_test

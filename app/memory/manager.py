@@ -1,5 +1,5 @@
 """
-NYRA Phase 7: Personal Memory System.
+Cyber Phase 7: Personal Memory System.
 
 Provides:
 - Strict separation between SHORT_TERM conversation memory (turns) and
@@ -182,7 +182,7 @@ class MemoryRecord:
 
 class PersonalMemoryStore:
     """
-    Persistent SQLite storage and retrieval for NYRA's personal memory.
+    Persistent SQLite storage and retrieval for Cyber's personal memory.
     Guarantees:
     - Zero secrets/credentials storage
     - Explicit consent verification
@@ -219,7 +219,7 @@ class PersonalMemoryStore:
         if _looks_like_a_secret(raw_text):
             raise PersonalMemorySecurityError(
                 "Refusing to save this in memory: it appears to contain a password, "
-                "API key, token, or credential. NYRA strictly protects your secrets "
+                "API key, token, or credential. Cyber strictly protects your secrets "
                 "and never persists them to memory."
             )
 

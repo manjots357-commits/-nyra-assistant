@@ -1,14 +1,14 @@
 """
-Barge-in: let the user say "NYRA stop" WHILE NYRA is speaking.
+Barge-in: let the user say "Cyber stop" WHILE Cyber is speaking.
 
-The wake loop normally keeps the mic closed during TTS playback (so NYRA
-never hears herself). That also meant "ਨਾਇਰਾ ਸਟਾਪ" was never heard until
+The wake loop normally keeps the mic closed during TTS playback (so Cyber
+never hears herself). That also meant "ਸਾਈਬਰ ਸਟਾਪ" was never heard until
 she finished talking. This module listens in short chunks during
 playback, on its own InputStream (never the default sounddevice stream
 that playback uses), and interrupts playback only when the chunk is a
-short, explicit stop/silence command that NYRA herself is not saying.
+short, explicit stop/silence command that Cyber herself is not saying.
 
-Disable with NYRA_BARGE_IN=0.
+Disable with CYBER_BARGE_IN=0.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ _stt = None
 
 
 def barge_in_enabled() -> bool:
-    return os.environ.get("NYRA_BARGE_IN", "1").strip().lower() not in ("0", "false", "off", "no")
+    return os.environ.get("CYBER_BARGE_IN", "1").strip().lower() not in ("0", "false", "off", "no")
 
 
 def _get_stt():
@@ -55,8 +55,8 @@ def _record_chunk(seconds: float):
     return audio
 
 
-def _nyra_is_saying_it(transcript: str) -> bool:
-    """True when the stop-like words are part of NYRA's own current reply (echo)."""
+def _cyber_is_saying_it(transcript: str) -> bool:
+    """True when the stop-like words are part of Cyber's own current reply (echo)."""
     try:
         from app.voice.echo_guard import _LOCK, _RECENT_REPLIES
         with _LOCK:
@@ -72,19 +72,19 @@ def _nyra_is_saying_it(transcript: str) -> bool:
 
 
 def is_barge_in_stop(transcript: str) -> bool:
-    """Short, explicit stop command that isn't an echo of NYRA's own speech."""
+    """Short, explicit stop command that isn't an echo of Cyber's own speech."""
     from app.voice.wakeword import is_silence_command, is_standby_command
     t = (transcript or "").strip()
     if not t or len(t.split()) > MAX_WORDS:
         return False
     if not (is_silence_command(t) or is_standby_command(t)):
         return False
-    return not _nyra_is_saying_it(t)
+    return not _cyber_is_saying_it(t)
 
 
 def listen_for_stop_once() -> bool:
     """
-    One barge-in check while NYRA is speaking. Returns True when the user
+    One barge-in check while Cyber is speaking. Returns True when the user
     interrupted playback or asked to return to standby.
     """
     try:
@@ -94,7 +94,7 @@ def listen_for_stop_once() -> bool:
             return False
         stt = _get_stt()
         try:
-            transcript = stt.transcribe(audio, initial_prompt="NYRA stop. ਨਾਇਰਾ ਸਟਾਪ. chup kar.")
+            transcript = stt.transcribe(audio, initial_prompt="Cyber stop. ਸਾਈਬਰ ਸਟਾਪ. chup kar.")
         except TypeError:
             transcript = stt.transcribe(audio)
     except Exception as exc:

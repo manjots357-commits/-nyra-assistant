@@ -3,7 +3,7 @@ Hands-free continuous conversation mode:
 - after a reply the session stays open (no click / wake phrase needed),
 - silence inside the timeout window just listens again (no nagging),
 - silence past CONTINUOUS_LISTEN_TIMEOUT_SECONDS -> STANDBY,
-- "NYRA standby" / "NYRA so jao" / "listening band karo" -> STANDBY,
+- "Cyber standby" / "Cyber so jao" / "listening band karo" -> STANDBY,
 - the runtime toggle OFF restores the old behaviour.
 """
 from __future__ import annotations
@@ -32,7 +32,7 @@ def _reset_state():
     quiet = ww._quiet_mode
     yield
     ww._continuous_mode = None
-    ww._quiet_mode = quiet  # "nyra sleep" turns enter quiet mode globally
+    ww._quiet_mode = quiet  # "cyber sleep" turns enter quiet mode globally
     reset_conversation_session()
     ws.FirstWakeGreeter.reset_process_state()
     voice_state.reset()
@@ -110,10 +110,10 @@ def test_runtime_toggle():
 # ---------------------------------------------------------------- sleep phrases
 
 @pytest.mark.parametrize("phrase", [
-    "NYRA standby",
-    "nyra sleep",
-    "Nyra so jao",
-    "nyra go to sleep",
+    "Cyber standby",
+    "cyber sleep",
+    "Cyber so jao",
+    "cyber go to sleep",
     "listening band karo",
     "standby",
     "go to sleep",
@@ -166,7 +166,7 @@ def test_command_resets_silence_timer():
     assert session.silence_seconds() < 5
 
 
-@pytest.mark.parametrize("phrase", ["NYRA standby", "nyra so jao", "listening band karo"])
+@pytest.mark.parametrize("phrase", ["Cyber standby", "cyber so jao", "listening band karo"])
 def test_sleep_phrase_ends_continuous_session(phrase):
     session = _continuous_session()
     still, _, _ = _turn(phrase, session)
@@ -278,7 +278,7 @@ def test_wake_provider_drops_overlap_after_backlog_skip(monkeypatch):
             return "some video talk"
 
     monkeypatch.setattr(sv, "is_boot_unlocked", lambda: False)
-    p = ww.WhisperWakeWordProvider(stt_provider=STT(), phrases=["nyra wake up"],
+    p = ww.WhisperWakeWordProvider(stt_provider=STT(), phrases=["cyber wake up"],
                                    variant_phrases=[], chunk_seconds=2.0)
     p._capture = Capture()
     p._previous_chunk = np.zeros(32000, dtype=np.float32)
@@ -337,7 +337,7 @@ def test_default_timeout_survives_long_silence_without_rewake(monkeypatch, minut
     _many_silences(session)
     assert session.is_active() and session.consecutive_ambiguous == 0
     assert voice_state.snapshot()["state"] == VoiceState.CONVERSATION.value
-    # Next real command is handled straight away -- no "NYRA wake up" needed.
+    # Next real command is handled straight away -- no "Cyber wake up" needed.
     still, _, ctx = _turn("open chrome", session)
     assert still is True and session.is_active()
     assert session.silence_seconds() < 5
@@ -352,7 +352,7 @@ def test_zero_timeout_never_drops_to_standby(monkeypatch):
     _many_silences(session)
     assert session.is_active()
     assert voice_state.snapshot()["state"] == VoiceState.CONVERSATION.value
-    still, _, _ = _turn("nyra sleep", session)  # only an explicit sleep ends it
+    still, _, _ = _turn("cyber sleep", session)  # only an explicit sleep ends it
     assert still is False and not session.is_active()
     assert voice_state.snapshot()["state"] == VoiceState.STANDBY.value
 
@@ -362,15 +362,15 @@ def test_wake_up_session_stays_awake_after_long_silence(monkeypatch):
 
     monkeypatch.setattr(ws, "settings", dataclasses.replace(ws.settings, continuous_listen_timeout_seconds=900.0))
     session = ConversationSession()
-    still, _, _ = _turn("nyra wake up", session)
+    still, _, _ = _turn("cyber wake up", session)
     assert still is True and session.stay_awake and session.continuous
     session.last_heard_at = time.monotonic() - 10 * 60
     _many_silences(session, n=3)
     assert session.is_active() and session.stay_awake
 
 
-@pytest.mark.parametrize("phrase", ["nyra stop", "NYRA sleep", "nyra standby"])
-def test_nyra_stop_and_sleep_end_hands_free_session(phrase):
+@pytest.mark.parametrize("phrase", ["cyber stop", "Cyber sleep", "cyber standby"])
+def test_cyber_stop_and_sleep_end_hands_free_session(phrase):
     session = _continuous_session()
     still, _, _ = _turn(phrase, session)
     assert still is False
@@ -387,14 +387,14 @@ def test_bare_stop_does_not_end_hands_free_session():
 
 def _standby_after_sleep():
     session = _continuous_session()
-    _turn("nyra sleep", session)
+    _turn("cyber sleep", session)
     assert voice_state.snapshot()["state"] == VoiceState.STANDBY.value
     assert not session.is_active()
     return session
 
 
 class _WakeProvider:
-    def __init__(self, transcript="nyra wake up"):
+    def __init__(self, transcript="cyber wake up"):
         self.transcript = transcript
         self.calls = 0
         self.last_audio = b"wake-audio"

@@ -1,4 +1,4 @@
-"""Voice-approved email drafting: Gemini writes the draft, NYRA reads it aloud,
+"""Voice-approved email drafting: Gemini writes the draft, Cyber reads it aloud,
 and it is sent ONLY after the user says "yes" (see app/security/confirmation.py).
 
 Sending uses SMTP with the Gmail app password (GMAIL_ADDRESS / GMAIL_APP_PASSWORD)

@@ -1,9 +1,9 @@
 """
-NYRA Telegram Bot — chat with NYRA from your phone.
+Cyber Telegram Bot — chat with Cyber from your phone.
 
 This module provides a Telegram bot that acts as a remote interface to
-NYRA's AI brain. You send a text message (Punjabi, English, Hinglish),
-NYRA thinks via the same Gemini provider used by voice, and replies in
+Cyber's AI brain. You send a text message (Punjabi, English, Hinglish),
+Cyber thinks via the same Gemini provider used by voice, and replies in
 Majha Punjabi.
 
 Setup:
@@ -17,7 +17,7 @@ Setup:
 Architecture:
   - Uses python-telegram-bot (async, webhook-free polling mode).
   - Every message goes through the SAME AI brain (app/ai/brain.py +
-    app/ai/providers.py) as voice commands, so NYRA's personality,
+    app/ai/providers.py) as voice commands, so Cyber's personality,
     language, and knowledge are identical.
   - Also recognizes COMMAND_REGISTRY commands: "open chrome", "screen
     vekh", "battery status", etc. are routed to the same handlers as
@@ -70,9 +70,9 @@ def _allowed_user_ids() -> set[int] | None:
 # Bot class
 # ---------------------------------------------------------------------------
 
-class NyraTelegramBot:
+class CyberTelegramBot:
     """
-    Long-running Telegram bot that relays messages to NYRA's AI brain.
+    Long-running Telegram bot that relays messages to Cyber's AI brain.
 
     Lifecycle: create → start() → runs in background thread → stop().
     """
@@ -124,7 +124,7 @@ class NyraTelegramBot:
 
         self._running = True
         self._thread = threading.Thread(
-            target=self._run_polling, daemon=True, name="nyra-telegram-bot"
+            target=self._run_polling, daemon=True, name="cyber-telegram-bot"
         )
         self._thread.start()
         logger.info("Telegram bot started.")
@@ -182,7 +182,7 @@ class NyraTelegramBot:
             await update.message.reply_text("Maaf karin, tuhade lyi eh bot allow nai aa.")
             return
         await update.message.reply_text(
-            "Sat Sri Akaal! Main NYRA haan — Manjot Singh di AI assistant.\n\n"
+            "Sat Sri Akaal! Main Cyber haan — Manjot Singh di AI assistant.\n\n"
             "Kuch vi puchh sakde ho — Punjabi, English, Hinglish — main samajh jaangi.\n\n"
             "Commands:\n"
             "/status — system status\n"
@@ -194,7 +194,7 @@ class NyraTelegramBot:
         if not self._is_allowed(update.effective_chat.id):
             return
         await update.message.reply_text(
-            "NYRA Telegram Bot — Help\n\n"
+            "Cyber Telegram Bot — Help\n\n"
             "• Koi vi text bhejo — main jawab deangi Punjabi ch\n"
             "• Photo bhejo — main dassangi ki dikh reha\n"
             "• Voice commands vi kaam karde: 'battery status', 'system status',\n"
@@ -312,7 +312,7 @@ class NyraTelegramBot:
         return f"Command fail ho gyi: {result.error}"
 
     async def _get_ai_response(self, text: str) -> str:
-        """Get an AI-generated response from NYRA's brain."""
+        """Get an AI-generated response from Cyber's brain."""
         try:
             # Same AI brain as voice. (Was `get_ai_provider`, which does not
             # exist -> every non-command Telegram message failed.)
@@ -333,13 +333,13 @@ class NyraTelegramBot:
 # Singleton
 # ---------------------------------------------------------------------------
 
-_bot_instance: NyraTelegramBot | None = None
+_bot_instance: CyberTelegramBot | None = None
 
 
-def get_telegram_bot() -> NyraTelegramBot:
+def get_telegram_bot() -> CyberTelegramBot:
     global _bot_instance
     if _bot_instance is None:
-        _bot_instance = NyraTelegramBot()
+        _bot_instance = CyberTelegramBot()
     return _bot_instance
 
 

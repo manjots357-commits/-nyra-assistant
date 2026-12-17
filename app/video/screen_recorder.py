@@ -2,7 +2,7 @@
 Screen recorder: records the whole desktop to an MP4
 with ffmpeg (gdigrab) until stopped. One recording at a time.
 
-Files go to ~/OneDrive/Desktop/Recordings (override with NYRA_RECORD_DIR).
+Files go to ~/OneDrive/Desktop/Recordings (override with CYBER_RECORD_DIR).
 Stopping sends "q" to ffmpeg so the MP4 is finalized properly.
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ _started: float = 0.0
 
 
 def record_dir() -> Path:
-    d = Path(os.environ.get("NYRA_RECORD_DIR") or Path.home() / "OneDrive" / "Desktop" / "Recordings")
+    d = Path(os.environ.get("CYBER_RECORD_DIR") or Path.home() / "OneDrive" / "Desktop" / "Recordings")
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -40,7 +40,7 @@ def _ffmpeg() -> Optional[str]:
 
 def _primary_monitor_args() -> list[str]:
     """gdigrab region for the main monitor only (whole desktop if unknown)."""
-    if os.environ.get("NYRA_RECORD_ALL_SCREENS", "").strip() in ("1", "true", "yes"):
+    if os.environ.get("CYBER_RECORD_ALL_SCREENS", "").strip() in ("1", "true", "yes"):
         return []
     try:
         import mss

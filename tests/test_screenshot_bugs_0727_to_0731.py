@@ -4,11 +4,11 @@ Bug 1 (07:27 PM): "ਸਾਈਬਰ ਸਿੰਘ ਦੀ reference image desktop �
 - Must NOT trigger about_cyber_singh bio
 - Must trigger file/image search and find/open reference image on Desktop
 
-Bug 2 (07:30 PM): "Naira, wake up and verify my voice. ਨਾਇਰਾ, ਮੇਰੇ PC ਦੇ E ਫੋਲਡਰ ਵਿੱਚ ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ ਪਈਆਂ ਵਾ?"
+Bug 2 (07:30 PM): "Cyber, wake up and verify my voice. ਸਾਈਬਰ, ਮੇਰੇ PC ਦੇ E ਫੋਲਡਰ ਵਿੱਚ ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ ਪਈਆਂ ਵਾ?"
 - Must strip the wake/verify prefix, unlock speaker verification, and execute the trailing command
 - Must list actual contents of E:\\ (or folder) without falsely claiming local files cannot be accessed
 
-Bug 3 (07:31 PM): "नायरा, मेरियां total किन्नियां social media दियां IDs आं"
+Bug 3 (07:31 PM): "साइबर, मेरियां total किन्नियां social media दियां IDs आं"
 - Must match Devanagari/Punjabi accounts query
 - Must return the complete master accounts registry (2 Instagrams, Facebook + 2 pages, 3 YouTube channels,
   Fiverr, PromptBase, GitHub, Replit, 6 Gmails, etc.) instead of an old 2-line summary
@@ -28,7 +28,7 @@ from app.knowledge.accounts import (
     get_social_channels,
 )
 from app.ai.commands import COMMAND_REGISTRY, CommandContext
-from app.ai.brain import NYRA_PERSONA
+from app.ai.brain import CYBER_PERSONA
 from app.ai.orchestrator import execute_command
 
 
@@ -69,7 +69,7 @@ def test_bug1_reference_image_desktop_routing():
 
 def test_bug2_wake_verify_prefix_and_folder_listing():
     """Utterance with 'wake up and verify' prefix must unlock speaker gate and list folder files."""
-    utterance = "Naira, wake up and verify my voice. ਨਾਇਰਾ, ਮੇਰੇ PC ਦੇ E ਫੋਲਡਰ ਵਿੱਚ ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ ਪਈਆਂ ਵਾ?"
+    utterance = "Cyber, wake up and verify my voice. ਸਾਈਬਰ, ਮੇਰੇ PC ਦੇ E ਫੋਲਡਰ ਵਿੱਚ ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ ਪਈਆਂ ਵਾ?"
 
     has_prefix, remainder = strip_wake_and_verify_prefix(utterance)
     assert has_prefix is True
@@ -82,8 +82,8 @@ def test_bug2_wake_verify_prefix_and_folder_listing():
     assert "E" in reply and ("ਡਰਾਈਵ" in reply or "ਫੋਲਡਰ" in reply or "E:\\" in reply)
     assert len(items) > 0
 
-    # Ensure NYRA_PERSONA explicitly declares local drive access
-    assert "E:\\" in NYRA_PERSONA or "ਲੋਕਲ ਫਾਈਲਾਂ" in NYRA_PERSONA or "ਸਿੱਧੀ ਐਕਸੈਸ" in NYRA_PERSONA
+    # Ensure CYBER_PERSONA explicitly declares local drive access
+    assert "E:\\" in CYBER_PERSONA or "ਲੋਕਲ ਫਾਈਲਾਂ" in CYBER_PERSONA or "ਸਿੱਧੀ ਐਕਸੈਸ" in CYBER_PERSONA
 
     # Test command matching on remainder
     ctx = MagicMock(spec=CommandContext)
@@ -109,7 +109,7 @@ def test_bug2_typed_drive_query_waits_for_microphone_verification(set_setting):
     gate = get_speaker_gate()
     ctx = MagicMock(spec=CommandContext)
 
-    utterance = "Naira, wake up and verify my voice. ਨਾਇਰਾ, ਮੇਰੇ PC ਦੇ E ਫੋਲਡਰ ਵਿੱਚ ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ ਪਈਆਂ ਵਾ?"
+    utterance = "Cyber, wake up and verify my voice. ਸਾਈਬਰ, ਮੇਰੇ PC ਦੇ E ਫੋਲਡਰ ਵਿੱਚ ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ ਪਈਆਂ ਵਾ?"
     result = execute_command(utterance, context=ctx)
 
     assert result.response == MIC_REQUIRED_REPLY
@@ -118,8 +118,8 @@ def test_bug2_typed_drive_query_waits_for_microphone_verification(set_setting):
 
 
 def test_bug3_devanagari_total_social_media_ids():
-    """Query 'नायरा, मेरियां total किन्नियां social media दियां IDs आं' must return a short per-platform count."""
-    query = "नायरा, मेरियां total किन्नियां social media दियां IDs आं"
+    """Query 'साइबर, मेरियां total किन्नियां social media दियां IDs आं' must return a short per-platform count."""
+    query = "साइबर, मेरियां total किन्नियां social media दियां IDs आं"
     ctx = MagicMock(spec=CommandContext)
 
     matched_cmd = None

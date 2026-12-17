@@ -1,7 +1,7 @@
 """
-Echo Rejection Guard for NYRA.
+Echo Rejection Guard for Cyber.
 
-Prevents microphone and Wispr Flow from capturing NYRA's own speaker audio
+Prevents microphone and Wispr Flow from capturing Cyber's own speaker audio
 and executing it in an infinite echo loop.
 """
 from __future__ import annotations
@@ -60,7 +60,7 @@ def _phonetic_simplify(s: str) -> str:
 def is_self_echo(user_text: str, max_age_seconds: float = 30.0) -> bool:
     """
     Checks if user_text is an acoustic echo or Wispr Flow transcription
-    of NYRA's own recent speaker playback.
+    of Cyber's own recent speaker playback.
     """
     if not user_text or not user_text.strip():
         return False
@@ -69,13 +69,13 @@ def is_self_echo(user_text: str, max_age_seconds: float = 30.0) -> bool:
         return False
 
     # Explicit user queries asking questions, giving commands, or referring to own profile
-    # are never assistant echoes (NYRA speaks in 2nd person 'ਤੁਹਾਡੇ / tuhade', not 'ਮੇਰੇ / my').
+    # are never assistant echoes (Cyber speaks in 2nd person 'ਤੁਹਾਡੇ / tuhade', not 'ਮੇਰੇ / my').
     if any(q in u_clean for q in (
         "kede", "kehde", "kehri", "kine", "ਕਿਹੜੇ", "ਕਿੰਨੇ", "ਕਿਹੜੀ",
         "ਦੱਸੋ", "dasso", "batao", "which", "how many", "kholo", "labho",
         "open", "search", "khol de", "kadho", "ਕੱਢੋ", "ਲੱਭੋ", "ਖੋਲ੍ਹੋ",
         "my ", "mere ", "meri ", "mera ", "ਮੇਰੇ", "ਮੇਰੀ", "ਮੇਰਾ", "ਮੈਨੂੰ",
-        "what", "show", "tell", "list", "who", "find",
+        "what", "show", "tell", "list", "who", "find", "read file", "prepare ",
     )):
         return False
 

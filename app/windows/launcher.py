@@ -292,15 +292,15 @@ _DANGEROUS_SCHEMES = ("javascript:", "file:", "data:", "vbscript:", "about:", "b
 
 # --------------------------------------------------------------------
 # Foreground forcing. Windows' foreground lock stops a background process
-# (NYRA) from activating windows, so Chrome tabs / Explorer folders opened
-# BEHIND the NYRA dashboard. These helpers find the window that a launch
+# (Cyber) from activating windows, so Chrome tabs / Explorer folders opened
+# BEHIND the Cyber dashboard. These helpers find the window that a launch
 # created and push it to the front (AttachThreadInput + topmost flip, with
 # an Alt-tap fallback). Off in tests (conftest) so nothing real is focused.
 # --------------------------------------------------------------------
 _FOREGROUND_ENABLED = sys.platform.startswith("win")
 _FOCUS_TIMEOUT_SECONDS = 6.0
 # After the new window is in front, keep guarding it this long: the
-# launched app, or the NYRA HUD window it opened over, can still take the
+# launched app, or the Cyber HUD window it opened over, can still take the
 # foreground back (live run: Chrome opened, then fell behind the HUD).
 _FOCUS_GUARD_SECONDS = 4.0
 
@@ -409,7 +409,7 @@ def _visible_windows() -> list[tuple[int, str, str, str]]:
     return out
 
 
-# ---- Close ONE website tab (never chrome.exe, never the NYRA HUD) ----------
+# ---- Close ONE website tab (never chrome.exe, never the Cyber HUD) ----------
 # Chrome's window title is "<active tab title> - Google Chrome"; open_url opens
 # each site in its own window, so the site's tab is that window's active tab.
 WEBSITE_TITLE_KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -424,7 +424,7 @@ WEBSITE_TITLE_KEYWORDS: dict[str, tuple[str, ...]] = {
     "twitter": ("twitter", "/ x"),
     "whatsapp": ("whatsapp",),
 }
-_PROTECTED_TAB_MARKERS = ("nyra", "127.0.0.1:8756", "localhost:8756")
+_PROTECTED_TAB_MARKERS = ("cyber — ai assistant", "cyber - ai assistant", "cyber ai", "127.0.0.1:8756", "localhost:8756")
 _BROWSER_PROCESSES = ("chrome.exe",)
 
 
@@ -450,8 +450,8 @@ def _title_matches_site(title: str, keywords: tuple[str, ...]) -> bool:
 
 
 def find_website_tab_windows(site: str, windows=None) -> list[tuple[int, str]]:
-    """Chrome windows whose active tab is `site`, topmost first. NYRA's own
-    HUD (title "NYRA" / 127.0.0.1:8756) is NEVER returned."""
+    """Chrome windows whose active tab is `site`, topmost first. Cyber's own
+    HUD (title "Cyber" / 127.0.0.1:8756) is NEVER returned."""
     keywords = _tab_keywords(site)
     if not keywords:
         return []
@@ -492,7 +492,7 @@ def send_media_play_pause() -> None:
 def close_website_tab(site: str) -> str | None:
     """Close the ONE Chrome tab showing `site` with Ctrl+W. Returns the closed
     window title, or None when no such tab was found. Never terminates
-    chrome.exe and never touches a NYRA/127.0.0.1:8756 window: the foreground
+    chrome.exe and never touches a Cyber/127.0.0.1:8756 window: the foreground
     title is re-checked right before the keystroke."""
     keywords = _tab_keywords(site)
     if not keywords:
@@ -557,7 +557,7 @@ def focus_new_window(before: set[int], process_names=(), class_names=(),
                 target = pick[0]
                 logger.info("Foreground: focusing new window %r", pick[3])
             fg = win32gui.GetForegroundWindow()
-            # Re-assert while guarding if an older window (e.g. the NYRA HUD)
+            # Re-assert while guarding if an older window (e.g. the Cyber HUD)
             # took the foreground back; a window that is new since the launch
             # (a dialog of the opened app) is left alone.
             if fg != target and (hold_until is None or fg in before or not fg):
@@ -592,13 +592,13 @@ def focus_new_window(before: set[int], process_names=(), class_names=(),
 
 
 def focus_new_window_async(before: set[int], **kwargs) -> None:
-    """focus_new_window() on a daemon thread, so NYRA speaks immediately."""
+    """focus_new_window() on a daemon thread, so Cyber speaks immediately."""
     if not _FOREGROUND_ENABLED:
         return
     import threading
 
     threading.Thread(target=focus_new_window, args=(before,), kwargs=kwargs,
-                     name="nyra-foreground", daemon=True).start()
+                     name="cyber-foreground", daemon=True).start()
 
 
 def open_url(url: str) -> None:
@@ -620,7 +620,7 @@ def open_url(url: str) -> None:
     # Prefer the user's real, visible Google Chrome (their active profile
     # picks up the logged-in session). Never the headless automation browser.
     # --new-window + a forced foreground: a background Python process is
-    # otherwise refused focus by Windows and the page opens BEHIND NYRA.
+    # otherwise refused focus by Windows and the page opens BEHIND Cyber.
     chrome = _resolve_chrome_executable()
     if chrome and Path(chrome).is_file():
         try:
@@ -649,7 +649,7 @@ def open_folder(path: str) -> None:
     try:
         if sys.platform.startswith("win"):
             # explorer.exe <path> + forced foreground (os.startfile opened
-            # the window behind the NYRA dashboard).
+            # the window behind the Cyber dashboard).
             before = snapshot_windows()
             subprocess.Popen(["explorer.exe", str(folder)], shell=False)
             focus_new_window_async(

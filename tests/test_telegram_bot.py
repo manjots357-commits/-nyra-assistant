@@ -90,28 +90,28 @@ class TestAllowedUserIds:
 
 
 # ---------------------------------------------------------------------------
-# NyraTelegramBot class
+# CyberTelegramBot class
 # ---------------------------------------------------------------------------
 
-class TestNyraTelegramBot:
+class TestCyberTelegramBot:
     def test_initial_state(self):
-        from app.telegram.bot import NyraTelegramBot
-        bot = NyraTelegramBot()
+        from app.telegram.bot import CyberTelegramBot
+        bot = CyberTelegramBot()
         assert bot.running is False
 
     def test_start_without_token(self):
         """Starting without a token returns a Punjabi error message."""
         with patch("app.telegram.bot.is_configured", return_value=False):
-            from app.telegram.bot import NyraTelegramBot
-            bot = NyraTelegramBot()
+            from app.telegram.bot import CyberTelegramBot
+            bot = CyberTelegramBot()
             result = bot.start()
         assert "TELEGRAM_BOT_TOKEN" in result
 
     def test_start_already_running(self):
         """Starting an already-running bot returns a Punjabi status message."""
         with patch("app.telegram.bot.is_configured", return_value=True):
-            from app.telegram.bot import NyraTelegramBot
-            bot = NyraTelegramBot()
+            from app.telegram.bot import CyberTelegramBot
+            bot = CyberTelegramBot()
             bot._running = True
             result = bot.start()
         assert "pehla hi chal reha" in result
@@ -124,36 +124,36 @@ class TestNyraTelegramBot:
             patch.dict("sys.modules", {"telegram": None, "telegram.ext": None}),
         ):
             mock_settings.telegram_bot_token = "fake-token"
-            from app.telegram.bot import NyraTelegramBot
-            bot = NyraTelegramBot()
+            from app.telegram.bot import CyberTelegramBot
+            bot = CyberTelegramBot()
             result = bot.start()
         assert "python-telegram-bot" in result
 
     def test_stop_when_not_running(self):
-        from app.telegram.bot import NyraTelegramBot
-        bot = NyraTelegramBot()
+        from app.telegram.bot import CyberTelegramBot
+        bot = CyberTelegramBot()
         result = bot.stop()
         assert "pehla hi band" in result
 
     def test_is_allowed_unrestricted(self):
         """When no allowed users are set, everyone is allowed."""
         with patch("app.telegram.bot._allowed_user_ids", return_value=None):
-            from app.telegram.bot import NyraTelegramBot
-            bot = NyraTelegramBot()
+            from app.telegram.bot import CyberTelegramBot
+            bot = CyberTelegramBot()
             assert bot._is_allowed(99999) is True
 
     def test_is_allowed_restricted_match(self):
         """When allowed users are set, matching ID is allowed."""
         with patch("app.telegram.bot._allowed_user_ids", return_value={111, 222}):
-            from app.telegram.bot import NyraTelegramBot
-            bot = NyraTelegramBot()
+            from app.telegram.bot import CyberTelegramBot
+            bot = CyberTelegramBot()
             assert bot._is_allowed(111) is True
 
     def test_is_allowed_restricted_no_match(self):
         """When allowed users are set, non-matching ID is blocked."""
         with patch("app.telegram.bot._allowed_user_ids", return_value={111, 222}):
-            from app.telegram.bot import NyraTelegramBot
-            bot = NyraTelegramBot()
+            from app.telegram.bot import CyberTelegramBot
+            bot = CyberTelegramBot()
             assert bot._is_allowed(999) is False
 
 
@@ -164,8 +164,8 @@ class TestNyraTelegramBot:
 class TestSafeCommands:
     def test_safe_commands_exist_in_registry(self):
         """Every command in SAFE_TELEGRAM_COMMANDS must exist in COMMAND_REGISTRY."""
-        from app.telegram.bot import NyraTelegramBot
-        bot = NyraTelegramBot()
+        from app.telegram.bot import CyberTelegramBot
+        bot = CyberTelegramBot()
         # Access the whitelist from _execute_safe_command's source
         SAFE = {
             "tell_time", "system_status", "battery_status", "resource_status",

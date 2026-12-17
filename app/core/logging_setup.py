@@ -8,6 +8,7 @@ Logging setup for CYBER AI.
 from __future__ import annotations
 
 import logging
+import sys
 import re
 from logging.handlers import RotatingFileHandler
 
@@ -66,7 +67,14 @@ def get_logger(name: str) -> logging.Logger:
     file_handler.setFormatter(fmt)
     file_handler.addFilter(RedactingFilter())
 
-    console_handler = logging.StreamHandler()
+    # Windows consoles default to cp1252, which cannot encode Gurmukhi and
+    # printed "--- Logging error ---"; write UTF-8 and never raise on it.
+    _stream = sys.stderr
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+    console_handler = logging.StreamHandler(_stream)
     console_handler.setFormatter(fmt)
     console_handler.addFilter(RedactingFilter())
 

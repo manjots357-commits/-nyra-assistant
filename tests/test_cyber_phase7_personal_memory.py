@@ -1,5 +1,5 @@
 """
-NYRA Phase 7: Personal Memory System - Comprehensive Test Suite
+Cyber Phase 7: Personal Memory System - Comprehensive Test Suite
 
 Verifies:
 1. Core PersonalMemoryStore operations: save, retrieve, update, forget, list, inspect.
@@ -39,7 +39,7 @@ from app.memory.manager import (
 def isolated_memory_db(monkeypatch):
     """Provides a fresh isolated database for each test."""
     with tempfile.TemporaryDirectory() as tmpdir:
-        test_db = Path(tmpdir) / "test_nyra_phase7.db"
+        test_db = Path(tmpdir) / "test_cyber_phase7.db"
         monkeypatch.setattr(database_mod, "DB_PATH", test_db)
         database_mod.init_db()
         store = PersonalMemoryStore()

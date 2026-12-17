@@ -71,7 +71,7 @@ def _fixed_approved_folders() -> dict[str, Path]:
         "documents": home / "Documents",
         "downloads": home / "Downloads",
         "project": PROJECT_ROOT,
-        "nyra": PROJECT_ROOT,
+        "cyber": PROJECT_ROOT,
     }
     try:
         ref_path = reference_root()

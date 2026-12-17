@@ -1,7 +1,7 @@
 """
-Deep Laptop File, Folder & Image Indexer for NYRA.
+Deep Laptop File, Folder & Image Indexer for Cyber.
 
-Provides persistent SQLite-backed indexing (data/nyra_file_index.db) across:
+Provides persistent SQLite-backed indexing (data/cyber_file_index.db) across:
 - Desktop, Documents, Downloads, Pictures, Videos
 - OneDrive folders (Desktop, Pictures, Documents)
 - C:\\Users\\hp\\ project directories (cyber-singh-portfolio, heaven-beauty-salon, etc.)
@@ -35,7 +35,7 @@ logger = get_logger("files.deep_indexer")
 HOME_DIR = Path(os.path.expanduser("~")).resolve()
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
-DB_PATH = DATA_DIR / "nyra_file_index.db"
+DB_PATH = DATA_DIR / "cyber_file_index.db"
 LAST_MEDIA_PATH = DATA_DIR / "last_found_media.json"
 
 EXCLUDED_DIR_NAMES = frozenset({
@@ -200,12 +200,12 @@ def transliterate_indic_to_latin(text: str) -> str:
 
 
 PUNJABI_SEARCH_STOPWORDS = frozenset({
-    "ਨਾਇਰਾ", "ਨੈਰਾ", "ਮੈਨੂੰ", "ਮੈ", "ਮੇਰੇ", "ਮੇਰੀ", "ਮੇਰਾ", "ਸਾਡਾ", "ਸਾਡੀ",
+    "ਮੈਨੂੰ", "ਮੈ", "ਮੇਰੇ", "ਮੇਰੀ", "ਮੇਰਾ", "ਸਾਡਾ", "ਸਾਡੀ",
     "ਦੀ", "ਦਾ", "ਦੇ", "ਵਾਲੀ", "ਵਾਲਾ", "ਵਾਲੇ", "ਨੂੰ", "ਤੇ", "ਵਿੱਚ", "ਚ", "ਵਿਚ",
     "ਇਮੇਜ", "ਫੋਟੋ", "ਤਸਵੀਰ", "ਪਿਕ", "ਕੱਢੋ", "ਦਿਖਾਓ", "ਲੱਭੋ", "ਖੋਲ੍ਹੋ", "ਖੋਲੋ",
     "ਫਾਈਂਡ", "ਕਰਕੇ", "ਕਰੋ", "ਦਵੋ", "ਦਿਓ", "ਲੈਪਟਾਪ", "ਚੋਂ", "ਤੋਂ", "ਵਿੱਚੋਂ", "ਹੋਵੇ",
     "ਕੋਈ", "ਇੱਕ", "ਇਹ", "ਕਿਰਪਾ", "ਜੀ",
-    "naira", "nyra", "mainu", "mere", "meri", "mera", "di", "da", "de", "wali",
+    "mainu", "mere", "meri", "mera", "di", "da", "de", "wali",
     "wala", "wale", "nu", "te", "vich", "ch", "image", "photo", "pic", "picture",
     "kadho", "dikhao", "labho", "kholo", "find", "karke", "karo", "davo", "laptop",
     "koi", "ikk", "eh", "this", "please",
@@ -223,9 +223,6 @@ KNOWN_QUERY_ALIASES: dict[str, list[str]] = {
     "saiber": ["cyber", "cyber singh"],
     "cyber singh": ["cyber singh", "cybersingh", "cyber_singh", "cyber-singh", "cyber"],
     "cybersingh": ["cyber singh", "cybersingh", "cyber_singh", "cyber-singh", "cyber"],
-    "ਨਾਇਰਾ": ["nyra", "cyber-laptop-agent", "naira"],
-    "ਨੈਰਾ": ["nyra", "cyber-laptop-agent", "naira"],
-    "nyra": ["nyra", "cyber-laptop-agent", "naira"],
     "ਹੈਵਨ ਬਿਊਟੀ": ["heaven beauty", "heaven", "heaven salon"],
     "ਹੈਵਨ ਬਿਊਟੀ ਸੈਲੂਨ": ["heaven beauty salon", "heaven beauty", "heaven", "salon"],
     "ਹੈਵਨ": ["heaven", "heaven beauty salon", "heaven salon"],
@@ -243,7 +240,7 @@ KNOWN_QUERY_ALIASES: dict[str, list[str]] = {
     "ਲੋਗੋ": ["logo", "icon"],
     "ਪੋਸਟਰ": ["poster", "banner"],
     "ਅਵਤਾਰ": ["avatar", "profile"],
-    "ਕੋਰ": ["core", "ai core", "nyra_ai_core"],
+    "ਕੋਰ": ["core", "ai core", "cyber_ai_core"],
     "reference": ["reference", "refrence", "ref", "cyber refrence image", "cyber reference image", "hero"],
     "refrence": ["refrence", "reference", "cyber refrence image", "hero"],
     "reference image": ["reference image", "refrence image", "cyber refrence image", "cyber reference image", "hero"],
@@ -348,8 +345,7 @@ def expand_search_terms(query: str) -> list[str]:
         if "singh" in transliterated:
             _add("cyber singh")
             _add("singh")
-        if "nyra" in transliterated or "naira" in transliterated:
-            _add("nyra")
+        if "cyber" in transliterated:
             _add("cyber-laptop-agent")
         if "hevn" in transliterated or "hevan" in transliterated:
             _add("heaven")

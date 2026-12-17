@@ -1,12 +1,12 @@
 """
 Vision brain (Phase 2/3) -- sends ONE image plus a question to Gemini and
-returns NYRA's spoken answer.
+returns Cyber's spoken answer.
 
 Deliberately reuses what already exists rather than adding a second AI
 stack: the same GEMINI_API_KEY and GEMINI_MODEL from app/core/config.py
 that app/ai/providers.py::GeminiProvider uses, the same
 generativelanguage.googleapis.com generateContent endpoint, the same
-httpx client, and NYRA_PERSONA from app/ai/brain.py as the system
+httpx client, and CYBER_PERSONA from app/ai/brain.py as the system
 instruction -- so a photo gets answered in the same Majha Punjabi voice
 as every other reply, with no separate personality to keep in sync.
 
@@ -48,7 +48,7 @@ def describe_image(
     client_factory=httpx.Client,
 ) -> str:
     """
-    Returns NYRA's spoken answer about `image_bytes`, or a plain Punjabi
+    Returns Cyber's spoken answer about `image_bytes`, or a plain Punjabi
     error sentence. Never raises: the voice pipeline must always have
     something safe to say (same discipline as
     app/voice/pipeline.py::_build_response).
@@ -63,9 +63,9 @@ def describe_image(
         return NOT_CONFIGURED_REPLY
 
     try:
-        from app.ai.brain import NYRA_PERSONA
+        from app.ai.brain import CYBER_PERSONA
 
-        system_instruction = NYRA_PERSONA
+        system_instruction = CYBER_PERSONA
     except Exception:  # pragma: no cover - persona is always importable in practice
         system_instruction = ""
 

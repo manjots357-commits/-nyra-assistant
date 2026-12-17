@@ -83,7 +83,7 @@ _ABILITY_QUESTION = re.compile(
     re.IGNORECASE,
 )
 
-_PROMPT = """You are the action router for NYRA, a voice assistant on Windows 11.
+_PROMPT = """You are the action router for Cyber, a voice assistant on Windows 11.
 The user speaks Punjabi, Hindi, English or a mix; speech-to-text may be garbled.
 Convert the request into EXACTLY ONE canonical English command from this list,
 or NONE if it is not a request to act on the computer. Output only the command.
@@ -134,7 +134,7 @@ def deterministic_rewrite(transcript: str) -> str | None:
     if _INFO_WORDS.search(text) and not _OPEN_VERBS.search(text):
         return None
     if _ABILITY_QUESTION.search(text):
-        # "Chrome vi khol sakdi aa?" asks whether NYRA CAN, not to do it now.
+        # "Chrome vi khol sakdi aa?" asks whether Cyber CAN, not to do it now.
         return None
     if not _OPEN_VERBS.search(text) or _CLOSE_VERBS.search(text):
         return None
@@ -189,7 +189,7 @@ def website_close_target(transcript: str) -> str | None:
 
 def _gemini_rewrite(transcript: str) -> str | None:
     global _manager, _gemini_fail_until
-    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("NYRA_OS_ROUTER_LLM", "1") == "0":
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("CYBER_OS_ROUTER_LLM", "1") == "0":
         return None
     if time.monotonic() < _gemini_fail_until:
         return None

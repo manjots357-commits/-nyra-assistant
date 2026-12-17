@@ -1,5 +1,5 @@
 """
-Frame capture for NYRA's Eyes (webcam) and Watch (screen).
+Frame capture for Cyber's Eyes (webcam) and Watch (screen).
 
 Every heavy/optional dependency is imported lazily inside its function
 and every failure comes back as a plain Punjabi sentence instead of an
@@ -39,7 +39,7 @@ def capture_webcam_jpeg(camera_index: int = 0, warmup_frames: int = 5) -> bytes:
 
     `warmup_frames` are read and thrown away first: most laptop cameras
     return a black or badly exposed first frame while auto-exposure
-    settles, which would otherwise be what NYRA is asked to comment on.
+    settles, which would otherwise be what Cyber is asked to comment on.
     """
     try:
         import cv2  # type: ignore

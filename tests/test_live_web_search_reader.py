@@ -15,11 +15,11 @@ from app.ai.orchestrator import default_context
 def test_extract_search_query_multilingual():
     """Verify clean extraction of search topic from diverse Punjabi, Gurmukhi, Hinglish, & English prompts."""
     prompts_and_expected = [
-        ("ਨਾਇਰਾ ਗੂਗਲ ਚ ਜਾਓ AI agents ਸਰਚ ਕਰੋ ਤੇ ਮੈਨੂੰ ਦੱਸੋ ਇਸਦਾ ਕੀ ਰਿਜ਼ਲਟ ਆਇਆ ਵਾ", "AI agents"),
+        ("ਸਾਈਬਰ ਗੂਗਲ ਚ ਜਾਓ AI agents ਸਰਚ ਕਰੋ ਤੇ ਮੈਨੂੰ ਦੱਸੋ ਇਸਦਾ ਕੀ ਰਿਜ਼ਲਟ ਆਇਆ ਵਾ", "AI agents"),
         ("ਗੂਗਲ ਤੇ python programming ਸਰਚ ਕਰਕੇ ਦੱਸੋ", "python programming"),
         ("google te search karo machine learning te result dasso", "machine learning"),
         ("search google for quantum computing and tell me the result", "quantum computing"),
-        ("ਨਾਇਰਾ Cyber Singh ਬਾਰੇ ਸਰਚ ਕਰਕੇ ਦੱਸੋ", "Cyber Singh"),
+        ("ਸਾਈਬਰ Cyber Singh ਬਾਰੇ ਸਰਚ ਕਰਕੇ ਦੱਸੋ", "Cyber Singh"),
         ("search for latest tech news and tell me the result", "latest tech news"),
     ]
 
@@ -84,7 +84,7 @@ def test_search_web_and_summarize_workflow():
          patch("app.core.playback_controller.PlaybackController.speak_async") as mock_speak:
 
         res = search_web_and_summarize(
-            "ਨਾਇਰਾ ਗੂਗਲ ਚ ਜਾਓ machine learning ਸਰਚ ਕਰੋ ਤੇ ਮੈਨੂੰ ਦੱਸੋ ਇਸਦਾ ਕੀ ਰਿਜ਼ਲਟ ਆਇਆ",
+            "ਸਾਈਬਰ ਗੂਗਲ ਚ ਜਾਓ machine learning ਸਰਚ ਕਰੋ ਤੇ ਮੈਨੂੰ ਦੱਸੋ ਇਸਦਾ ਕੀ ਰਿਜ਼ਲਟ ਆਇਆ",
             open_browser=True,
             auto_speak=True,
         )
@@ -105,7 +105,7 @@ def test_search_web_and_summarize_workflow():
 def test_command_registry_matching_and_execution():
     """Verify command matching and execution via COMMAND_REGISTRY."""
     ctx = default_context()
-    query = "ਨਾਇਰਾ ਗੂਗਲ ਚ ਜਾਓ AI agents ਸਰਚ ਕਰੋ ਤੇ ਮੈਨੂੰ ਦੱਸੋ ਇਸਦਾ ਕੀ ਰਿਜ਼ਲਟ ਆਇਆ ਵਾ"
+    query = "ਸਾਈਬਰ ਗੂਗਲ ਚ ਜਾਓ AI agents ਸਰਚ ਕਰੋ ਤੇ ਮੈਨੂੰ ਦੱਸੋ ਇਸਦਾ ਕੀ ਰਿਜ਼ਲਟ ਆਇਆ ਵਾ"
 
     matched_cmd = None
     matched_match = None

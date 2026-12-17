@@ -231,7 +231,7 @@ def normalize(text: str, *, keep_case: bool = False) -> str:
 
 # Wake prefix stripping pattern for multilingual speech (never strips "Cyber" from "Cyber Singh")
 _WAKE_PREFIX_RE = re.compile(
-    r"^(?:(?:hey|hi|oye)\s+)?(?:(?:ਨਾਇਰਾ|ਨੈਰਾ|ਨਾਇਰਾ\s*ਜੀ|नायरा|नायरा\s*जी|nyra|naira|laira|myra|kyra|cyber(?!\s+singh\b))(?:\s*ji)?[,\s]+)+",
+    r"^(?:(?:hey|hi|oye)\s+)?(?:(?:ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ)|ਸਾਈਬਰ\s*ਜੀ|साइबर(?!\s+सिंह)|cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|siber|syber)(?:\s*ji)?[,\s]+)+",
     re.IGNORECASE,
 )
 
@@ -435,7 +435,7 @@ class CommandContext:
     browser_safe_fill: Optional[Callable[[str, str], bool]] = None
     # --- Phase 6: Universal Knowledge + Web Intelligence ---
     web_research: Optional[Callable[[str, Optional[str]], str]] = None
-    # --- NYRA Phase 7: Google Calendar (app/google/calendar.py) ---
+    # --- Cyber Phase 7: Google Calendar (app/google/calendar.py) ---
     # All SAFE: read-only listing; create is LOW_RISK (confirmed first).
     calendar_list_events: Optional[Callable[[int], str]] = None
     calendar_today: Optional[Callable[[], str]] = None
@@ -486,14 +486,14 @@ def _handle_open_youtube(match: "re.Match[str]", ctx: CommandContext) -> str:
     return f"Could not open YouTube: {result.get('error', 'unknown error')}"
 
 
-# Spoken queries arrive as "NYRA Cyber Singh search karo" -- Punjabi/Hindi
+# Spoken queries arrive as "Cyber Cyber Singh search karo" -- Punjabi/Hindi
 # word order puts the verb LAST, and the wake word is often still at the
 # front. These helpers turn that into a clean query ("cyber singh").
 # "cyber" is only a wake word when it is NOT the brand name "Cyber Singh".
-# Also strips bare wake-only strings ("nyra", "cyber", "cyber nyra") -> ""
+# Also strips bare wake-only strings ("cyber", "hey cyber") -> ""
 # so the assistant's own name is never used as a search query.
 _LEADING_WAKE_RE = re.compile(
-    r"^(?:(?:hey|hi|oye|nyra|naira|myra|laira|kyra|ji|cyber(?!\s+singh\b))(?:\s+|$))+",
+    r"^(?:(?:hey|hi|oye|cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|siber|syber|ji)(?:\s+|$))+",
     re.IGNORECASE,
 )
 _TRAILING_POLITE_RE = re.compile(r"\s+(?:ji|please|zara|jaldi)$", re.IGNORECASE)
@@ -516,7 +516,7 @@ def _handle_youtube_search(match: "re.Match[str]", ctx: CommandContext) -> str:
     )
     query = _clean_spoken_query(raw)
     if not query or query.lower() in ("youtube", "you tube", "yt"):
-        # No real search query (e.g. only the wake word "NYRA" or "Cyber" was
+        # No real search query (e.g. only the wake word "Cyber" or "Cyber" was
         # captured) -- simply open YouTube homepage rather than searching for it.
         return _handle_open_youtube(match, ctx)
     # Fixed https URL on youtube.com only; the spoken words are URL-encoded
@@ -709,7 +709,7 @@ def email_readback(to: str, subject: str, body: str) -> str:
 
 
 def _handle_email_draft(match: "re.Match[str]", ctx: CommandContext) -> str:
-    """Gemini drafts, NYRA reads it aloud, and the send is parked behind a
+    """Gemini drafts, Cyber reads it aloud, and the send is parked behind a
     pending confirmation: only a spoken "yes" sends (resolve_pending_confirmation)."""
     groups = match.groupdict() if match.groupdict() else {}
     to = (groups.get("to") or groups.get("to2") or "").strip().rstrip(".,")
@@ -841,7 +841,7 @@ def _handle_brain_status(match: "re.Match[str]", ctx: CommandContext) -> str:
     return get_brain_status_text()
 
 
-# --- NYRA Phase 7: Google Calendar (app/google/calendar.py) -----------
+# --- Cyber Phase 7: Google Calendar (app/google/calendar.py) -----------
 
 def _handle_calendar_events(match: "re.Match[str]", ctx: CommandContext) -> str:
     """List upcoming calendar events."""
@@ -865,7 +865,7 @@ def _handle_calendar_create(match: "re.Match[str]", ctx: CommandContext) -> str:
     return quick_add_event(text)
 
 
-# --- NYRA Phase 8: Spotify Control (app/spotify/player.py) -----------
+# --- Cyber Phase 8: Spotify Control (app/spotify/player.py) -----------
 
 def _handle_spotify_current(match: "re.Match[str]", ctx: CommandContext) -> str:
     """Show current Spotify track."""
@@ -981,7 +981,7 @@ def _handle_spotify_status(match: "re.Match[str]", ctx: CommandContext) -> str:
     return "Spotify connected aa — gaane chala sakde ho!"
 
 
-# --- NYRA Phase 9: WhatsApp (app/whatsapp/client.py) -----------------
+# --- Cyber Phase 9: WhatsApp (app/whatsapp/client.py) -----------------
 
 def _handle_whatsapp_send(match: "re.Match[str]", ctx: CommandContext) -> str:
     """Send a WhatsApp message."""
@@ -1002,7 +1002,7 @@ def _handle_whatsapp_status(match: "re.Match[str]", ctx: CommandContext) -> str:
     return get_status()
 
 
-# --- NYRA Phase 10: System Automation (app/scheduler/scheduler.py) ----
+# --- Cyber Phase 10: System Automation (app/scheduler/scheduler.py) ----
 
 def _handle_scheduler_list(match: "re.Match[str]", ctx: CommandContext) -> str:
     """List all scheduled tasks."""
@@ -1096,7 +1096,7 @@ def _handle_scheduler_stop(match: "re.Match[str]", ctx: CommandContext) -> str:
 
 
 # --- Phase 1: Focus Lock (app/focus/monitor.py) ---------------------
-# No AI provider and no network involved: NYRA reads only the Windows
+# No AI provider and no network involved: Cyber reads only the Windows
 # foreground-window title. Imported lazily inside each handler so the
 # command registry stays importable on machines/CI without pywin32.
 
@@ -2133,7 +2133,7 @@ def _handle_open_project_folder(match: "re.Match[str]", ctx: CommandContext) -> 
         action_type=ComputerActionType.OPEN_FOLDER,
         target="project",
         permission_level=PermissionLevel.SAFE,
-        description="Open NYRA project root folder",
+        description="Open Cyber project root folder",
     )
     res = get_action_executor().execute(action)
     if not res.ok:
@@ -2529,10 +2529,10 @@ _VIDEO_DRIVE_WORDS_RE = re.compile(
     re.IGNORECASE,
 )
 _VIDEO_QUERY_NOISE_RE = re.compile(
-    r"\b(?:nyra|naira|ek|ikk|ik|koi|video|videos|vid|di|da|de|wali|wala|ton|chon|chhon|chhun|chun|cho|"
+    r"\b(?:cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|ek|ikk|ik|koi|video|videos|vid|di|da|de|wali|wala|ton|chon|chhon|chhun|chun|cho|"
     r"vich|ch|ke|kar|karo|kro|krdo|kardo|do|te|upload|post|pao|paa|facebook|fb|instagram|insta|youtube|"
     r"mere|meri|mera|laptop|please|plz)\b"
-    r"|ਨਾਇਰਾ|ਵੀਡੀਓ|ਵੀਡਿਓ|ਇੱਕ|ਕੋਈ|ਦੀ|ਦਾ|ਤੋਂ|ਚੋਂ|ਵਿੱਚੋਂ|ਵਿੱਚ|ਤੇ|ਅਪਲੋਡ|ਪੋਸਟ|ਕਰੋ|ਕਰ|ਦਿਓ|ਕੇ|ਫੇਸਬੁੱਕ|ਫੇਸਬੁਕ|ਮੇਰੀ|ਮੇਰੇ",
+    r"|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਵੀਡੀਓ|ਵੀਡਿਓ|ਇੱਕ|ਕੋਈ|ਦੀ|ਦਾ|ਤੋਂ|ਚੋਂ|ਵਿੱਚੋਂ|ਵਿੱਚ|ਤੇ|ਅਪਲੋਡ|ਪੋਸਟ|ਕਰੋ|ਕਰ|ਦਿਓ|ਕੇ|ਫੇਸਬੁੱਕ|ਫੇਸਬੁਕ|ਮੇਰੀ|ਮੇਰੇ",
     re.IGNORECASE,
 )
 
@@ -2638,7 +2638,7 @@ def _handle_find_image(match: "re.Match[str]", ctx: CommandContext) -> str:
         query = f"{query} {' '.join(ref_terms)}".strip()
 
     query = re.sub(
-        r"^(?:mainu\s+|main\s+|mere\s+|meri\s+|naira\s+|ਨਾਇਰਾ\s+|ਨੈਰਾ\s+|ਮੈਨੂੰ\s+|ਮੈ\s+|ਮੇਰੇ\s+|ਮੇਰੀ\s+|ਕਿਰਪਾ ਕਰਕੇ\s+)+",
+        r"^(?:mainu\s+|main\s+|mere\s+|meri\s+|cyber(?!\s+singh\b)\s+|saiber\s+|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)\s+|ਸਾਇਬਰ(?!\s+ਸਿੰਘ)\s+|ਮੈਨੂੰ\s+|ਮੈ\s+|ਮੇਰੇ\s+|ਮੇਰੀ\s+|ਕਿਰਪਾ ਕਰਕੇ\s+)+",
         "",
         query,
         flags=re.IGNORECASE,
@@ -2769,7 +2769,7 @@ COMMAND_REGISTRY: list[Command] = [
     Command(
         name="hud_image",
         permission=PermissionLevel.SAFE,
-        pattern=re.compile(r"^(?:(?:nyra|naira)[,\s]+)?(?:generate|make|create) (?:an? )?(?:image|picture) of (?P<prompt>.+)$", re.IGNORECASE),
+        pattern=re.compile(r"^(?:(?:cyber(?!\s+singh\b)|saiber)[,\s]+)?(?:generate|make|create) (?:an? )?(?:image|picture) of (?P<prompt>.+)$", re.IGNORECASE),
         handle=_handle_hud_image,
         description='"Generate an image of <subject>" — creates a preview using the configured image provider.',
         keep_case=True,
@@ -2777,7 +2777,7 @@ COMMAND_REGISTRY: list[Command] = [
     Command(
         name="phone_screenshot",
         permission=PermissionLevel.SAFE,
-        pattern=re.compile(r"^(?:(?:nyra|naira)[,\s]+)?(?:phone screenshot|(?:take )?(?:a )?screenshot of (?:my )?(?:android|phone))[.!?]?$", re.IGNORECASE),
+        pattern=re.compile(r"^(?:(?:cyber(?!\s+singh\b)|saiber)[,\s]+)?(?:phone screenshot|(?:take )?(?:a )?screenshot of (?:my )?(?:android|phone))[.!?]?$", re.IGNORECASE),
         handle=_handle_phone_screenshot,
         description='"Take a screenshot of my phone" — saves a local preview from the paired Android device.',
     ),
@@ -2785,7 +2785,7 @@ COMMAND_REGISTRY: list[Command] = [
         name="hud_controls",
         permission=PermissionLevel.SAFE,
         pattern=re.compile(
-            r"^(?:(?:nyra|naira)[,\s]+)?(?:"
+            r"^(?:(?:cyber(?!\s+singh\b)|saiber)[,\s]+)?(?:"
             r"(?:set (?:the )?hud to|make (?:(?:the )?hud|it)) (?P<theme>cyan|amber|red)"
             r"|(?:set (?:the )?)?reactor (?P<reactor>sphere|ring|wire)"
             r"|reactor size (?P<size>small|medium|large)"
@@ -2825,7 +2825,7 @@ COMMAND_REGISTRY: list[Command] = [
             r"|स्क्रीन\s+रिकॉर्ड(?!\S*\s+(?:बंद|रोक|स्टॉप|close|stop))"
         ),
         handle=_handle_screen_record_start,
-        description='"NYRA screen record kar", "ਸਕਰੀਨ ਰਿਕਾਰਡ ਕਰ" - starts recording the desktop to Desktop/Recordings.',
+        description='"Cyber screen record kar", "ਸਕਰੀਨ ਰਿਕਾਰਡ ਕਰ" - starts recording the desktop to Desktop/Recordings.',
     ),
     Command(
         name="eyes_look",
@@ -2854,7 +2854,7 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_watch_screen,
         description='"screen vekh", "screen te ki aa", "watch screen", "screen check karo", "what\'s on my screen" - takes a screenshot and describes it in Punjabi.',
     ),
-    # --- NYRA Phase 4: Telegram Bot Control ---
+    # --- Cyber Phase 4: Telegram Bot Control ---
     Command(
         name="telegram_start",
         permission=PermissionLevel.SAFE,
@@ -2902,7 +2902,7 @@ COMMAND_REGISTRY: list[Command] = [
             re.IGNORECASE,
         ),
         handle=_handle_capabilities_intro,
-        description='"tusi mere layi ki ki kar sakde ho", "what can you do for me", "introduce yourself" - spoken Punjabi overview of NYRA abilities.',
+        description='"tusi mere layi ki ki kar sakde ho", "what can you do for me", "introduce yourself" - spoken Punjabi overview of Cyber abilities.',
     ),
     # --- Daily briefing (unread email + tasks + notes, spoken summary) ---
     Command(
@@ -2912,12 +2912,12 @@ COMMAND_REGISTRY: list[Command] = [
             r"\b(?:daily|morning|today'?s?|ajj\s+d[ae]|aaj\s+k[ae]|meri|mera)\s+(?:briefing|brief)\b"
             r"|\bbriefing\s+(?:de|do|sunao|suna|kar|karo)\b"
             r"|\b(?:give|tell)\s+me\s+(?:my\s+)?(?:daily\s+)?briefing\b"
-            r"|^\s*(?:nyra\s+)?(?:daily\s+)?briefing\s*[.!?]*\s*$"
+            r"|^\s*(?:cyber\s+)?(?:daily\s+)?briefing\s*[.!?]*\s*$"
         ),
         handle=_handle_daily_briefing,
         description='"daily briefing", "ajj da briefing", "morning briefing" — speaks unread emails, tasks and notes summarised by Gemini.',
     ),
-    # --- NYRA Phase 5: Gmail & Google Drive ---
+    # --- Cyber Phase 5: Gmail & Google Drive ---
     Command(
         name="email_inbox",
         permission=PermissionLevel.SAFE,
@@ -2958,7 +2958,7 @@ COMMAND_REGISTRY: list[Command] = [
     ),
     Command(
         name="email_send",
-        permission=PermissionLevel.CONFIRM_REQUIRED,  # sends as the user: NYRA asks first
+        permission=PermissionLevel.CONFIRM_REQUIRED,  # sends as the user: Cyber asks first
         pattern=re.compile(
             r"\b(?:email|mail)\s+bhej\s+(?P<to>\S+@\S+)\s+(?:subject\s+)?(?P<subject>.+?)(?:\s+body\s+(?P<body>.+))?$"
             r"|\bsend\s+(?:an?\s+)?email\s+(?:to\s+)?(?P<to2>\S+@\S+)\s+(?:subject\s+)?(?P<subject2>.+?)(?:\s+body\s+(?P<body2>.+))?$",
@@ -2978,7 +2978,7 @@ COMMAND_REGISTRY: list[Command] = [
         ),
         keep_case=True,
         handle=_handle_email_draft,
-        description='"email draft kar user@example.com about meeting" — Gemini drafts, NYRA reads it, sends only after "yes".',
+        description='"email draft kar user@example.com about meeting" — Gemini drafts, Cyber reads it, sends only after "yes".',
     ),
     Command(
         name="drive_list",
@@ -3049,7 +3049,7 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_brain_status,
         description='"brain status", "brain kitne nodes" — shows 3D brain node counts.',
     ),
-    # --- NYRA Step 2: AI Native Social Media Agent Team ---
+    # --- Cyber Step 2: AI Native Social Media Agent Team ---
     Command(
         name="open_social_media_agent",
         permission=PermissionLevel.SAFE,
@@ -3084,7 +3084,7 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_run_social_playbook,
         description='"run viral post playbook", "content calendar playbook chalao" — executes one of the 8 social media agent event playbooks.',
     ),
-    # --- NYRA Notebook Accounts & Knowledge ---
+    # --- Cyber Notebook Accounts & Knowledge ---
     Command(
         name="notebook_replit",
         permission=PermissionLevel.SAFE,
@@ -3161,7 +3161,7 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_notebook_web_projects,
         description='"mere web projects dasso" — lists the 8 practical web projects and Notion portfolio.',
     ),
-    # --- NYRA Laptop File & Folder Indexer ---
+    # --- Cyber Laptop File & Folder Indexer ---
     Command(
         name="list_laptop_folders",
         permission=PermissionLevel.SAFE,
@@ -3194,6 +3194,7 @@ COMMAND_REGISTRY: list[Command] = [
             # Cyber Singh / project folders, "open file X in <folder>").
             r"^(?!.*\b(?:file\s+explorer|cyber\s+singh|project\s+folder)\b)"
             r"(?!.*\bopen\s+file\s+\S+\s+in\s+\w+)"
+            r"(?!.*\bopen\s+project\s+\S+\s+in\s+(?:vs\s*code|visual\s+studio\s+code|vscode)\b)"  # automation_open_vscode owns this
             r"(?!\s*downloads?\s+folder\s+(?:kholo|open)\s*$)"  # open_downloads owns this
             r"(?:.*?\b(?:open|kholo|show)\s+(?:folder|file|project)\s+(?P<item>[a-zA-Z0-9_\-\.\s]+)"
             r"|^(?P<item2>[a-zA-Z0-9_\-\.\s]+?)\s+(?:folder|file|project)\s+(?:kholo|open)$"
@@ -3209,16 +3210,16 @@ COMMAND_REGISTRY: list[Command] = [
         name="list_drive_or_folder_files",
         permission=PermissionLevel.SAFE,
         pattern=re.compile(
-            r"(?:(?:naira|nyra|ਨਾਇਰਾ|ਨਾਇਰਾਜੀ|ਨੈਰਾ)\s*[,:]?\s*)?(?:mere\s+|ਮੇਰੇ\s+)?(?:\b(?:pc|laptop|computer)\s+(?:de|vich|te|ਦੇ|ਵਿੱਚ|ਚ|ਤੇ)\s+)?(?P<target>[a-zA-Z0-9_\-\s]+?)\s+(?:folder|drive|ਡਰਾਈਵ|ਫੋਲਡਰ|ਡਰਾਈਵਾਂ|ਫੋਲਡਰਾਂ)(?:\s+(?:vich|ch|te|ਤੋਂ|ਵਿੱਚ|ਚ|ਤੇ))?\s+(?:kehdiyan|kehri|kihdiya|kehdia|ਕਿਹੜੀਆਂ|ਕਿਹੜੇ|ਕਿਹੜਾ)[\s\-]+(?:kehdiyan|kehri|ਕਿਹੜੀਆਂ)?\s*(?:files|folders|ਫਾਈਲਾਂ|ਫਾਈਲ|ਫੋਲਡਰ)\s*(?:paiyan|paiya|ne|aa|ਹਨ|ਨੇ|ਪਈਆਂ|ਪਈਆਂ ਵਾ)?\s*(?:\?)*"
-            r"|^(?:naira\s*[,:]?\s*)?(?:mere\s+|ਮੇਰੇ\s+)?(?:pc|laptop)?\s*(?:de\s+|ਦੇ\s+)?(?P<target2>[a-zA-Z0-9_\-\s]+?)\s+(?:folder|drive|ਡਰਾਈਵ|ਫੋਲਡਰ)\s+(?:vich|ch|te|ਵਿੱਚ|ਚ|ਤੇ)?\s*(?:ki\s+hai|ki\s+kujh\s+hai|ਕੀ\s+ਹੈ|ਕੀ\s+ਕੁਝ\s+ਹੈ|ਕੀ\s+ਪਿਆ|ਕੀ\s+ਪਿਆ\s+ਹੈ)\s*(?:\?)*$"
-            r"|\b(?:list|show|dasso|tell\s+me)\s+(?:files|folders|contents)\s+(?:in|of)\s+(?P<target3>[a-zA-Z0-9_\\\-:\s]+?)(?:\s+drive|\s+folder)?$"
+            r"(?:(?:cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ))\s*[,:]?\s*)?(?:mere\s+|ਮੇਰੇ\s+)?(?:\b(?:pc|laptop|computer)\s+(?:de|vich|te|ਦੇ|ਵਿੱਚ|ਚ|ਤੇ)\s+)?(?P<target>[a-zA-Z0-9_\-\s]+?)\s+(?:folder|drive|ਡਰਾਈਵ|ਫੋਲਡਰ|ਡਰਾਈਵਾਂ|ਫੋਲਡਰਾਂ)(?:\s+(?:vich|ch|te|ਤੋਂ|ਵਿੱਚ|ਚ|ਤੇ))?\s+(?:kehdiyan|kehri|kihdiya|kehdia|ਕਿਹੜੀਆਂ|ਕਿਹੜੇ|ਕਿਹੜਾ)[\s\-]+(?:kehdiyan|kehri|ਕਿਹੜੀਆਂ)?\s*(?:files|folders|ਫਾਈਲਾਂ|ਫਾਈਲ|ਫੋਲਡਰ)\s*(?:paiyan|paiya|ne|aa|ਹਨ|ਨੇ|ਪਈਆਂ|ਪਈਆਂ ਵਾ)?\s*(?:\?)*"
+            r"|^(?:(?:cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ))\s*[,:]?\s*)?(?:mere\s+|ਮੇਰੇ\s+)?(?:pc|laptop)?\s*(?:de\s+|ਦੇ\s+)?(?P<target2>[a-zA-Z0-9_\-\s]+?)\s+(?:folder|drive|ਡਰਾਈਵ|ਫੋਲਡਰ)\s+(?:vich|ch|te|ਵਿੱਚ|ਚ|ਤੇ)?\s*(?:ki\s+hai|ki\s+kujh\s+hai|ਕੀ\s+ਹੈ|ਕੀ\s+ਕੁਝ\s+ਹੈ|ਕੀ\s+ਪਿਆ|ਕੀ\s+ਪਿਆ\s+ਹੈ)\s*(?:\?)*$"
+            r"|\b(?:list|show|dasso|tell\s+me)\s+(?:files|folders|contents)\s+(?:in|of)\s+(?!(?:my\s+|the\s+)?(?:documents|downloads)\s*$)(?P<target3>[a-zA-Z0-9_\\\-:\s]+?)(?:\s+drive|\s+folder)?$"
             r"|^(?P<target4>desktop|downloads|documents|pictures|e|d|c)\s+(?:te|ch|vich|ਵਿੱਚ|ਤੇ)\s+(?:kehdiyan|ਕਿਹੜੀਆਂ)\s+(?:files|ਫਾਈਲਾਂ)\s*(?:ne|paiyan|aa|ਹਨ|ਪਈਆਂ|ਪਈਆਂ ਵਾ)?\s*$",
             re.IGNORECASE,
         ),
         handle=_handle_list_drive_or_folder_files,
         description='"E folder ch kehdiyan files paiyan ne", "ਮੇਰੇ PC ਦੇ E ਫੋਲਡਰ ਵਿੱਚ ਕਿਹੜੀਆਂ-ਕਿਹੜੀਆਂ ਫਾਈਲਾਂ ਪਈਆਂ ਵਾ" — lists files and folders inside specified drive or folder in Gurmukhi.',
     ),
-    # --- NYRA Social Media 1-Click & Voice Uploader ---
+    # --- Cyber Social Media 1-Click & Voice Uploader ---
     Command(
         name="social_media_upload",
         permission=PermissionLevel.LOW_RISK,
@@ -3230,16 +3231,20 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_social_media_upload,
         description='"instagram te post upload karo" — prepares caption on clipboard, opens media folder and platform uploader.',
     ),
-    # --- NYRA Image Finder & WhatsApp Automation ---
+    # --- Cyber Image Finder & WhatsApp Automation ---
     Command(
         name="find_image",
         permission=PermissionLevel.SAFE,
         pattern=re.compile(
+            # Episode-pipeline phrases ("verify episode 11 scene 1 image",
+            # "make a video from this image") belong to the episode commands.
+            r"^(?!.*\bepisode\b)(?!.*\bvideo\s+(?:from|out\s+of)\s+(?:this|the|that)\s+image\b)(?:"
             r"\b(?:find|search|show|get|open|labho|kadho|dikhao)\s+(?:reference\s+image|ref\s+image|image|photo|tasveer|pic|picture)\s+(?P<query>.+)$"
-            r"|^(?:naira\s*[,:]?\s*)?(?:mainu\s+|ਮੈਨੂੰ\s+)?(?P<query2>.+?)\s*(?:di\s+|da\s+|de\s+|ਦੀ\s+|ਦਾ\s+|ਦੇ\s+|wali\s+|ਵਾਲੀ\s+|ਵਾਲਾ\s+|ਵਾਲੇ\s+)?(?:reference\s+image|ref\s+image|image|photo|tasveer|pic|picture|ਇਮੇਜ|ਫੋਟੋ|ਤਸਵੀਰ|रेफरेंस\s+इमेज|इमेज|फोटो)(?:\s+(?P<location>desktop|downloads|documents|pictures|ਡੈਸਕਟਾਪ|ਡਾਊਨਲੋਡ))?(?:\s+(?:vich|ch|te|ton|ਤੋਂ|ਤੇ|ਵਿੱਚ|ਚ))?\s*(?:dikhao|kadho|labho|kholo|find\s+karo|ਕੱਢੋ|ਲੱਭੋ|ਦਿਖਾਓ|ਖੋਲ੍ਹੋ|ਦੱਸੋ)[.,!?]*\s*$"
-            r"|^(?:naira\s*[,:]?\s*)?(?:mainu\s+|ਮੈਨੂੰ\s+)?(?P<query3>.+?)\s*(?:di\s+|da\s+|de\s+|ਦੀ\s+|ਦਾ\s+|ਦੇ\s+|ਵਾਲੀ\s+|ਵਾਲਾ\s+|ਵਾਲੇ\s+)?(?:reference\s+image|ref\s+image|image|photo|tasveer|pic|picture|ਇਮੇਜ|ਫੋਟੋ|ਤਸਵੀਰ)\s+(?:ਫਾਈਂਡ\s+ਕਰਕੇ\s+ਕੱਢ\s+ਕੇ\s+ਦਵੋ|ਕੱਢੋ|ਲੱਭੋ|ਦਿਖਾਓ|ਖੋਲ੍ਹੋ|ਫਾਈਂਡ\s+ਕਰੋ)[.,!?]*\s*$"
-            r"|^(?:naira\s*[,:]?\s*)?(?:mainu\s+|ਮੈਨੂੰ\s+)?(?:ਕੋਈ\s+)?(?:reference\s+image|ref\s+image|image|photo|tasveer|pic|picture|ਇਮੇਜ|ਫੋਟੋ|ਤਸਵੀਰ)\s+(?:ਕੱਢੋ|ਲੱਭੋ|ਦਿਖਾਓ|ਖੋਲ੍ਹੋ)[.,!?]*\s*$"
-            r"|^(?:naira\s*[,:]?\s*)?(?P<query4>.+?)\s+(?:di\s+|da\s+|de\s+|ਦੀ\s+|ਦਾ\s+|ਦੇ\s+|ਵਾਲੀ\s+)?(?:reference\s+image|ref\s+image|image|photo|tasveer|pic|picture|ਇਮੇਜ|ਫੋਟੋ|ਤਸਵੀਰ)[.,!?]*\s*$",
+            r"|^(?:(?:cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ))\s*[,:]?\s*)?(?:mainu\s+|ਮੈਨੂੰ\s+)?(?P<query2>.+?)\s*(?:di\s+|da\s+|de\s+|ਦੀ\s+|ਦਾ\s+|ਦੇ\s+|wali\s+|ਵਾਲੀ\s+|ਵਾਲਾ\s+|ਵਾਲੇ\s+)?(?:reference\s+image|ref\s+image|image|photo|tasveer|pic|picture|ਇਮੇਜ|ਫੋਟੋ|ਤਸਵੀਰ|रेफरेंस\s+इमेज|इमेज|फोटो)(?:\s+(?P<location>desktop|downloads|documents|pictures|ਡੈਸਕਟਾਪ|ਡਾਊਨਲੋਡ))?(?:\s+(?:vich|ch|te|ton|ਤੋਂ|ਤੇ|ਵਿੱਚ|ਚ))?\s*(?:dikhao|kadho|labho|kholo|find\s+karo|ਕੱਢੋ|ਲੱਭੋ|ਦਿਖਾਓ|ਖੋਲ੍ਹੋ|ਦੱਸੋ)[.,!?]*\s*$"
+            r"|^(?:(?:cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ))\s*[,:]?\s*)?(?:mainu\s+|ਮੈਨੂੰ\s+)?(?P<query3>.+?)\s*(?:di\s+|da\s+|de\s+|ਦੀ\s+|ਦਾ\s+|ਦੇ\s+|ਵਾਲੀ\s+|ਵਾਲਾ\s+|ਵਾਲੇ\s+)?(?:reference\s+image|ref\s+image|image|photo|tasveer|pic|picture|ਇਮੇਜ|ਫੋਟੋ|ਤਸਵੀਰ)\s+(?:ਫਾਈਂਡ\s+ਕਰਕੇ\s+ਕੱਢ\s+ਕੇ\s+ਦਵੋ|ਕੱਢੋ|ਲੱਭੋ|ਦਿਖਾਓ|ਖੋਲ੍ਹੋ|ਫਾਈਂਡ\s+ਕਰੋ)[.,!?]*\s*$"
+            r"|^(?:(?:cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ))\s*[,:]?\s*)?(?:mainu\s+|ਮੈਨੂੰ\s+)?(?:ਕੋਈ\s+)?(?:reference\s+image|ref\s+image|image|photo|tasveer|pic|picture|ਇਮੇਜ|ਫੋਟੋ|ਤਸਵੀਰ)\s+(?:ਕੱਢੋ|ਲੱਭੋ|ਦਿਖਾਓ|ਖੋਲ੍ਹੋ)[.,!?]*\s*$"
+            r"|^(?:(?:cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ))\s*[,:]?\s*)?(?P<query4>.+?)\s+(?:di\s+|da\s+|de\s+|ਦੀ\s+|ਦਾ\s+|ਦੇ\s+|ਵਾਲੀ\s+)?(?:reference\s+image|ref\s+image|image|photo|tasveer|pic|picture|ਇਮੇਜ|ਫੋਟੋ|ਤਸਵੀਰ)[.,!?]*\s*$"
+            r")",
             re.IGNORECASE,
         ),
         handle=_handle_find_image,
@@ -3269,12 +3274,12 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_whatsapp_send_named_media,
         description='"whatsapp te <name/number> nu <file> photo bhejo" — searches media, copies to clipboard and opens WhatsApp Web.',
     ),
-    # --- NYRA Live Google Search & Spoken Summarizer ---
+    # --- Cyber Live Google Search & Spoken Summarizer ---
     Command(
         name="live_web_search_and_summarize",
         permission=PermissionLevel.SAFE,
         pattern=re.compile(
-            r"(?:ਨਾਇਰਾ\s*[,:]?\s*)?(?:ਗੂਗਲ\s+(?:ਚ\s+ਜਾਓ|ਤੇ)\s+)?(?P<q1>.+?)\s+"
+            r"(?:(?:ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ)|cyber(?!\s+singh\b))\s*[,:]?\s*)?(?:ਗੂਗਲ\s+(?:ਚ\s+ਜਾਓ|ਤੇ)\s+)?(?P<q1>.+?)\s+"
             r"(?:ਸਰਚ\s+ਕਰੋ\s+ਤੇ\s+ਮੈਨੂੰ\s+ਦੱਸੋ\s+ਇਸਦਾ\s+ਕੀ\s+ਰਿਜ਼ਲਟ\s+ਆਇਆ(?:\s+ਵਾ)?|ਸਰਚ\s+ਕਰਕੇ\s+ਦੱਸੋ|ਬਾਰੇ\s+ਸਰਚ\s+ਕਰਕੇ\s+ਦੱਸੋ)"
             r"|(?:search\s+google\s+for|search\s+for|search\s+the\s+web\s+for|google\s+te\s+search\s+karo)\s+(?P<q2>.+?)(?:\s+(?:and\s+tell\s+me.*|te\s+result\s+dasso|te\s+dasso(?:\s+ki\s+result\s+aaya)?))$"
             r"|(?:google\s+te\s+|ਗੂਗਲ\s+ਤੇ\s+)(?P<q3>.+?)\s+search\s+karo(?:\s+(?:te\s+dasso|te\s+result\s+dasso|ਤੇ\s+ਦੱਸੋ))"
@@ -3282,10 +3287,10 @@ COMMAND_REGISTRY: list[Command] = [
             re.IGNORECASE,
         ),
         handle=_handle_live_web_search_and_summarize,
-        description='"ਨਾਇਰਾ ਗੂਗਲ ਚ ਜਾਓ <query> ਸਰਚ ਕਰੋ ਤੇ ਮੈਨੂੰ ਦੱਸੋ ਇਸਦਾ ਕੀ ਰਿਜ਼ਲਟ ਆਇਆ" — fetches real-time web search results, opens Google in Chrome, and speaks a Gurmukhi Punjabi summary aloud.',
+        description='"ਸਾਈਬਰ ਗੂਗਲ ਚ ਜਾਓ <query> ਸਰਚ ਕਰੋ ਤੇ ਮੈਨੂੰ ਦੱਸੋ ਇਸਦਾ ਕੀ ਰਿਜ਼ਲਟ ਆਇਆ" — fetches real-time web search results, opens Google in Chrome, and speaks a Gurmukhi Punjabi summary aloud.',
         keep_case=True,
     ),
-    # --- NYRA Phase 7: Google Calendar ---
+    # --- Cyber Phase 7: Google Calendar ---
     Command(
         name="calendar_events",
         permission=PermissionLevel.SAFE,
@@ -3326,7 +3331,7 @@ COMMAND_REGISTRY: list[Command] = [
         description='"calendar vich event bana Meeting tomorrow 3pm", "schedule meeting..." — creates an event.',
     ),
     # --- YouTube search (voice fix 2026-09-25) ---
-    # Real log: "NYRA YouTube te Cyber Singh search karo" searched Google
+    # Real log: "Cyber YouTube te Cyber Singh search karo" searched Google
     # for "karo". Any "search/labh" phrase that names YouTube now opens
     # YouTube's own results page for the spoken query. Placed before the
     # Spotify and generic search commands so neither can take it.
@@ -3345,7 +3350,7 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_youtube_search,
         description='"YouTube te <X> search karo", "<X> YouTube te labh", "search <X> on YouTube" — opens YouTube search results for X.',
     ),
-    # --- NYRA Phase 8: Spotify Control ---
+    # --- Cyber Phase 8: Spotify Control ---
     Command(
         name="spotify_current",
         permission=PermissionLevel.SAFE,
@@ -3448,10 +3453,10 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_spotify_status,
         description='"spotify connection" — checks Spotify API connection status.',
     ),
-    # --- NYRA Phase 9: WhatsApp ---
+    # --- Cyber Phase 9: WhatsApp ---
     Command(
         name="whatsapp_send",
-        permission=PermissionLevel.CONFIRM_REQUIRED,  # sends as the user: NYRA asks first
+        permission=PermissionLevel.CONFIRM_REQUIRED,  # sends as the user: Cyber asks first
         pattern=re.compile(
             r"\bwhatsapp\s+(?:bhej|send)\s+(?P<to>\+?\d[\d\s-]+)\s+(?P<msg>.+)$"
             r"|\bsend\s+whatsapp\s+(?:to\s+)?(?P<to2>\+?\d[\d\s-]+)\s+(?P<msg2>.+)$"
@@ -3469,7 +3474,7 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_whatsapp_status,
         description='"whatsapp status" — checks WhatsApp API connection.',
     ),
-    # --- NYRA Phase 10: System Automation ---
+    # --- Cyber Phase 10: System Automation ---
     Command(
         name="scheduler_list",
         permission=PermissionLevel.SAFE,
@@ -3768,7 +3773,7 @@ COMMAND_REGISTRY: list[Command] = [
             re.IGNORECASE,
         ),
         handle=_handle_user_social_media,
-        description='"my social media", "नायरा, मेरियां total किन्नियां social media दियां IDs आं" — lists Manjot Singh\'s complete connected social accounts and notebook registry in Gurmukhi.',
+        description='"my social media", "साइबर, मेरियां total किन्नियां social media दियां IDs आं" — lists Manjot Singh\'s complete connected social accounts and notebook registry in Gurmukhi.',
     ),
     # ------------------- Phase 6: browser automation -------------------
     # Appended after every Phase 1-5 command so none of their matching
@@ -4694,11 +4699,11 @@ COMMAND_REGISTRY: list[Command] = [
         name="open_project_folder",
         permission=PermissionLevel.SAFE,
         pattern=re.compile(
-            r"\b(?:open|launch|show)\s+(?:up\s+)?(?:the\s+)?(?:nyra\s+)?project(?:\s+folder)?\b"
-            r"|\b(?:nyra\s+)?project\s+folder\s+kholo\b"
+            r"\b(?:open|launch|show)\s+(?:up\s+)?(?:the\s+)?(?:cyber\s+)?project(?:\s+folder)?\b"
+            r"|\b(?:cyber\s+)?project\s+folder\s+kholo\b"
         ),
         handle=_handle_open_project_folder,
-        description='"open project folder" / "open NYRA project" — opens project root folder.',
+        description='"open project folder" / "open Cyber project" — opens project root folder.',
     ),
     Command(
         name="open_approved_file",
@@ -4710,7 +4715,7 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_open_approved_file,
         description='"open file notes.txt in documents" — opens approved file in approved folder.',
     ),
-    # --- NYRA Phase 5: Smart Browser ---
+    # --- Cyber Phase 5: Smart Browser ---
     Command(
         name="browser_back",
         permission=PermissionLevel.SAFE,
@@ -4772,7 +4777,7 @@ COMMAND_REGISTRY: list[Command] = [
         handle=_handle_browser_safe_fill,
         description='"type hello in search input" — safely fills text into an input field.',
     ),
-    # --- NYRA Phase 6: Universal Knowledge + Web Intelligence ---
+    # --- Cyber Phase 6: Universal Knowledge + Web Intelligence ---
     Command(
         name="web_research",
         permission=PermissionLevel.SAFE,

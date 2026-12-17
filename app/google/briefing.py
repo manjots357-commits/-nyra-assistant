@@ -122,7 +122,7 @@ def build_briefing_facts() -> str:
 
 
 _SYSTEM = (
-    "Tu NYRA hain, Manjot di Majha Punjabi voice assistant. Neeche di jaankari da "
+    "Tu Cyber hain, Manjot di Majha Punjabi voice assistant. Neeche di jaankari da "
     "bolan layi daily briefing bana: Gurmukhi vich, 60 shabdan ton ghat, bina bullets "
     "ya emoji de. Pehlan unread email (sab ton zaroori 2-3 da zikar), phir ajj de tasks, "
     "phir notes. Jo cheez 'not set up' hai ohda ik vaar chhota zikar kar. Kujh vi ghar na."

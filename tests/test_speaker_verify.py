@@ -1,10 +1,10 @@
 """
-Voice lock (app/voice/speaker_verify.py): NYRA obeys only Manjot's voice.
+Voice lock (app/voice/speaker_verify.py): Cyber obeys only Manjot's voice.
 
-User's design (2026-09-27): with SPEAKER_VERIFY_ENABLED=true NYRA starts
-locked and does NOTHING until "NYRA wake up and verify my voice" matches
-the saved voice print; then she stays unlocked until NYRA is turned off /
-the laptop restarts (in-memory flag only), or "NYRA lock ho jaa".
+User's design (2026-09-27): with SPEAKER_VERIFY_ENABLED=true Cyber starts
+locked and does NOTHING until "Cyber wake up and verify my voice" matches
+the saved voice print; then she stays unlocked until Cyber is turned off /
+the laptop restarts (in-memory flag only), or "Cyber lock ho jaa".
 
 The real WavLM model cannot be downloaded in CI, so a fake model turns a
 test tone into a "voice print" (its frequency band): same tone = same
@@ -112,7 +112,7 @@ def gate(bundle, set_setting):
 # ------------------------------------------------------------ phrases
 
 @pytest.mark.parametrize("text", [
-    "NYRA wake up and verify my voice",
+    "Cyber wake up and verify my voice",
     "and verify my voice",
     "Verify my voice.",
     "meri awaaz verify karo",
@@ -134,8 +134,8 @@ def test_not_verify_phrases(text):
 
 
 @pytest.mark.parametrize("text,expected", [
-    ("NYRA lock ho jaa", True), ("lock ho jao", True), ("lock my voice", True),
-    ("voice lock", True), ("lock nyra", True), ("ਲੌਕ ਹੋ ਜਾ", True),
+    ("Cyber lock ho jaa", True), ("lock ho jao", True), ("lock my voice", True),
+    ("voice lock", True), ("lock cyber", True), ("ਲੌਕ ਹੋ ਜਾ", True),
     ("lock on this tab", False), ("lock this screen", False), ("unlock chrome", False),
 ])
 def test_lock_phrases(text, expected):
@@ -231,14 +231,14 @@ def test_disabled_by_default_changes_nothing(enrolled):
     g = sv.SpeakerGate()
     assert not g.is_enabled()
     assert g.blocked_reply("chrome kholo") is None
-    assert g.special_reply("NYRA wake up and verify my voice", tone(OTHER_HZ)) is None
-    assert g.special_reply("NYRA lock ho jaa") is None
+    assert g.special_reply("Cyber wake up and verify my voice", tone(OTHER_HZ)) is None
+    assert g.special_reply("Cyber lock ho jaa") is None
 
 
 def test_locked_until_owner_verifies_then_stays_unlocked(gate, enrolled):
     assert gate.blocked_reply("chrome kholo") == sv.LOCKED_REPLY
     assert gate.special_reply("chrome kholo", tone(OWNER_HZ)) is None  # a command is not a verify
-    assert gate.special_reply("NYRA wake up and verify my voice", tone(OWNER_HZ)) == sv.VERIFIED_REPLY
+    assert gate.special_reply("Cyber wake up and verify my voice", tone(OWNER_HZ)) == sv.VERIFIED_REPLY
     for _ in range(20):
         assert gate.blocked_reply("chrome kholo") is None
     gate.clock["t"] += 10 * 3600  # hours later: still unlocked (only restart/off/lock ends it)
@@ -247,7 +247,7 @@ def test_locked_until_owner_verifies_then_stays_unlocked(gate, enrolled):
 
 def test_lock_phrase_locks_again(gate, enrolled):
     gate.special_reply("verify my voice", tone(OWNER_HZ))
-    assert gate.special_reply("NYRA lock ho jaa") == sv.LOCKED_NOW_REPLY
+    assert gate.special_reply("Cyber lock ho jaa") == sv.LOCKED_NOW_REPLY
     assert gate.blocked_reply("chrome kholo") == sv.LOCKED_REPLY
 
 
@@ -402,7 +402,7 @@ def test_conversation_turn_other_voice_cannot_verify(live_gate, enrolled):
 def test_exit_still_works_while_locked(live_gate, enrolled):
     session, ctx, tts = ConversationSession(), Ctx(), FakeTTS()
     session.start()
-    assert _turn("bye nyra", OWNER_HZ, session, ctx, tts) is False
+    assert _turn("bye cyber", OWNER_HZ, session, ctx, tts) is False
 
 
 class WakeProvider:
@@ -424,7 +424,7 @@ def test_one_breath_wake_up_and_verify_my_voice(live_gate, enrolled, monkeypatch
 
     session = ConversationSession()
     assert ws.run_wake_loop_iteration(
-        WakeProvider("NYRA wake up and verify my voice", tone(OWNER_HZ)),
+        WakeProvider("Cyber wake up and verify my voice", tone(OWNER_HZ)),
         session=session, conversation_turn_fn=turn,
     )
     assert tts.spoken == [sv.VERIFIED_REPLY] and live_gate.is_verified()
@@ -439,7 +439,7 @@ def test_bare_wake_phrase_checks_the_current_speaker(live_gate, enrolled, monkey
     ws.voice_state.set_state(ws.VoiceState.STANDBY)
     session, tts = ConversationSession(), FakeTTS()
     assert ws.run_wake_loop_iteration(
-        WakeProvider("NYRA, wake up", tone(speaker_hz)), session=session,
+        WakeProvider("Cyber, wake up", tone(speaker_hz)), session=session,
         conversation_turn_fn=lambda **kwargs: ws.run_conversation_turn(tts_provider=tts, **kwargs),
     )
     assert live_gate.is_verified() is wake_allowed
@@ -454,7 +454,7 @@ def test_one_breath_verify_with_someone_elses_voice(live_gate, enrolled, monkeyp
     ws.voice_state.set_state(ws.VoiceState.STANDBY)
     tts = FakeTTS()
     ws.run_wake_loop_iteration(
-        WakeProvider("NYRA wake up and verify my voice", tone(OTHER_HZ)),
+        WakeProvider("Cyber wake up and verify my voice", tone(OTHER_HZ)),
         session=ConversationSession(),
         conversation_turn_fn=lambda **kw: ws.run_conversation_turn(tts_provider=tts, **kw),
     )
@@ -570,7 +570,7 @@ def test_test_my_voice_script_logs_scores(monkeypatch, tmp_path, bundle, enrolle
 
 
 def test_quiet_laptop_mic_speech_is_kept_but_room_noise_is_not():
-    """Real laptop 2026-09-27: a normally spoken 'NYRA wake up and verify my
+    """Real laptop 2026-09-27: a normally spoken 'Cyber wake up and verify my
     voice' came back 'too_short' -- the fixed 0.004 floor dropped the quiet
     parts. Soft speech over a quiet room must now count; noise alone not."""
     rng = np.random.default_rng(0)

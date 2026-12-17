@@ -448,10 +448,10 @@ def test_settings_default_wake_word_engine_is_whisper(monkeypatch):
     assert Settings().wake_word_engine == "whisper"
 
 
-def test_settings_default_wake_phrase_is_nyra_wake_up(monkeypatch):
+def test_settings_default_wake_phrase_is_cyber_wake_up(monkeypatch):
     monkeypatch.delenv("WAKE_PHRASE", raising=False)
     phrase = Settings().wake_phrase
-    assert phrase == "nyra wake up"
+    assert phrase == "cyber wake up"
 
 
 def test_settings_wake_word_chunk_seconds_has_a_floor(monkeypatch):

@@ -1,5 +1,5 @@
 """
-Playback Controller for NYRA Phase 3 Human Voice System.
+Playback Controller for Cyber Phase 3 Human Voice System.
 
 Coordinates sequential chunk playback with concurrent background synthesis,
 minimized inter-chunk gaps, instant mid-speech interruption, and voice-state telemetry.
@@ -48,7 +48,7 @@ class PlaybackController:
         self._interrupted = threading.Event()
         self._is_speaking = False
         self._current_audio_file: Optional[str] = None
-        self._executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="nyra_tts_synth")
+        self._executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="cyber_tts_synth")
         self._last_spoken_text = ""
         self._last_spoken_time = 0.0
         self._last_playback_end_time = 0.0
@@ -145,7 +145,7 @@ class PlaybackController:
         if self._interrupted.is_set():
             return None, 0.0
 
-        handle, tmp_path = tempfile.mkstemp(prefix=f"nyra_chunk_{chunk.index}_", suffix=".mp3")
+        handle, tmp_path = tempfile.mkstemp(prefix=f"cyber_chunk_{chunk.index}_", suffix=".mp3")
         os.close(handle)
 
         start = time.perf_counter()
@@ -177,7 +177,7 @@ class PlaybackController:
 
     def _synthesize_with_retry(self, chunk: TextChunk, provider: TTSProvider) -> tuple[Optional[str], float]:
         """Synthesize a chunk, retrying once so a transient network blip
-        does not cut NYRA off mid-reply."""
+        does not cut Cyber off mid-reply."""
         path, latency = self._synthesize_chunk_to_temp(chunk, provider)
         if path or self._interrupted.is_set():
             return path, latency
@@ -204,7 +204,7 @@ class PlaybackController:
                 "first_chunk_max_chars": first_chunk_max_chars,
                 "on_first_audio": on_first_audio,
             },
-            name="nyra_tts_async_thread",
+            name="cyber_tts_async_thread",
             daemon=True,
         )
         thread.start()
@@ -241,7 +241,7 @@ class PlaybackController:
         first_chunk_chars = (
             first_chunk_max_chars
             if first_chunk_max_chars is not None
-            else getattr(settings, "nyra_first_chunk_max_chars", 60)
+            else getattr(settings, "cyber_first_chunk_max_chars", 60)
         )
 
         from app.core.text_chunker import clean_text_for_speech
@@ -260,7 +260,7 @@ class PlaybackController:
             self._last_spoken_time = now
 
         if first_chunk_max_chars is None and len(clean) <= SINGLE_PASS_MAX_CHARS:
-            # A normal NYRA reply (1-3 sentences) is spoken as ONE piece.
+            # A normal Cyber reply (1-3 sentences) is spoken as ONE piece.
             # Synthesising it in several separate pieces made every piece
             # come out with its own tone/pace ("har line da bolan da tareeka
             # vakhra"), plus a small gap between pieces. Long replies still

@@ -1,5 +1,5 @@
 """
-Tests for NYRA Phase 8: Spotify Control.
+Tests for Cyber Phase 8: Spotify Control.
 
 Tests the Spotify auth module, player module, voice command handlers,
 and command regex patterns. Uses mocked API responses (no real Spotify calls).
@@ -390,7 +390,7 @@ class TestSpotifyCommandPatterns(unittest.TestCase):
         self.assertIsNotNone(self._match(pattern, "now playing"))
         self.assertIsNotNone(self._match(pattern, "currently playing"))
         self.assertIsNotNone(self._match(pattern, "spotify status"))
-        self.assertIsNone(self._match(pattern, "hello nyra"))
+        self.assertIsNone(self._match(pattern, "hello cyber"))
 
     def test_spotify_play_patterns(self):
         pattern = (

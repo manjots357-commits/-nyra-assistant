@@ -182,7 +182,7 @@ def test_all_voice_and_text_commands_matching_and_execution(tmp_path):
 
     command_queries = {
         "find_image": "find image Cyber Singh",
-        "find_image_punjabi": "ਨਾਇਰਾ, Cyber Singh ਵਾਲੀ ਇਮੇਜ ਕੱਢੋ",
+        "find_image_punjabi": "ਸਾਈਬਰ, Cyber Singh ਵਾਲੀ ਇਮੇਜ ਕੱਢੋ",
         "whatsapp_send_this_image": "ਇਹ ਇਮੇਜ 9876543210 ਵਟਸਐਪ ਨੰਬਰ ਤੇ ਸੈਂਡ ਕਰੋ",
         "whatsapp_send_this_image_en": "send this image to 9876543210 on whatsapp",
         "whatsapp_send_named_media": "whatsapp te Manjot nu report photo bhejo",

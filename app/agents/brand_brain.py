@@ -85,7 +85,7 @@ DEFAULT_BRAND_BRAIN_FILES: dict[str, str] = {
 - **Accent Signals**:
   - Amber Gold (`#f59e0b`) — Orchestrator & Active Loop highlights
   - Emerald Neon (`#10b981`) — Running / Verified / Passed badges
-  - Electric Cyan (`#00f0ff`) — NYRA Core & Holographic telemetry
+  - Electric Cyan (`#00f0ff`) — Cyber Core & Holographic telemetry
 - **Typography**: JetBrains Mono for terminal/telemetry badges; Inter / Plus Jakarta Sans for clean enterprise headers.
 
 ## Generative AI Prompts (Midjourney v6 / Runway Gen-3 / Canva)

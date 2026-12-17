@@ -1,4 +1,4 @@
-"""NYRA Gemini function-calling OS agent (Windows 11).
+"""Cyber Gemini function-calling OS agent (Windows 11).
 
 Every voice command (after yes/no confirmations, voice-lock controls and the
 capability intro) is sent here first. Gemini (google-genai SDK, default model
@@ -46,13 +46,13 @@ NO_ACTION_MARKER = "NO_ACTION"
 # Strip leading wake/address words before routing or searching (never strip
 # "Cyber" when it is part of the brand name "Cyber Singh").
 _AGENT_WAKE_PREFIX_RE = re.compile(
-    r"^(?:(?:hey|hi|hello|oye|ji|nyra|naira|myra|laira|kyra|cyber(?!\s+singh\b)|ਨਾਇਰਾ|ਨੈਰਾ|नायरा)(?:[\s,.:;!?]+|$))+",
+    r"^(?:(?:hey|hi|hello|oye|ji|cyber(?!\s+singh\b)|saiber(?!\s+singh\b)|siber|syber|ਸਾਈਬਰ(?!\s+ਸਿੰਘ)|ਸਾਇਬਰ(?!\s+ਸਿੰਘ)|साइबर(?!\s+सिंह))(?:[\s,.:;!?]+|$))+",
     re.IGNORECASE,
 )
 
 
 def _strip_wake_words(text: str) -> str:
-    """Remove leading wake words ('NYRA', 'Cyber', 'Cyber NYRA', ...) while
+    """Remove leading wake words ('Cyber', 'Hey Cyber', ...) while
     preserving 'Cyber Singh'. Returns '' if only wake words were present."""
     return _AGENT_WAKE_PREFIX_RE.sub("", (text or "").strip()).strip(" \t,.:;!?")
 
@@ -75,7 +75,7 @@ _run = subprocess.run
 
 def _launch_focused(launch: Callable[[], Any], **focus: Any) -> Any:
     """Run `launch`, then force the window it opens to the front (Windows
-    opens it BEHIND the NYRA dashboard otherwise). The focus wait runs on a
+    opens it BEHIND the Cyber dashboard otherwise). The focus wait runs on a
     background thread, so the spoken reply is not delayed."""
     from app.windows import launcher
     before = launcher.snapshot_windows()
@@ -85,7 +85,7 @@ def _launch_focused(launch: Callable[[], Any], **focus: Any) -> Any:
 
 
 def _spawn_background(fn: Callable[[], None]) -> None:
-    threading.Thread(target=fn, daemon=True, name="nyra-agent-bg").start()
+    threading.Thread(target=fn, daemon=True, name="cyber-agent-bg").start()
 
 
 def _announce(text: str) -> None:
@@ -163,7 +163,7 @@ def resolve_location(text: str | None) -> Path | None:
 
 
 def _protected(path: Path) -> bool:
-    """True for paths NYRA must never modify (system dirs, drive roots, home)."""
+    """True for paths Cyber must never modify (system dirs, drive roots, home)."""
     try:
         p = path.resolve()
     except Exception:
@@ -698,7 +698,7 @@ def _site_key(target: str) -> str:
 
 def _close_website_tab(target: str) -> dict:
     """Close ONE Chrome tab for the site (Ctrl+W). Never kills chrome.exe and
-    never touches NYRA's own HUD tab."""
+    never touches Cyber's own HUD tab."""
     from app.windows import launcher
     site = _site_key(target)
     if not site or site in _CHROME_APP_NAMES:
@@ -758,7 +758,7 @@ def _screenshot() -> dict:
     data = capture_screen_jpeg()
     folder = (_known_folder_path("pictures") or _home()) / "Screenshots"
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / time.strftime("NYRA_%Y%m%d_%H%M%S.jpg")
+    path = folder / time.strftime("CYBER_%Y%m%d_%H%M%S.jpg")
     path.write_bytes(data)
     return _ok("Screenshot ਲੈ ਲਿਆ, Pictures\\Screenshots ਵਿੱਚ save ਹੈ।", path=str(path))
 
@@ -862,24 +862,27 @@ def _pending_email():
 
 def send_pending_email() -> dict:
     """Send the email draft the user already heard and approved."""
-    if _pending_email() is None:
+    pending = _pending_email()
+    if pending is None:
         return _err(_NO_DRAFT_MSG)
     from app.ai.orchestrator import resolve_pending_confirmation
-    res = resolve_pending_confirmation(True)
+    res = resolve_pending_confirmation(True, expected_id=pending.id)
     if not res.ok:
         return _err(res.error or "ਈਮੇਲ ਨਹੀਂ ਗਈ।")
     return _ok(res.response, final=True)
 
 
 def cancel_pending_email() -> dict:
-    if _pending_email() is None:
+    pending = _pending_email()
+    if pending is None:
         return _err(_NO_DRAFT_MSG)
     from app.ai.orchestrator import resolve_pending_confirmation
-    return _ok(resolve_pending_confirmation(False).response, final=True)
+    res = resolve_pending_confirmation(False, expected_id=pending.id)
+    return _ok(res.response, final=True) if res.ok else _err(res.error)
 
 
-def nyra_feature(request: str) -> dict:
-    """Run NYRA's existing built-in features (Cyber Singh, Spotify, WhatsApp
+def cyber_feature(request: str) -> dict:
+    """Run Cyber's existing built-in features (Cyber Singh, Spotify, WhatsApp
     messages, notes, tasks, reminders, inbox, Telegram, ...) via the legacy
     command registry, using the user's own words."""
     from app.ai.orchestrator import execute_command
@@ -907,7 +910,7 @@ TOOL_FUNCS: dict[str, Callable[..., dict]] = {
     "draft_email": draft_email,
     "send_pending_email": send_pending_email,
     "cancel_pending_email": cancel_pending_email,
-    "nyra_feature": nyra_feature,
+    "cyber_feature": cyber_feature,
 }
 _GATED_TOOLS = {"manage_application", "file_operation", "system_control"}
 
@@ -998,7 +1001,7 @@ TOOL_DECLARATIONS: list[dict] = [
                     "call it again (with the full updated draft) when the user wants to change a pending draft.",
      "parameters": {"type": "object", "properties": {
          "to": _s("Recipient email address."),
-         "topic": _s("What the email is about (NYRA writes the text)."),
+         "topic": _s("What the email is about (Cyber writes the text)."),
          "body": _s("Exact email text when the user dictated it (e.g. 'Hi Manjot Singh'); used verbatim."),
          "subject": _s("Optional subject line.")},
          "required": ["to"]}},
@@ -1010,15 +1013,15 @@ TOOL_DECLARATIONS: list[dict] = [
     {"name": "cancel_pending_email",
      "description": "Cancel the pending email draft (user says no / nahi bhejni / cancel).",
      "parameters": {"type": "object", "properties": {}}},
-    {"name": "nyra_feature",
-     "description": "Use NYRA's other built-in features with the user's own words: Cyber Singh episodes/studio, "
+    {"name": "cyber_feature",
+     "description": "Use Cyber's other built-in features with the user's own words: Cyber Singh episodes/studio, "
                     "Spotify, WhatsApp/Telegram messages, notes, tasks, reminders, inbox/unread emails, "
                     "focus mode, scheduler, screen recording, weather, battery, etc.",
      "parameters": {"type": "object", "properties": {
          "request": _s("The user's request, as they said it.")}, "required": ["request"]}},
 ]
 
-SYSTEM_INSTRUCTION = f"""You are NYRA, a Punjabi voice assistant that controls the user's Windows 11 laptop.
+SYSTEM_INSTRUCTION = f"""You are Cyber, a Punjabi voice assistant that controls the user's Windows 11 laptop.
 The user speaks Punjabi (Gurmukhi or Roman), Hindi, English or a mix; speech-to-text can be garbled.
 Understand the intent and use the tools to actually do it. You may call several tools in a row
 (e.g. list_directory then find_and_open_path).
@@ -1028,9 +1031,9 @@ Understand the intent and use the tools to actually do it. You may call several 
   "ChatGPT band karo") -> browser_control(action='close_tab', target='<site>'). That closes only that tab.
   NEVER use manage_application(close, Chrome) for a website; only when the user names Chrome itself
   ("Chrome band karo", "close Chrome").
-- Your name is NYRA. NEVER treat "NYRA" (or any stray wake word like "Cyber" alone) as a search query.
-  When the user says "NYRA YouTube kholo", "YouTube open karo", or "open YouTube" without a real search topic,
-  call browser_control(action='open_website', target='youtube') — NEVER call youtube_search with "NYRA" or "Cyber".
+- Your name is Cyber. NEVER treat "Cyber" (or any stray wake word like "Cyber" alone) as a search query.
+  When the user says "Cyber YouTube kholo", "YouTube open karo", or "open YouTube" without a real search topic,
+  call browser_control(action='open_website', target='youtube') — NEVER call youtube_search with "Cyber".
   Only keep "Cyber Singh" when the user specifically mentions "Cyber Singh".
 - Treat STT mishears like "versus code" / "vs code" as "VS Code" -> manage_application(action='open', app_name='VS Code').
 - Pass English names for folders/apps (ਡਾਊਨਲੋਡ -> Downloads, ਡਾਕੂਮੈਂਟ -> Documents, ਕਰੋਮ -> Chrome).
@@ -1038,9 +1041,9 @@ Understand the intent and use the tools to actually do it. You may call several 
 - Email: use draft_email (recipient + topic, or the user's exact words as body). Recipient and text may
   arrive in separate turns; take them from the earlier conversation. To send a pending draft call
   send_pending_email; NEVER say an email is being sent in plain text, and never use browser_control,
-  open_url or nyra_feature to send an email.
+  open_url or cyber_feature to send an email.
 - Address the user only as Manjot (or Manjot ji), or not by name at all. Never call them Param.
-- If the user is only chatting or asking a general question (no laptop action, no NYRA feature),
+- If the user is only chatting or asking a general question (no laptop action, no Cyber feature),
   call no tool and reply exactly {NO_ACTION_MARKER}.
 After the tools run, reply in ONE short sentence of natural Punjabi written in Gurmukhi script (keep app/site
 names in English) saying exactly what you did
@@ -1056,7 +1059,7 @@ class AgentReply:
 
 
 def agent_enabled() -> bool:
-    if os.environ.get("NYRA_GEMINI_AGENT", "1").strip() == "0":
+    if os.environ.get("CYBER_GEMINI_AGENT", "1").strip() == "0":
         return False
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return False
@@ -1074,7 +1077,7 @@ def _client():
 
 
 def _models() -> list[str]:
-    env_model = (os.environ.get("NYRA_AGENT_MODEL") or "").strip()
+    env_model = (os.environ.get("CYBER_AGENT_MODEL") or "").strip()
     if env_model:
         first = env_model
     else:
@@ -1184,7 +1187,7 @@ def _pending_email_note() -> str:
     except Exception:
         d = {}
     return (
-        "[NYRA context, not said by the user: an email draft is waiting for approval. "
+        "[Cyber context, not said by the user: an email draft is waiting for approval. "
         f"To: {d.get('to', '?')}. Subject: {d.get('subject', '?')}. Body: {d.get('body', '?')}. "
         "If the user approves or says send in any words -> call send_pending_email. "
         "If they want a change -> call draft_email again with to, subject and the full updated body. "

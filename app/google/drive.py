@@ -1,8 +1,8 @@
 """
-NYRA Google Drive integration — list, search, and get file info.
+Cyber Google Drive integration — list, search, and get file info.
 
 Uses the Google Drive REST API v3 directly with the OAuth2 token from
-app/google/auth.py. Read-only scope — NYRA cannot modify or delete
+app/google/auth.py. Read-only scope — Cyber cannot modify or delete
 any Drive files.
 
 Voice commands:

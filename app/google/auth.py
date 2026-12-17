@@ -1,9 +1,9 @@
 """
-Google OAuth2 authentication for NYRA.
+Google OAuth2 authentication for Cyber.
 
 Handles token storage, refresh, and consent URL generation for Gmail
 and Google Drive access. Uses the installed-app (desktop) OAuth flow
-so the user authorizes once in a browser and NYRA stores the refresh
+so the user authorizes once in a browser and Cyber stores the refresh
 token locally.
 
 Setup:
@@ -14,7 +14,11 @@ Setup:
        GOOGLE_CLIENT_ID=<your-client-id>
        GOOGLE_CLIENT_SECRET=<your-client-secret>
   5. Run: python -m app.google.auth
-     → opens browser → authorize → saves refresh token to .env
+     → opens browser → authorize → a one-shot loopback server on
+       127.0.0.1 catches the code → refresh token saved to
+       data/google_token.json
+  (Google retired the old copy/paste "oob" redirect in 2023, so the
+  loopback redirect below is the only installed-app flow that works.)
 
 Security:
   - Tokens are stored in data/google_token.json (gitignored).
@@ -40,7 +44,17 @@ SCOPES = [
     "https://www.googleapis.com/auth/gmail.modify",
     "https://www.googleapis.com/auth/drive.readonly",
     "https://www.googleapis.com/auth/calendar",
+    # YouTube: upload videos (always private by default) + read own channel.
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.readonly",
 ]
+
+YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
+
+# Loopback redirect for Desktop-app OAuth clients (any port is accepted).
+# The dashboard flow uses the bare address: after consent the browser
+# lands on http://127.0.0.1/?code=... and the code is pasted back in.
+DEFAULT_REDIRECT_URI = "http://127.0.0.1"
 
 TOKEN_FILE = settings.data_dir / "google_token.json"
 
@@ -59,6 +73,13 @@ def is_configured() -> bool:
 def has_token() -> bool:
     """True when a saved token file exists (user has authorized)."""
     return TOKEN_FILE.exists()
+
+
+def has_scope(scope: str) -> bool:
+    """True when the saved token was granted `scope`. Tokens saved before
+    scopes were recorded report False, so the user simply re-authorizes."""
+    token = _load_token() or {}
+    return scope in (token.get("scope") or "").split()
 
 
 def _load_token() -> Optional[dict]:
@@ -154,7 +175,7 @@ def get_valid_token() -> str:
     return token_data["access_token"]
 
 
-def get_consent_url() -> str:
+def get_consent_url(redirect_uri: str = DEFAULT_REDIRECT_URI) -> str:
     """Generate the Google OAuth consent URL for the user to visit."""
     import urllib.parse
 
@@ -164,7 +185,7 @@ def get_consent_url() -> str:
 
     params = {
         "client_id": client_id,
-        "redirect_uri": "urn:ietf:wg:oauth:2.0:oob",
+        "redirect_uri": redirect_uri,
         "response_type": "code",
         "scope": " ".join(SCOPES),
         "access_type": "offline",
@@ -173,7 +194,7 @@ def get_consent_url() -> str:
     return f"{AUTH_URL}?{urllib.parse.urlencode(params)}"
 
 
-def exchange_code(auth_code: str) -> dict:
+def exchange_code(auth_code: str, redirect_uri: str = DEFAULT_REDIRECT_URI) -> dict:
     """
     Exchange the authorization code for tokens.
     Saves tokens to disk and returns the token data.
@@ -189,7 +210,7 @@ def exchange_code(auth_code: str) -> dict:
         "client_secret": client_secret,
         "code": auth_code.strip(),
         "grant_type": "authorization_code",
-        "redirect_uri": "urn:ietf:wg:oauth:2.0:oob",
+        "redirect_uri": redirect_uri,
     }).encode()
 
     req = urllib.request.Request(
@@ -209,6 +230,7 @@ def exchange_code(auth_code: str) -> dict:
         "refresh_token": result.get("refresh_token", ""),
         "expires_at": time.time() + result.get("expires_in", 3600),
         "token_type": result.get("token_type", "Bearer"),
+        "scope": result.get("scope", ""),
     }
     _save_token(token_data)
     return token_data
@@ -231,17 +253,42 @@ if __name__ == "__main__":
         print("GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set in .env")
         sys.exit(1)
 
-    url = get_consent_url()
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import urllib.parse
+
+    captured: dict = {}
+
+    class _Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - stdlib name
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            captured["code"] = (query.get("code") or [""])[0]
+            captured["error"] = (query.get("error") or [""])[0]
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            msg = "Cyber: Google connected. Tusi eh tab band kar sakde o." if captured["code"] \
+                else "Cyber: Google authorize nai hoya."
+            self.wfile.write(f"<h2>{msg}</h2>".encode("utf-8"))
+
+        def log_message(self, *args):  # keep the code out of the console
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), _Handler)
+    redirect_uri = f"http://127.0.0.1:{server.server_port}"
+    url = get_consent_url(redirect_uri)
     print(f"\nBrowser khul jaayega. Google account naal sign in karo:\n{url}\n")
     webbrowser.open(url)
+    server.timeout = 900  # 15 min to pick the account and press Allow
+    server.handle_request()  # one request, then stop
+    server.server_close()
 
-    code = input("Authorization code paste karo: ").strip()
+    code = captured.get("code", "")
     if not code:
-        print("Koi code nai ditti.")
+        print(f"Authorize nai hoya: {captured.get('error') or 'timeout'}")
         sys.exit(1)
 
     try:
-        tokens = exchange_code(code)
+        exchange_code(code, redirect_uri)
         print(f"\nAuthorization successful! Token saved to {TOKEN_FILE}")
     except GoogleAuthError as exc:
         print(f"Error: {exc}")

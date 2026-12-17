@@ -37,13 +37,13 @@ def _auth_headers() -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 def test_script_normalization_preserves_gurmukhi_and_devanagari():
-    gurmukhi_text = "ਨਾਇਰਾ, ਤੁਹਾਨੂੰ ਮੇਰੇ ਸੋਸ਼ਲ ਮੀਡੀਆ ਬਾਰੇ ਕੀ-ਕੀ ਪਤਾ ਵਾ"
+    gurmukhi_text = "ਸਾਈਬਰ, ਤੁਹਾਨੂੰ ਮੇਰੇ ਸੋਸ਼ਲ ਮੀਡੀਆ ਬਾਰੇ ਕੀ-ਕੀ ਪਤਾ ਵਾ"
     norm = normalize(gurmukhi_text)
-    assert "ਨਾਇਰਾ" in norm
+    assert "ਸਾਈਬਰ" in norm
     assert "ਸੋਸ਼ਲ" in norm
     assert "ਮੀਡੀਆ" in norm
 
-    devanagari_text = "नायरा, Facebook open करो।"
+    devanagari_text = "साइबर, Facebook open करो।"
     norm_deva = normalize(devanagari_text)
     assert "facebook" in norm_deva
     assert "करो" in norm_deva
@@ -51,36 +51,36 @@ def test_script_normalization_preserves_gurmukhi_and_devanagari():
 
 def test_normalize_multilingual_strips_wake_and_transliterates_verbs():
     # Gurmukhi wake + Devanagari verb
-    text = "ਨਾਇਰਾ, Facebook open करो।"
+    text = "ਸਾਈਬਰ, Facebook open करो।"
     multi = normalize_multilingual(text)
     assert "facebook" in multi
     assert "open karo" in multi
-    assert "ਨਾਇਰਾ" not in multi
+    assert "ਸਾਈਬਰ" not in multi
 
     # Gurmukhi command with 'ਖੋਲ੍ਹੋ'
-    text2 = "ਨਾਇਰਾ, ਇੰਸਟਾਗ੍ਰਾਮ ਖੋਲ੍ਹੋ"
+    text2 = "ਸਾਈਬਰ, ਇੰਸਟਾਗ੍ਰਾਮ ਖੋਲ੍ਹੋ"
     multi2 = normalize_multilingual(text2)
     assert "instagram" in multi2
     assert "kholo" in multi2
 
     # Devanagari command with 'खोलो'
-    text3 = "नायरा, यूट्यूब खोलो"
+    text3 = "साइबर, यूट्यूब खोलो"
     multi3 = normalize_multilingual(text3)
     assert "youtube" in multi3
     assert "kholo" in multi3
 
 
 def test_devanagari_facebook_open_karo_matches_command():
-    cmd, match = find_command("नायरा, Facebook open करो।")
+    cmd, match = find_command("साइबर, Facebook open करो।")
     assert cmd is not None
     assert cmd.name == "open_url"
 
-    cmd2, match2 = find_command("ਨਾਇਰਾ, Facebook open ਕਰੋ।")
+    cmd2, match2 = find_command("ਸਾਈਬਰ, Facebook open ਕਰੋ।")
     assert cmd2 is not None
     assert cmd2.name == "open_url"
 
     with patch("app.windows.launcher.open_url") as mock_open:
-        res = execute_command("नायरा, Facebook open करो।")
+        res = execute_command("साइबर, Facebook open करो।")
         assert res.ok is True
         mock_open.assert_called_with("https://www.facebook.com/")
         assert "ਫੇਸਬੁੱਕ" in res.response or "facebook" in res.response.lower()
@@ -92,8 +92,8 @@ def test_devanagari_facebook_open_karo_matches_command():
 
 def test_cyber_singh_query_in_gurmukhi_returns_rich_answer():
     queries = [
-        "ਨਾਇਰਾ, ਤੁਹਾਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਬਾਰੇ ਕੀ ਪਤਾ ਵਾ",
-        "ਨਾਇਰਾ ਸਾਈਬਰ ਸਿੰਘ ਬਾਰੇ ਤੁਹਾਨੂੰ ਕੀ ਪਤਾ ਵਾ",
+        "ਸਾਈਬਰ, ਤੁਹਾਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਬਾਰੇ ਕੀ ਪਤਾ ਵਾ",
+        "ਸਾਈਬਰ ਸਾਈਬਰ ਸਿੰਘ ਬਾਰੇ ਤੁਹਾਨੂੰ ਕੀ ਪਤਾ ਵਾ",
         "ਸਾਈਬਰ ਸਿੰਘ ਬਾਰੇ ਕੀ ਪਤਾ",
         "who is cyber singh",
         "tell me about cyber singh",
@@ -110,7 +110,7 @@ def test_cyber_singh_query_in_gurmukhi_returns_rich_answer():
 
 def test_user_social_media_query_in_gurmukhi_returns_rich_answer():
     queries = [
-        "ਨਾਇਰਾ, ਤੁਹਾਨੂੰ ਮੇਰੇ ਸੋਸ਼ਲ ਮੀਡੀਆ ਬਾਰੇ ਕੀ-ਕੀ ਪਤਾ ਵਾ",
+        "ਸਾਈਬਰ, ਤੁਹਾਨੂੰ ਮੇਰੇ ਸੋਸ਼ਲ ਮੀਡੀਆ ਬਾਰੇ ਕੀ-ਕੀ ਪਤਾ ਵਾ",
         "ਮੇਰੇ ਸੋਸ਼ਲ ਮੀਡੀਆ ਬਾਰੇ ਕੀ-ਕੀ ਪਤਾ",
         "ਮੇਰੇ ਸੋਸ਼ਲ ਮੀਡੀਆ ਬਾਰੇ ਦੱਸੋ",
         "my social media",
@@ -150,7 +150,7 @@ def test_api_command_triggers_non_blocking_tts_playback():
         resp = client.post(
             "/api/command",
             headers=_auth_headers(),
-            json={"text": "ਨਾਇਰਾ, ਤੁਹਾਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਬਾਰੇ ਕੀ ਪਤਾ ਵਾ"},
+            json={"text": "ਸਾਈਬਰ, ਤੁਹਾਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਬਾਰੇ ਕੀ ਪਤਾ ਵਾ"},
         )
         assert resp.status_code == 200
         body = resp.json()
@@ -171,7 +171,7 @@ def test_api_interact_alias_triggers_non_blocking_tts_playback():
         resp = client.post(
             "/api/interact",
             headers=_auth_headers(),
-            json={"text": "ਨਾਇਰਾ, ਤੁਹਾਨੂੰ ਮੇਰੇ ਸੋਸ਼ਲ ਮੀਡੀਆ ਬਾਰੇ ਕੀ-ਕੀ ਪਤਾ ਵਾ"},
+            json={"text": "ਸਾਈਬਰ, ਤੁਹਾਨੂੰ ਮੇਰੇ ਸੋਸ਼ਲ ਮੀਡੀਆ ਬਾਰੇ ਕੀ-ਕੀ ਪਤਾ ਵਾ"},
         )
         assert resp.status_code == 200
         body = resp.json()
@@ -213,7 +213,7 @@ def test_whisper_wake_provider_fast_vad_when_boot_unlocked(monkeypatch):
             return "Facebook open karo"
 
     provider = WhisperWakeWordProvider(
-        phrases=["nyra wake up"],
+        phrases=["cyber wake up"],
         record_fn=fake_record,
         stt_provider=FakeSTT(),
     )
@@ -240,6 +240,6 @@ def test_whisper_wake_provider_fast_vad_when_boot_unlocked(monkeypatch):
 def test_execute_command_with_speak_flag():
     controller = get_playback_controller()
     with patch.object(controller, "speak_async") as mock_speak:
-        res = execute_command("ਨਾਇਰਾ, ਤੁਹਾਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਬਾਰੇ ਕੀ ਪਤਾ ਵਾ", speak=True)
+        res = execute_command("ਸਾਈਬਰ, ਤੁਹਾਨੂੰ ਸਾਈਬਰ ਸਿੰਘ ਬਾਰੇ ਕੀ ਪਤਾ ਵਾ", speak=True)
         assert res.ok is True
         mock_speak.assert_called_once_with(res.response)

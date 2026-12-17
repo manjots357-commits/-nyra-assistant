@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎙️ NYRA ASSISTANT
+# 🎙️ Cyber ASSISTANT
 
 **Next-Generation Modular Voice AI Operating Assistant & Personal Copilot for Windows**
 
@@ -14,10 +14,10 @@
 
 ---
 
-## 🌟 What is NYRA?
+## 🌟 What is Cyber?
 
-**NYRA** is a hands-free voice assistant for Windows 11 that speaks **Majha Punjabi (Gurmukhi) and English**.
-You say *"NYRA, wake up"* and then just talk: she opens apps and websites, drafts and sends email
+**Cyber** is a hands-free voice assistant for Windows 11 that speaks **Majha Punjabi (Gurmukhi) and English**.
+You say *"Cyber, wake up"* and then just talk: she opens apps and websites, drafts and sends email
 (after you approve it by voice), searches the web, controls media and answers questions. You don't
 need a keyboard, mouse or button press. A **Google Gemini** brain plans the actions, and a strict
 permission-gated command registry carries them out. Raw speech is never passed to a shell.
@@ -26,7 +26,7 @@ permission-gated command registry carries them out. Raw speech is never passed t
 
 | | Feature | What it does |
 |---|---|---|
-| 🎙️ | **Zero-click, hands-free wake-up** | Always-on local wake word. After *"NYRA, wake up"* she stays in a continuous conversation, and silence doesn't end it. She returns to standby only on *"NYRA, sleep"* / *"stop"* or after a configurable idle timeout (`CONTINUOUS_LISTEN_TIMEOUT_SECONDS`, default 15 min, `0` = never). |
+| 🎙️ | **Zero-click, hands-free wake-up** | Always-on local wake word. After *"Cyber, wake up"* she stays in a continuous conversation, and silence doesn't end it. She returns to standby only on *"Cyber, sleep"* / *"stop"* or after a configurable idle timeout (`CONTINUOUS_LISTEN_TIMEOUT_SECONDS`, default 15 min, `0` = never). |
 | 🗣️ | **Gurmukhi Punjabi + English voice control** | Understands mixed Punjabi/English speech (local `faster-whisper` or Gemini STT). She replies in natural Gurmukhi Punjabi with neural TTS and falls back to offline Windows voices. |
 | 🤖 | **Gemini-powered automation** | A Gemini function-calling agent (`gemini-3.5-flash-lite` by default) drives OS, browser and email actions. It opens apps and sites visibly in Chrome, closes tabs and apps, finds files, gives a daily briefing, and dictates emails that you confirm by voice before they're sent. |
 | 🌐 | **3D holographic HUD** | A glass-orb dashboard at `http://127.0.0.1:8756` with a lip-synced Three.js 3D avatar. Three.js (r160) is vendored, so the HUD works offline. |
@@ -42,7 +42,7 @@ permission-gated command registry carries them out. Raw speech is never passed t
 
 ```powershell
 git clone https://github.com/manjots357-commits/-nyra-assistant.git
-cd -nyra-assistant
+cd -cyber-assistant
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -64,14 +64,14 @@ CONTINUOUS_LISTEN_TIMEOUT_SECONDS=900
 
 All other keys (Gmail app password, Telegram, Spotify, ElevenLabs…) are optional and documented in `.env.example`.
 
-**3. Start NYRA**
+**3. Start Cyber**
 
 ```powershell
-.\start_nyra.bat
+.\start_cyber.bat
 ```
 
-The dashboard opens at **http://127.0.0.1:8756**. Say ***"NYRA, wake up"*** and start talking.
-`start_nyra.bat` supervises the app and restarts it after a crash. You can also run `python main.py`, or `python main.py --check` for a preflight diagnostic.
+The dashboard opens at **http://127.0.0.1:8756**. Say ***"Cyber, wake up"*** and start talking.
+`start_cyber.bat` supervises the app and restarts it after a crash. You can also run `python main.py`, or `python main.py --check` for a preflight diagnostic.
 `.\scripts\setup.ps1` automates steps 1–2.
 
 ---
@@ -123,11 +123,11 @@ The dashboard opens at **http://127.0.0.1:8756**. Say ***"NYRA, wake up"*** and 
 
 ## 🗣️ Common Voice Commands
 
-NYRA understands English, Punjabi, and conversational Hinglish:
+Cyber understands English, Punjabi, and conversational Hinglish:
 
 | Intent | Spoken Example | Behavior |
 |---|---|---|
-| **Wake Up** | *"Nyra wake up"* | Transitions from standby to active listening |
+| **Wake Up** | *"Cyber wake up"* | Transitions from standby to active listening |
 | **System Telemetry** | *"System status"* / *"Battery status"* | Speaks CPU, RAM, disk, and battery percentages |
 | **App Launch** | *"Open Chrome"* / *"Open VS Code"* / *"Open Notepad"* | Launches allowlisted Windows apps |
 | **Folder Explorer** | *"Open Downloads"* / *"Laptop folders dasso"* | Opens allowlisted directories in File Explorer |
@@ -139,7 +139,7 @@ NYRA understands English, Punjabi, and conversational Hinglish:
 
 ## 🔒 Security & Privacy Model
 
-NYRA is built from the ground up for strict local privacy:
+Cyber is built from the ground up for strict local privacy:
 
 1. **Permission Tiers**: All tools and commands declare safety levels:
    - `SAFE` / `LOW_RISK`: Read-only queries, status checks, allowlisted app launches.
@@ -151,7 +151,7 @@ NYRA is built from the ground up for strict local privacy:
 
 ## 🧪 Testing & Verification
 
-NYRA has a comprehensive suite of **3,380+ automated tests**:
+Cyber has a comprehensive suite of **3,380+ automated tests**:
 
 ```powershell
 # Run the complete test suite
@@ -179,12 +179,12 @@ To report security vulnerabilities, see our [SECURITY.md](SECURITY.md) disclosur
 
 This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
 
-## NYRA voice console
+## Cyber voice console
 
-Open [the local console](http://127.0.0.1:8756/) and say **NYRA, wake up**.
+Open [the local console](http://127.0.0.1:8756/) and say **Cyber, wake up**.
 **Space** or **Talk now** uses the Windows microphone for one turn. **D** opens
-voice diagnostics, **T** plays NYRA's speaker test, **V** samples the next local
-browser voice and **Esc** returns NYRA to standby. Browser dictation in
+voice diagnostics, **T** plays Cyber's speaker test, **V** samples the next local
+browser voice and **Esc** returns Cyber to standby. Browser dictation in
 Diagnostics drafts text for review. Use **Send** to submit it.
 
 Voice commands include **make the HUD red**, **reactor ring**,
@@ -193,7 +193,7 @@ Voice commands include **make the HUD red**, **reactor ring**,
 **reset HUD**.
 The console's Chat suggestions use the existing allowlisted search and inbox tools.
 
-Optional integrations use the local environment already read by NYRA:
+Optional integrations use the local environment already read by Cyber:
 
 - Set `STT_PROVIDER=elevenlabs` with a configured ElevenLabs key for Scribe
   command transcription. The wake phrase stays local. For ElevenLabs speech
@@ -202,9 +202,9 @@ Optional integrations use the local environment already read by NYRA:
   locally for **generate an image of …**. This sends the requested image
   description to Gemini. Generated previews are saved in the local data folder.
 - For **take a screenshot of my phone**, pair your Android device with Windows
-  ADB yourself, put ADB on PATH, and set `NYRA_ANDROID_SERIAL` to the paired
+  ADB yourself, put ADB on PATH, and set `CYBER_ANDROID_SERIAL` to the paired
   device identifier. The preview is saved locally.
 
-The dashboard uses the configured NYRA brain providers. For Claude, use the
+The dashboard uses the configured Cyber brain providers. For Claude, use the
 [Anthropic-supported API authentication](https://code.claude.com/docs/en/legal-and-compliance).
 

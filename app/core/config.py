@@ -123,8 +123,8 @@ class Settings:
     )
     openai_api_key: str = field(default_factory=lambda: os.getenv("OPENAI_API_KEY", ""))
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
-    nyra_default_provider_order: str = field(
-        default_factory=lambda: os.getenv("NYRA_DEFAULT_PROVIDER_ORDER", "claude,gemini,openai")
+    cyber_default_provider_order: str = field(
+        default_factory=lambda: os.getenv("CYBER_DEFAULT_PROVIDER_ORDER", "claude,gemini,openai")
     )
     claude_model: str = field(
         default_factory=lambda: os.getenv("CLAUDE_MODEL", "claude-3-5-sonnet-20241022")
@@ -179,7 +179,7 @@ class Settings:
     wake_word_keyword_path: str = field(default_factory=lambda: os.getenv("WAKE_WORD_KEYWORD_PATH", ""))
     # Comma-separated accepted wake phrases. Default matches the project
     # spec's configured wake phrase, "cyber wake up".
-    wake_phrase: str = field(default_factory=lambda: os.getenv("WAKE_PHRASE", "nyra wake up") or "nyra wake up")
+    wake_phrase: str = field(default_factory=lambda: os.getenv("WAKE_PHRASE", "cyber wake up") or "cyber wake up")
     # How long each "listening for the wake word" audio chunk is, in
     # seconds, for the "whisper" engine. Short on purpose — this is NOT
     # the 10s command-capture window (VOICE_LISTEN_SECONDS), just a quick
@@ -193,16 +193,16 @@ class Settings:
     # are logged, not fatal to the dashboard itself.
     wake_word_autostart: bool = field(default_factory=lambda: _bool(os.getenv("WAKE_WORD_AUTOSTART"), True))
     # Boot-unlocked: reply to ANY utterance without the wake word. Off by
-    # default -- background audio (YouTube/TV) made NYRA talk on its own.
+    # default -- background audio (YouTube/TV) made Cyber talk on its own.
     # Real commands still run without the wake word either way.
-    nyra_unlocked_free_talk: bool = field(default_factory=lambda: _bool(os.getenv("NYRA_UNLOCKED_FREE_TALK"), False))
+    cyber_unlocked_free_talk: bool = field(default_factory=lambda: _bool(os.getenv("CYBER_UNLOCKED_FREE_TALK"), False))
     first_wake_greeting_enabled: bool = field(
         # REMOVED on user request (2026-09-26): the voice garbled "Hey Manjot
         # Singh, kive ho?" into "Manjot eh kai po". Default OFF, and the old
         # FIRST_WAKE_GREETING_ENABLED key is deliberately no longer read, so
-        # an old .env line cannot bring it back. Only NYRA_FIRST_WAKE_GREETING
+        # an old .env line cannot bring it back. Only CYBER_FIRST_WAKE_GREETING
         # =true (a new, explicit choice) re-enables it.
-        default_factory=lambda: _bool(os.getenv("NYRA_FIRST_WAKE_GREETING"), False)
+        default_factory=lambda: _bool(os.getenv("CYBER_FIRST_WAKE_GREETING"), False)
     )
 
     # --- Voice I/O (Phase 2) ---
@@ -224,8 +224,8 @@ class Settings:
     # just before Gemini speaks them (fuller Punjabi pronunciation, ~1-2s
     # extra). "roman": speak the reply text as-is.
     gemini_tts_script: str = field(default_factory=lambda: os.getenv("GEMINI_TTS_SCRIPT", "gurmukhi") or "gurmukhi")
-    # Voice lock (app/voice/speaker_verify.py): when true NYRA starts
-    # locked and obeys nobody until "NYRA wake up and verify my voice"
+    # Voice lock (app/voice/speaker_verify.py): when true Cyber starts
+    # locked and obeys nobody until "Cyber wake up and verify my voice"
     # matches the voice print saved by enroll_my_voice.bat.
     speaker_verify_enabled: bool = field(default_factory=lambda: _bool(os.getenv("SPEAKER_VERIFY_ENABLED"), False))
     speaker_verify_threshold: float = field(
@@ -274,31 +274,31 @@ class Settings:
             0.0, _parse_float(os.getenv("TTS_EDGE_RETRY_SECONDS"), DEFAULT_TTS_EDGE_RETRY_SECONDS)
         )
     )
-    # --- NYRA Phase 3 Human Voice & Playback ---
-    nyra_voice_name: str = field(
-        default_factory=lambda: os.getenv("NYRA_VOICE_NAME", "en-US-JennyNeural") or "en-US-JennyNeural"
+    # --- Cyber Phase 3 Human Voice & Playback ---
+    cyber_voice_name: str = field(
+        default_factory=lambda: os.getenv("CYBER_VOICE_NAME", "en-US-JennyNeural") or "en-US-JennyNeural"
     )
-    nyra_first_chunk_max_chars: int = field(
-        default_factory=lambda: max(20, _parse_int(os.getenv("NYRA_FIRST_CHUNK_MAX_CHARS"), 60))
+    cyber_first_chunk_max_chars: int = field(
+        default_factory=lambda: max(20, _parse_int(os.getenv("CYBER_FIRST_CHUNK_MAX_CHARS"), 60))
     )
-    nyra_tts_rate: str = field(
-        default_factory=lambda: os.getenv("NYRA_TTS_RATE", "+0%") or "+0%"
+    cyber_tts_rate: str = field(
+        default_factory=lambda: os.getenv("CYBER_TTS_RATE", "+0%") or "+0%"
     )
-    nyra_stream_chunks: bool = field(
-        default_factory=lambda: _bool(os.getenv("NYRA_STREAM_CHUNKS"), True)
+    cyber_stream_chunks: bool = field(
+        default_factory=lambda: _bool(os.getenv("CYBER_STREAM_CHUNKS"), True)
     )
-    nyra_interruption_enabled: bool = field(
-        default_factory=lambda: _bool(os.getenv("NYRA_INTERRUPTION_ENABLED"), True)
+    cyber_interruption_enabled: bool = field(
+        default_factory=lambda: _bool(os.getenv("CYBER_INTERRUPTION_ENABLED"), True)
     )
-    nyra_smart_response: bool = field(
-        default_factory=lambda: _bool(os.getenv("NYRA_SMART_RESPONSE"), False)
+    cyber_smart_response: bool = field(
+        default_factory=lambda: _bool(os.getenv("CYBER_SMART_RESPONSE"), False)
     )
-    # Hands-free continuous conversation: after each reply NYRA goes straight
+    # Hands-free continuous conversation: after each reply Cyber goes straight
     # back to listening (no wake word, no click) until the user says a sleep
     # phrase or stays silent for CONTINUOUS_LISTEN_TIMEOUT_SECONDS
-    # (default 15 min; 0 or negative = never time out, only "NYRA sleep/stop").
-    nyra_continuous_mode: bool = field(
-        default_factory=lambda: _bool(os.getenv("NYRA_CONTINUOUS_MODE"), True)
+    # (default 15 min; 0 or negative = never time out, only "Cyber sleep/stop").
+    cyber_continuous_mode: bool = field(
+        default_factory=lambda: _bool(os.getenv("CYBER_CONTINUOUS_MODE"), True)
     )
     continuous_listen_timeout_seconds: float = field(
         default_factory=lambda: _idle_timeout(os.getenv("CONTINUOUS_LISTEN_TIMEOUT_SECONDS"), 900.0)
@@ -510,7 +510,7 @@ class Settings:
             "anthropic_api_key": mask(self.anthropic_api_key),
             "openai_api_key": mask(self.openai_api_key),
             "gemini_api_key": mask(self.gemini_api_key),
-            "nyra_default_provider_order": self.nyra_default_provider_order,
+            "cyber_default_provider_order": self.cyber_default_provider_order,
             "claude_model": self.claude_model,
             "openai_model": self.openai_model,
             "gemini_model": self.gemini_model,
@@ -539,11 +539,11 @@ class Settings:
             "tts_humanize": self.tts_humanize,
             "tts_edge_timeout_seconds": self.tts_edge_timeout_seconds,
             "tts_edge_retry_seconds": self.tts_edge_retry_seconds,
-            "nyra_voice_name": self.nyra_voice_name,
-            "nyra_first_chunk_max_chars": self.nyra_first_chunk_max_chars,
-            "nyra_tts_rate": self.nyra_tts_rate,
-            "nyra_stream_chunks": self.nyra_stream_chunks,
-            "nyra_interruption_enabled": self.nyra_interruption_enabled,
+            "cyber_voice_name": self.cyber_voice_name,
+            "cyber_first_chunk_max_chars": self.cyber_first_chunk_max_chars,
+            "cyber_tts_rate": self.cyber_tts_rate,
+            "cyber_stream_chunks": self.cyber_stream_chunks,
+            "cyber_interruption_enabled": self.cyber_interruption_enabled,
             "voice_gender": self.voice_gender or "any",
             "voice_language": self.voice_language or "any",
             "voice_volume": self.voice_volume,

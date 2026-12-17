@@ -390,7 +390,7 @@ def test_real_command_response_is_not_the_conversational_or_low_signal_reply():
 
 @pytest.mark.parametrize("transcript", [
 
-    "", "Thank you.", "Thank you very much.", "yeah", "um", "Naira!", "Myra?",
+    "", "Thank you.", "Thank you very much.", "yeah", "um", "Cyber!", "Saiber?",
 
 ])
 
@@ -424,7 +424,7 @@ def test_low_signal_speech_gets_repeat_reply_not_a_command(transcript):
 
 @pytest.mark.parametrize("transcript", [
 
-    "", "Thank you.", "yeah", "um", "just some background noise", "Naira!", "Myra?",
+    "", "Thank you.", "yeah", "um", "just some background noise", "Cyber!", "Saiber?",
 
 ])
 
@@ -456,7 +456,7 @@ def test_chrome_never_opens_from_garbled_post_greeting_transcript(transcript):
 
 def test_classify_low_signal_never_reaches_command_matching():
 
-    for t in ("", "Thank you.", "Naira!", "Myra?"):
+    for t in ("", "Thank you.", "Cyber!", "Saiber?"):
 
         assert classify_post_greeting_transcript(t) == "low_signal"
 
@@ -550,7 +550,7 @@ def test_greeting_text_unchanged_by_this_feature():
 
 @pytest.mark.parametrize("phrase", [
 
-    "Nyra wake up", "nyra wake up", "naira wake up", "laira wake up", "ryder wake up", "myra wake up",
+    "Cyber wake up", "cyber wake up", "saiber wake up", "siber wake up", "syber wake up", "cypher wake up",
 
 ])
 
@@ -560,7 +560,7 @@ def test_all_six_wake_words_still_detected(phrase):
 
 
 
-    configured = ["nyra wake up"]
+    configured = ["cyber wake up"]
 
     assert phrase_detected(phrase, configured, VARIANT_PHRASES) is True
 
@@ -570,7 +570,7 @@ def test_all_six_wake_words_still_detected(phrase):
 
 @pytest.mark.parametrize("phrase", [
 
-    "Nyra", "Hey Nyra", "Cyber", "Hey Cyber", "verify my voice", "verify my",
+    "Cyber", "Hey Cyber", "Cyber", "Hey Cyber", "verify my voice", "verify my",
 
 ])
 
@@ -580,7 +580,7 @@ def test_standalone_non_wake_words_rejected(phrase):
 
 
 
-    configured = ["nyra wake up"]
+    configured = ["cyber wake up"]
 
     assert phrase_detected(phrase, configured, VARIANT_PHRASES) is False
 

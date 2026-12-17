@@ -13,9 +13,9 @@ def test_empty_and_whitespace_input():
 
 
 def test_single_short_sentence():
-    chunks = chunk_text_for_speech("Hello, I am Nyra.")
+    chunks = chunk_text_for_speech("Hello, I am Cyber.")
     assert len(chunks) == 1
-    assert chunks[0].text == "Hello, I am Nyra."
+    assert chunks[0].text == "Hello, I am Cyber."
     assert chunks[0].is_first is True
     assert chunks[0].is_final is True
     assert chunks[0].index == 0

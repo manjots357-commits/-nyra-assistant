@@ -1,5 +1,5 @@
 """
-WhatsApp Image, File & Message Sender for NYRA.
+WhatsApp Image, File & Message Sender for Cyber.
 
 Provides seamless personal WhatsApp Web automation:
 - Contacts mapping (data/contacts.json) with phone number normalization (e.g. prefixing 91 for 10-digit Indian numbers).

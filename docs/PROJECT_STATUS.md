@@ -1,7 +1,7 @@
 # PROJECT STATUS
 
 > Rolling status for `C:\Users\hp\cyber-laptop-agent`.
-> Detail lives in `NYRA_CONTEXT.md` / `CYBER_SINGH_CONTEXT.md` — this file
+> Detail lives in `CYBER_CONTEXT.md` / `CYBER_SINGH_CONTEXT.md` — this file
 > is the short view only.
 
 Last reviewed: 2026-11-14 (voice/TTS sections re-read from code; no tests
@@ -20,8 +20,8 @@ re-run on this date)
   Command Center, Universal Knowledge + Control Center.
 - **Post-Phase-26 Real-World JARVIS Control Layer** — launch-and-verify,
   process checks, widened Hinglish phrasings; registry at 69 commands.
-- **NYRA track** (implemented, tests passing, not in the phase docs) —
-  multi-model brain router (Claude / Gemini / OpenAI), NYRA Majha Punjabi
+- **Cyber track** (implemented, tests passing, not in the phase docs) —
+  multi-model brain router (Claude / Gemini / OpenAI), Cyber Majha Punjabi
   persona, conversation layer, personal memory, smart browser, web
   intelligence, Focus Lock, camera + screen vision via Gemini, Telegram
   control, Google Gmail/Drive/Calendar, Spotify, WhatsApp Business API,
@@ -39,8 +39,8 @@ re-run on this date)
   `test_punjabi_stt_and_latency_fix.py`.
 - **One-Time Boot Voice Lock** — `app/voice/speaker_verify.py`
   (`SpeakerGate`), wired into `pipeline.py`, `wake_service.py`,
-  `wakeword.py`, `orchestrator.py`, `dashboard/server.py`, `nyra.html`,
-  `config.py`. "NYRA wake up and verify my voice" unlocks once per laptop
+  `wakeword.py`, `orchestrator.py`, `dashboard/server.py`, `cyber.html`,
+  `config.py`. "Cyber wake up and verify my voice" unlocks once per laptop
   boot (`data/voice_unlock_session.json` keyed on OS boot time); "lock"
   phrases re-lock. Enabled in `.env`; voice print enrolled 2026-09-27
   (8 samples). Tests: `tests/test_speaker_verify.py`. **See Known Issue 1 —
@@ -50,10 +50,10 @@ re-run on this date)
 
 ## IN PROGRESS
 
-- Documentation catch-up — `NYRA_CONTEXT.md` still describes the
+- Documentation catch-up — `CYBER_CONTEXT.md` still describes the
   pre-voice-lock state (Jenny voice, TTS bug open).
 - Documentation catch-up: `PHASES.md` / `CURRENT_STATE.md` predate the
-  entire NYRA track and now understate the project.
+  entire Cyber track and now understate the project.
 
 ## PENDING
 
@@ -64,7 +64,7 @@ re-run on this date)
 - Real image, video and thumbnail generation API clients.
 - Dashboard panel for pending confirmations (currently voice-only).
 - DaVinci Resolve project/timeline editing (detection + launch only).
-- Distributable package/installer (`dist/nyra-ui-package.zip` is a UI
+- Distributable package/installer (`dist/cyber-ui-package.zip` is a UI
   bundle, not an installer).
 - Live end-to-end verification: spoken wake word, spoken command through
   microphone → STT → TTS, spoken "yes"/"no" confirmation, dashboard UI
@@ -74,7 +74,7 @@ re-run on this date)
   `enroll_my_voice.py/.bat`, `test_my_voice.py/.bat`,
   `verify_voice_lock.py` (misnamed: it is a TTS audit, not a lock check),
   `test_full_roundtrip_audio.py`, `live_voice_test.py`,
-  `punjabi_voice_test.py`, `nyra_voice_samples_gemini.py/.bat`,
+  `punjabi_voice_test.py`, `cyber_voice_samples_gemini.py/.bat`,
   `install_punjabi_voice.bat`. They only call `app.voice.*`; no logic of
   their own.
 
@@ -106,7 +106,7 @@ re-run on this date)
    folder**, not at the real project root; its `docs/...` paths are
    relative. These docs were created at the real root.
    **NEEDS CONFIRMATION.**
-7. **Phase-number collision** — the NYRA track has its own Phases 1–7 that
+7. **Phase-number collision** — the Cyber track has its own Phases 1–7 that
    clash with CYBER AI's Phases 1–7. **NEEDS CONFIRMATION.**
 8. `app/core/version.py` is stale at `12.0.0`.
 9. Memory recall is exact-key only, no fuzzy matching.
@@ -122,9 +122,9 @@ re-run on this date)
 2. Re-run `python -m pytest -q` and record the authoritative test count.
 3. Decide on the voice-lock fix (Known Issue 1): load the real WavLM
    bundle and route the three phrase-only unlocks through
-   `speaker_gate._verify(audio)` — existing NYRA only, no parallel
+   `speaker_gate._verify(audio)` — existing Cyber only, no parallel
    architecture. Then live-verify the TTS asyncio fix by ear.
-4. Fold the NYRA track into `PHASES.md` / `CURRENT_STATE.md` and agree a
+4. Fold the Cyber track into `PHASES.md` / `CURRENT_STATE.md` and agree a
    phase-naming convention so the two roadmaps stop colliding.
 5. Bump `app/core/version.py`.
 6. Pick the next scoped item — Sound/Color stage, Final MP4 Export, or a

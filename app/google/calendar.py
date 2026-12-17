@@ -1,5 +1,5 @@
 """
-Google Calendar integration for NYRA.
+Google Calendar integration for Cyber.
 
 Uses Google Calendar API v3 via direct REST calls (urllib.request).
 Requires the user to have authorized with the calendar scope.

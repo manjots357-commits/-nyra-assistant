@@ -27,12 +27,12 @@ def test_extract_trailing_text():
         ("hey cyber", "hey cyber! open chrome", "open chrome"),
 
         # Different wake phrases
-        ("hey nyra", "hey nyra open chrome", "open chrome"),
+        ("hey cyber", "hey cyber open chrome", "open chrome"),
         ("cyber", "cyber open chrome", "open chrome"),
-        ("nyra", "nyra open chrome", "open chrome"),
+        ("cyber", "cyber open chrome", "open chrome"),
 
         # Variants (these should NOT be treated as wake phrases for extraction)
-        ("naira", "naira open chrome", ""),
+        ("saiber", "saiber open chrome", ""),
         ("myra", "myra open chrome", ""),
 
         # Extra spaces

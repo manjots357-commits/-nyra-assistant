@@ -103,7 +103,7 @@ def test_gemini_provider_retries_fallback_models_on_503_429_404(mock_client_cls,
     mock_client.post.side_effect = _side_effect
 
     provider = GeminiProvider(api_key="test-gemini-key", model="gemini-3.6-flash")
-    res = provider.generate("Sat Sri Akal NYRA")
+    res = provider.generate("Sat Sri Akal Cyber")
 
     assert res.ok is True
     assert res.status == "SUCCESS"

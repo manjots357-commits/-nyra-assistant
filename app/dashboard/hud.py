@@ -1,4 +1,4 @@
-"""Shared settings for the local NYRA display."""
+"""Shared settings for the local Cyber display."""
 
 from threading import Lock
 from typing import Literal

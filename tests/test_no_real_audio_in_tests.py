@@ -1,6 +1,6 @@
 """
 Guard for tests/conftest.py::_no_real_audio -- running the test suite must
-never make the real laptop speak (2026-09-26: run_tests.bat made NYRA say
+never make the real laptop speak (2026-09-26: run_tests.bat made Cyber say
 her first-wake greeting out loud over and over).
 """
 from __future__ import annotations
@@ -33,22 +33,22 @@ def test_first_wake_greeting_state_file_is_not_the_real_one(tmp_path):
     from app.core.config import settings
     from app.voice.wake_service import FirstWakeGreeter
 
-    assert FirstWakeGreeter._get_state_file() != settings.data_dir / "nyra_first_wake.json"
+    assert FirstWakeGreeter._get_state_file() != settings.data_dir / "cyber_first_wake.json"
 
 
 def test_first_wake_greeting_is_off_by_default(monkeypatch):
-    monkeypatch.delenv("NYRA_FIRST_WAKE_GREETING", raising=False)
+    monkeypatch.delenv("CYBER_FIRST_WAKE_GREETING", raising=False)
     assert Settings().first_wake_greeting_enabled is False
 
 
 def test_old_env_switch_cannot_bring_the_greeting_back(monkeypatch):
     """The user's .env may still say FIRST_WAKE_GREETING_ENABLED=true."""
-    monkeypatch.delenv("NYRA_FIRST_WAKE_GREETING", raising=False)
+    monkeypatch.delenv("CYBER_FIRST_WAKE_GREETING", raising=False)
     monkeypatch.setenv("FIRST_WAKE_GREETING_ENABLED", "true")
     assert Settings().first_wake_greeting_enabled is False
 
 
-def test_greeting_off_means_nyra_never_speaks_it(set_setting):
+def test_greeting_off_means_cyber_never_speaks_it(set_setting):
     from app.voice.wake_service import FIRST_WAKE_GREETING, FirstWakeGreeter
 
     set_setting("first_wake_greeting_enabled", False)
@@ -75,4 +75,4 @@ def test_env_example_keeps_the_greeting_off():
     from pathlib import Path
 
     env = (Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
-    assert "NYRA_FIRST_WAKE_GREETING=false" in env
+    assert "CYBER_FIRST_WAKE_GREETING=false" in env

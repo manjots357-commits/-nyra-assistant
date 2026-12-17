@@ -386,7 +386,7 @@ class WakeAudioBuffer:
             ready = self._received.wait_for(lambda: len(self._blocks) >= block_count, timeout=duration + 1.0)
             # Slow wake STT (e.g. a video playing in the background) leaves
             # audio queued; reading it oldest-first keeps the wake loop up to
-            # 8 s behind the mic, so "NYRA wake up" seems ignored. When more
+            # 8 s behind the mic, so "Cyber wake up" seems ignored. When more
             # than one extra window is queued, skip to the freshest audio
             # (window + overlap, contiguous) and tell the caller.
             self.dropped_backlog = ready and len(self._blocks) > 2 * block_count
@@ -454,7 +454,7 @@ def record_audio_stream(
             "missing. Run: pip install sounddevice"
         ) from exc
 
-    # Avoid capturing NYRA's own voice: if playback is currently active, wait
+    # Avoid capturing Cyber's own voice: if playback is currently active, wait
     # up to 5.0 seconds for speech playback to finish before opening mic stream.
     try:
         from app.core.playback_controller import get_playback_controller
@@ -670,7 +670,7 @@ def record_audio(
             "missing. Run: pip install sounddevice"
         ) from exc
 
-    # Avoid capturing NYRA's own voice: if playback is currently active, wait
+    # Avoid capturing Cyber's own voice: if playback is currently active, wait
     # up to 5.0 seconds for speech playback to finish before opening mic stream.
     try:
         from app.core.playback_controller import get_playback_controller

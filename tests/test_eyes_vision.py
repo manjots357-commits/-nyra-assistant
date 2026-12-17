@@ -84,12 +84,12 @@ def test_request_uses_the_configured_model_and_key_header():
     assert req["headers"]["x-goog-api-key"] == "test-key"
 
 
-def test_nyra_persona_is_sent_so_the_answer_stays_punjabi():
-    from app.ai.brain import NYRA_PERSONA
+def test_cyber_persona_is_sent_so_the_answer_stays_punjabi():
+    from app.ai.brain import CYBER_PERSONA
 
     describe_image(b"x", "q", client_factory=_factory())
     sent = FakeClient.last_request["json"]["systemInstruction"]["parts"][0]["text"]
-    assert sent == NYRA_PERSONA
+    assert sent == CYBER_PERSONA
 
 
 def test_empty_question_falls_back_to_a_punjabi_default():
@@ -167,7 +167,7 @@ def test_eyes_reply_is_spoken_in_full_not_short_acked():
 
 
 def test_camera_failure_is_spoken_not_raised(monkeypatch):
-    """A dead camera must come back as a sentence NYRA can say."""
+    """A dead camera must come back as a sentence Cyber can say."""
     from app.ai import commands as cmds
 
     monkeypatch.setattr(

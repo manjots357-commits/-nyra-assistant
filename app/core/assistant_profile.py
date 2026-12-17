@@ -1,7 +1,7 @@
-"""NYRA persona / tone-of-voice profile chosen in the dashboard.
+"""Cyber persona / tone-of-voice profile chosen in the dashboard.
 
 Stored in <data_dir>/assistant_profile.json and appended to the Gemini agent's
-system instruction so the selected tone actually changes how NYRA replies.
+system instruction so the selected tone actually changes how Cyber replies.
 """
 from __future__ import annotations
 

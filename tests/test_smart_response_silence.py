@@ -137,13 +137,13 @@ def _fake_record(duration, device_index=None, on_progress=None):
 # =====================================================================
 
 def test_visual_actions_classified_as_short_ack():
-    for phrase in ("NYRA, Chrome khol", "Chrome khol", "calculator khol", "NYRA, calculator khol", "Notepad kholo", "open vscode"):
+    for phrase in ("Cyber, Chrome khol", "Chrome khol", "calculator khol", "Cyber, calculator khol", "Notepad kholo", "open vscode"):
         behavior = classify_response_behavior(phrase)
         assert behavior == ResponseBehavior.SHORT_ACK, f"Failed for {phrase}"
 
 
 def test_hardware_adjustments_classified_as_short_ack():
-    for phrase in ("NYRA, volume vadha", "volume vadha", "volume vadhao", "volume ghata", "volume up", "volume down", "mute audio"):
+    for phrase in ("Cyber, volume vadha", "volume vadha", "volume vadhao", "volume ghata", "volume up", "volume down", "mute audio"):
         behavior = classify_response_behavior(phrase)
         assert behavior == ResponseBehavior.SHORT_ACK, f"Failed for {phrase}"
 
@@ -156,10 +156,10 @@ def test_status_and_informational_commands_classified_as_full_response():
 
 def test_factual_questions_classified_as_full_response():
     for phrase in (
-        "NYRA, black holes ki hunde ne?",
+        "Cyber, black holes ki hunde ne?",
         "black hole ki hunda?",
-        "NYRA, 1947 ch ki hoya si?",
-        "NYRA, ajj weather kive aa?",
+        "Cyber, 1947 ch ki hoya si?",
+        "Cyber, ajj weather kive aa?",
         "te event horizon ki hunda?",
         "hor dasso",
         "Who was Einstein?",
@@ -169,7 +169,7 @@ def test_factual_questions_classified_as_full_response():
 
 
 def test_companion_casual_chat_classified_as_conversational():
-    for phrase in ("NYRA, ki haal aa?", "tu ki kar rahi aa?", "sun meri gall", "aaho", "theek aa"):
+    for phrase in ("Cyber, ki haal aa?", "tu ki kar rahi aa?", "sun meri gall", "aaho", "theek aa"):
         behavior = classify_response_behavior(phrase)
         assert behavior == ResponseBehavior.CONVERSATIONAL_RESPONSE, f"Failed for {phrase}"
 
@@ -198,7 +198,7 @@ def test_visual_action_speaks_short_ack():
 
     still = ws.run_conversation_turn(
         record_fn=_fake_record,
-        stt_provider=FakeSTT("NYRA, Chrome khol"),
+        stt_provider=FakeSTT("Cyber, Chrome khol"),
         tts_provider=tts,
         command_context=ctx,
         session=session,
@@ -218,7 +218,7 @@ def test_hardware_action_speaks_short_ack():
 
     still = ws.run_conversation_turn(
         record_fn=_fake_record,
-        stt_provider=FakeSTT("NYRA, volume vadha"),
+        stt_provider=FakeSTT("Cyber, volume vadha"),
         tts_provider=tts,
         command_context=ctx,
         session=session,
@@ -236,7 +236,7 @@ def test_factual_question_speaks_full_answer_not_just_hanji():
 
     ws.run_conversation_turn(
         record_fn=_fake_record,
-        stt_provider=FakeSTT("NYRA, black holes ki hunde ne?"),
+        stt_provider=FakeSTT("Cyber, black holes ki hunde ne?"),
         tts_provider=tts,
         session=session,
         smart_response=True,
@@ -254,7 +254,7 @@ def test_1947_history_speaks_full_answer():
 
     ws.run_conversation_turn(
         record_fn=_fake_record,
-        stt_provider=FakeSTT("NYRA, 1947 ch ki hoya si?"),
+        stt_provider=FakeSTT("Cyber, 1947 ch ki hoya si?"),
         tts_provider=tts,
         session=session,
         smart_response=True,
@@ -273,7 +273,7 @@ def test_casual_companion_speaks_natural_reply():
     # "ki haal aa?"
     ws.run_conversation_turn(
         record_fn=_fake_record,
-        stt_provider=FakeSTT("NYRA, ki haal aa?"),
+        stt_provider=FakeSTT("Cyber, ki haal aa?"),
         tts_provider=tts,
         session=session,
         smart_response=True,
@@ -347,7 +347,7 @@ def test_confirmation_prompt_speaks_in_smart_mode():
 
     ws.run_conversation_turn(
         record_fn=_fake_record,
-        stt_provider=FakeSTT("NYRA, system shutdown kar de"),
+        stt_provider=FakeSTT("Cyber, system shutdown kar de"),
         tts_provider=tts,
         session=session,
         smart_response=True,

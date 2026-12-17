@@ -14,13 +14,13 @@ pipeline (run_voice_test, unmodified) the instant it hears one.
 
 When the wake-word transcript contains trailing text after the wake word
 
-(e.g. "NYRA, you have a big problem this time"), that trailing text is
+(e.g. "Cyber, you have a big problem this time"), that trailing text is
 
 extracted and routed directly to the command pipeline, skipping the
 
 recording of a new audio chunk. If the wake-word transcript contains
 
-ONLY the wake word (e.g. just "NYRA." or "Cyber."), the existing behavior
+ONLY the wake word (e.g. just "Cyber." or "Cyber."), the existing behavior
 
 of opening a new recording stream is preserved.
 
@@ -138,7 +138,7 @@ def recover_stale_voice_state(session=None) -> bool:
 
 # Spoken once, immediately after the FIRST successful wake-word
 
-# detection in this NYRA session (process lifetime) -- never again
+# detection in this Cyber session (process lifetime) -- never again
 
 # after that, on any later wake, from any of the supported wake
 
@@ -160,7 +160,7 @@ class FirstWakeGreeter:
 
     Tracks whether the first-wake greeting has been spoken yet in this
 
-    NYRA process/session. Persists for the lifetime of the NYRA process across
+    Cyber process/session. Persists for the lifetime of the Cyber process across
 
     all wake cycles, all aliases, all conversation sessions, and all
 
@@ -224,7 +224,7 @@ class FirstWakeGreeter:
 
     def _get_state_file(cls) -> Path:
 
-        return settings.data_dir / "nyra_first_wake.json"
+        return settings.data_dir / "cyber_first_wake.json"
 
 
 
@@ -368,7 +368,7 @@ class FirstWakeGreeter:
 
             tts.speak(FIRST_WAKE_GREETING)
 
-            conversation_state.add_nyra_turn(FIRST_WAKE_GREETING)
+            conversation_state.add_cyber_turn(FIRST_WAKE_GREETING)
 
             logger.info("First-wake greeting spoken.")
 
@@ -459,6 +459,21 @@ def _continuous_active(session) -> bool:
     return bool(session is not None and getattr(session, "continuous", False) and is_continuous_mode())
 
 
+# Clip energy above this is clearly speech (live log: speech 0.09-0.11,
+# room noise 0.002-0.011), so an empty transcript means STT failed, not silence.
+CLEAR_SPEECH_RMS = 0.02
+
+
+def _clip_rms(audio) -> float:
+    try:
+        import numpy as np
+
+        arr = np.asarray(audio, dtype="float64").reshape(-1)
+        return float(np.sqrt(np.mean(arr ** 2))) if arr.size else 0.0
+    except Exception:
+        return 0.0
+
+
 def _safe_transcribe(stt, audio) -> tuple[str, bool]:
     """(transcript, failed). A crashing STT (cloud timeout whose local fallback
     also failed) must not end the turn silently -- the caller says NOT_HEARD_REPLY."""
@@ -473,7 +488,7 @@ def _safe_transcribe(stt, audio) -> tuple[str, bool]:
 
 
 def _continuous_timed_out(session) -> bool:
-    # 0/negative = no idle timeout: only "NYRA sleep/stop" (or shutdown) ends it.
+    # 0/negative = no idle timeout: only "Cyber sleep/stop" (or shutdown) ends it.
     timeout = float(getattr(settings, "continuous_listen_timeout_seconds", 900.0))
     if timeout <= 0:
         return False
@@ -594,7 +609,7 @@ CONVERSATIONAL_REPLY = "ਚੰਗਾ ਲੱਗਿਆ ਸੁਣ ਕੇ। ਦੱ�
 
 # same evidence-based discipline as app.voice.wakeword.VARIANT_PHRASES,
 
-# whose entries ("naira"/"myra" -- mis-heard echoes of the wake word
+# whose entries ("saiber"/"siber" -- mis-heard echoes of the wake word
 
 # itself, sometimes picked up again right as recording starts) are
 
@@ -612,8 +627,7 @@ LOW_SIGNAL_HALLUCINATIONS = {
 
     "thank you", "thank you very much", "thanks", "yeah", "um", "uh", "pardon", "hmm",
 
-    "naira", "myra", "laira", "ryder", "ira", "kyra", "nyra", "cyber", "hey nyra", "hey cyber",
-    "cyber nyra", "nyra cyber", "cyber naira", "naira cyber",
+    "saiber", "siber", "syber", "saber", "cypher", "cyber", "hey cyber",
 
 } | set(VARIANT_PHRASES)
 
@@ -832,7 +846,7 @@ def run_first_wake_turn(
 
             if smart_response is not None
 
-            else (getattr(session, "smart_response", False) or getattr(settings, "nyra_smart_response", False))
+            else (getattr(session, "smart_response", False) or getattr(settings, "cyber_smart_response", False))
 
         )
 
@@ -858,13 +872,13 @@ def run_first_wake_turn(
 
         if spoken_text:
 
-            conversation_state.add_nyra_turn(spoken_text)  # text first, voice after
+            conversation_state.add_cyber_turn(spoken_text)  # text first, voice after
 
             voice_state.set_state(VoiceState.SPEAKING)
 
             tts = tts_provider or get_tts_provider()
 
-            if hasattr(tts, "synthesize_to_file") and getattr(settings, "nyra_stream_chunks", True):
+            if hasattr(tts, "synthesize_to_file") and getattr(settings, "cyber_stream_chunks", True):
 
                 from app.core.playback_controller import get_playback_controller
 
@@ -878,15 +892,15 @@ def run_first_wake_turn(
 
             if session is not None and session.is_active():
 
-                session.add_turn("nyra", spoken_text)
+                session.add_turn("cyber", spoken_text)
 
         else:
 
-            conversation_state.add_nyra_turn(response)
+            conversation_state.add_cyber_turn(response)
 
             if session is not None and session.is_active():
 
-                session.add_turn("nyra", response)
+                session.add_turn("cyber", response)
 
 
 
@@ -1078,6 +1092,15 @@ def run_conversation_turn(
             stt = stt_provider or get_stt_provider()
 
             transcript, stt_failed = _safe_transcribe(stt, audio)
+            logger.info("Conversation turn transcript=%r (stt_failed=%s)", transcript, stt_failed)
+            if not stt_failed and not (transcript or "").strip() and _clip_rms(audio) >= CLEAR_SPEECH_RMS:
+                # Clear speech but STT returned nothing (weak Punjabi decode):
+                # never drop the turn silently -- ask the user to repeat.
+                logger.info(
+                    "Voice turn dropped: empty transcript from clear speech (rms=%.4f) -- asking to repeat.",
+                    _clip_rms(audio),
+                )
+                stt_failed = True
 
         else:
 
@@ -1115,7 +1138,7 @@ def run_conversation_turn(
             voice_state.set_state(VoiceState.CONVERSATION)
             return True
 
-        # Inside a session a name-less "wake up" (STT dropped "Naira") is still the wake ack.
+        # Inside a session a name-less "wake up" (STT dropped "Cyber") is still the wake ack.
         wake_up = is_wake_up_phrase(transcript) or is_bare_wake_up(transcript)
         intent = None if wake_up else classify_intent(transcript)
 
@@ -1218,7 +1241,7 @@ def run_conversation_turn(
 
             response = build_conversational_reply(transcript, session)
 
-            session.add_turn("nyra", response)
+            session.add_turn("cyber", response)
 
         if not (response or "").strip() and intent is ConversationIntent.CONVERSATION:
             response = NOT_HEARD_REPLY  # never a silent turn
@@ -1233,7 +1256,7 @@ def run_conversation_turn(
 
             if smart_response is not None
 
-            else (getattr(session, "smart_response", False) or getattr(settings, "nyra_smart_response", False))
+            else (getattr(session, "smart_response", False) or getattr(settings, "cyber_smart_response", False))
 
         )
 
@@ -1259,13 +1282,13 @@ def run_conversation_turn(
 
         if spoken_text:
 
-            conversation_state.add_nyra_turn(spoken_text)  # text first, voice after
+            conversation_state.add_cyber_turn(spoken_text)  # text first, voice after
 
             voice_state.set_state(VoiceState.SPEAKING)
 
             tts = tts_provider or get_tts_provider()
 
-            if hasattr(tts, "synthesize_to_file") and getattr(settings, "nyra_stream_chunks", True):
+            if hasattr(tts, "synthesize_to_file") and getattr(settings, "cyber_stream_chunks", True):
 
                 from app.core.playback_controller import get_playback_controller
 
@@ -1279,7 +1302,7 @@ def run_conversation_turn(
 
         else:
 
-            conversation_state.add_nyra_turn(response)
+            conversation_state.add_cyber_turn(response)
 
 
 
@@ -1379,16 +1402,16 @@ class _TrailingTextSTT:
 
 # the real log (2026-09-23): the wake model echoed its own prompt as
 
-# "NYRA 2. NYRA 2. NYRA 2. NYRA 3." / "Cyber. NYRA, Cyber, Cyber." and the
+# "Cyber 2. Cyber 2. Cyber 2. Cyber 3." / "Cyber. Cyber, Cyber, Cyber." and the
 
 # part after the first wake word was sent to the AI as if it were a
 
-# command. Such leftovers are now ignored, so NYRA listens for the real
+# command. Such leftovers are now ignored, so Cyber listens for the real
 
 # command instead.
 
 from app.voice.wakeword import NAME_VARIANTS
-_WAKE_NOISE_WORDS = {"hey", "hi", "wake", "up", "nyra", "cyber", *NAME_VARIANTS, *VARIANT_PHRASES}
+_WAKE_NOISE_WORDS = {"hey", "hi", "wake", "up", "cyber", *NAME_VARIANTS, *VARIANT_PHRASES}
 
 
 
@@ -1430,7 +1453,7 @@ def extract_trailing_text(transcript: str, wake_phrases: list[str] | None = None
 
         raw_phrases = _parse_phrases(settings.wake_phrase)
 
-        for p in ("hey cyber", "hey nyra", "cyber wake up", "nyra wake up", "cyber", "nyra"):
+        for p in ("hey cyber", "cyber wake up", "saiber wake up", "cyber"):
 
             if p not in raw_phrases:
 
@@ -1519,7 +1542,7 @@ def extract_trailing_text(transcript: str, wake_phrases: list[str] | None = None
 
 def _refine_trailing_text_with_command_stt(provider, trailing_text: str | None) -> str | None:
 
-    """One-breath commands ("NYRA, chrome khol de"): the always-on wake
+    """One-breath commands ("Cyber, chrome khol de"): the always-on wake
 
     loop uses a small, English-pinned local model, which mangles the
 
@@ -1701,7 +1724,7 @@ def run_wake_loop_iteration(
 
     # An ACTIVE conversation skips wake-word detection entirely: the
 
-    # user is already talking to NYRA and shouldn't have to say the wake
+    # user is already talking to Cyber and shouldn't have to say the wake
 
     # word between turns. A session started by a bare wake phrase keeps
 
@@ -2142,13 +2165,13 @@ class WakeWordService:
                 if self._manual_pending.is_set():
                     self._stop_event.wait(timeout=IDLE_POLL_SECONDS)
                     continue
-                # If NYRA is currently speaking via PlaybackController or VoiceState,
-                # pause and back off so the mic doesn't capture NYRA's own speech.
+                # If Cyber is currently speaking via PlaybackController or VoiceState,
+                # pause and back off so the mic doesn't capture Cyber's own speech.
                 if (
                     get_playback_controller().is_speaking()
                     or voice_state.snapshot().get("state") == VoiceState.SPEAKING.value
                 ):
-                    # Barge-in: still hear "NYRA stop" while she is talking.
+                    # Barge-in: still hear "Cyber stop" while she is talking.
                     with self._input_lock:
                         if self._manual_pending.is_set():
                             continue
@@ -2165,7 +2188,7 @@ class WakeWordService:
                     self._stop_event.wait(timeout=IDLE_POLL_SECONDS)
                     continue
 
-                # Acoustic cooldown: if NYRA just finished speaking in live mode,
+                # Acoustic cooldown: if Cyber just finished speaking in live mode,
                 # allow room reverb and speaker buffers to clear before listening.
                 speaking_ended_at = voice_state.snapshot().get("speaking_ended_at", 0.0)
                 if speaking_ended_at and (time.time() - speaking_ended_at < 1.0):

@@ -1,5 +1,5 @@
 """
-Unit tests for ElevenLabs TTS provider in NYRA.
+Unit tests for ElevenLabs TTS provider in Cyber.
 Covers:
 1. Default voice resolution (Anvi) and alternate selection (Kanika).
 2. Voice switching via argument, ELEVENLABS_VOICE, and ELEVENLABS_VOICE_ID.
@@ -207,7 +207,7 @@ def test_speak_synthesizes_and_plays(monkeypatch, tmp_path):
     played = []
     monkeypatch.setattr(tts_mod, "_play_audio_file", lambda p: played.append(p))
 
-    provider.speak("Hello NYRA")
+    provider.speak("Hello Cyber")
     assert len(mock_client.converted_calls) == 1
     assert len(played) == 1
 

@@ -1,5 +1,5 @@
 """
-NYRA Phase 1: Human Conversation Core -- Comprehensive Verification Suite.
+Cyber Phase 1: Human Conversation Core -- Comprehensive Verification Suite.
 
 Validates the full Phase 1 human conversation pipeline:
   A. Wake word -> first wake greeting: "Hey Manjot Singh, kive ho?"
@@ -17,7 +17,7 @@ Validates the full Phase 1 human conversation pipeline:
      execute via existing Command Registry + Orchestrator without breaking session.
   L. Confirmation gates and permissions preserved during conversation.
   M. Empty / garbled STT returns repetition prompt without executing commands.
-  N. Explicit exit phrases ("bye nyra", "good night nyra", "stop listening", "conversation end", "that's all")
+  N. Explicit exit phrases ("bye cyber", "good night cyber", "stop listening", "conversation end", "that's all")
      end session and return to wake-word mode.
   O. Greeting plays strictly once per process.
   P. All 6 wake words remain functional.
@@ -25,7 +25,7 @@ Validates the full Phase 1 human conversation pipeline:
   R. Security: no unsafe execution patterns.
 
 Run with:
-    pytest tests/test_nyra_phase1_conversation.py -v
+    pytest tests/test_cyber_phase1_conversation.py -v
 """
 from __future__ import annotations
 
@@ -265,7 +265,7 @@ def test_casual_tired_empathy_and_capabilities():
         session=session,
     )
     assert tts.spoken[-1] == CAPABILITIES_REPLY
-    assert "ਮੈਂ ਨਾਇਰਾ ਆਂ" in CAPABILITIES_REPLY  # intro is now in Gurmukhi
+    assert "ਮੈਂ ਸਾਈਬਰ ਆਂ" in CAPABILITIES_REPLY  # intro is now in Gurmukhi
     assert session.is_active() is True
 
 
@@ -333,12 +333,12 @@ def test_ambiguous_or_noise_speech_asks_to_repeat_and_executes_no_command():
 
 
 @pytest.mark.parametrize("exit_phrase", [
-    "bye nyra",
-    "good night nyra",
+    "bye cyber",
+    "good night cyber",
     "stop listening",
     "conversation end",
     "that's all",
-    "that s all nyra",
+    "that s all cyber",
 ])
 def test_explicit_exit_phrases_terminate_conversation_session(exit_phrase):
     session = ConversationSession()
@@ -363,22 +363,22 @@ def test_explicit_exit_phrases_terminate_conversation_session(exit_phrase):
 # =====================================================================
 
 @pytest.mark.parametrize("wake_phrase", [
-    "Nyra wake up", "nyra wake up", "naira wake up", "laira wake up", "ryder wake up", "myra wake up",
+    "Cyber wake up", "cyber wake up", "saiber wake up", "siber wake up", "syber wake up", "cypher wake up",
 ])
 def test_all_six_wake_words_remain_functional(wake_phrase):
     from app.voice.wakeword import VARIANT_PHRASES, phrase_detected
 
-    configured = ["nyra wake up"]
+    configured = ["cyber wake up"]
     assert phrase_detected(wake_phrase, configured, VARIANT_PHRASES) is True
 
 
 @pytest.mark.parametrize("wake_phrase", [
-    "nyra", "hey nyra", "cyber", "hey cyber", "verify my voice", "verify my",
+    "cyber", "hey cyber", "cyber", "hey cyber", "verify my voice", "verify my",
 ])
 def test_standalone_non_wake_words_rejected_phase1(wake_phrase):
     from app.voice.wakeword import VARIANT_PHRASES, phrase_detected
 
-    configured = ["nyra wake up"]
+    configured = ["cyber wake up"]
     assert phrase_detected(wake_phrase, configured, VARIANT_PHRASES) is False
 
 
@@ -404,7 +404,7 @@ def test_hud_conversation_state_updated_with_real_turns():
     assert len(turns) >= 2
     assert turns[0]["role"] == "user"
     assert "Main theek aa, ajj thoda busy si" in turns[0]["text"]
-    assert turns[1]["role"] == "nyra"
+    assert turns[1]["role"] == "cyber"
     assert GREETING_BUSY_REPLY in turns[1]["text"]
     assert voice_state.snapshot()["state"] == VoiceState.CONVERSATION.value
 

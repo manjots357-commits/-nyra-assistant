@@ -1,5 +1,5 @@
 """
-Test suite for NYRA's Universal Website Opener, Social Media Integration, and Domain Security.
+Test suite for Cyber's Universal Website Opener, Social Media Integration, and Domain Security.
 
 Verifies:
 1. Specific target URL opening: Facebook, Instagram, YouTube, Personal Website (cybersingh.in),

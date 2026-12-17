@@ -12,7 +12,7 @@ monkeypatch.setitem(sys.modules, "pyttsx3", ...)) leak into a LATER
 test as a stale cached engine, even though monkeypatch itself correctly
 undoes the sys.modules swap. Resetting the cache before each test keeps
 every test's own fake genuinely exercised, matching pre-caching
-behavior for test purposes only -- real NYRA usage is unaffected.
+behavior for test purposes only -- real Cyber usage is unaffected.
 """
 from __future__ import annotations
 
@@ -111,7 +111,7 @@ def _reset_pyttsx3_engine_cache(tmp_path, monkeypatch):
         test_session_file = tmp_path / "test_voice_unlock_session.json"
         monkeypatch.setattr(speaker_gate, "_session_path", test_session_file)
         # Gates created inside tests use the default path: isolate it too, so
-        # a live NYRA unlock for this boot never leaks into the tests. A path
+        # a live Cyber unlock for this boot never leaks into the tests. A path
         # a test sets itself (voice_unlock_session_path) still wins.
         _real_default = _sv.default_boot_session_path.__wrapped__ if hasattr(
             _sv.default_boot_session_path, "__wrapped__") else _sv.default_boot_session_path
@@ -125,6 +125,26 @@ def _reset_pyttsx3_engine_cache(tmp_path, monkeypatch):
         _isolated_default.__wrapped__ = _real_default
         monkeypatch.setattr(_sv, "default_boot_session_path", _isolated_default)
         speaker_gate.reset()
+        try:
+            from app.core.playback_controller import reset_playback_controller
+            reset_playback_controller()
+        except Exception:
+            pass
+        try:
+            from app.voice.echo_guard import clear_assistant_replies
+            clear_assistant_replies()
+        except Exception:
+            pass
+        try:
+            from app.voice.wakeword import set_quiet_mode
+            set_quiet_mode(False)
+        except Exception:
+            pass
+        try:
+            from app.voice.state import voice_state
+            voice_state.reset()
+        except Exception:
+            pass
 
     _reset()
     yield
@@ -135,7 +155,7 @@ def _reset_pyttsx3_engine_cache(tmp_path, monkeypatch):
 def _no_real_audio(monkeypatch, tmp_path):
     """Tests must NEVER make sound on the real machine.
 
-    Found 2026-09-26: running run_tests.bat made the laptop speak NYRA's
+    Found 2026-09-26: running run_tests.bat made the laptop speak Cyber's
     first-wake greeting out loud again and again -- tests that don't pass a
     fake TTS reached the real voice. Every real playback path is muted here
     (tests that need their own fakes still override these):
@@ -163,7 +183,7 @@ def _no_real_audio(monkeypatch, tmp_path):
         pass
     from app.voice.wake_service import FirstWakeGreeter
 
-    state_file = tmp_path / "nyra_first_wake.json"
+    state_file = tmp_path / "cyber_first_wake.json"
     monkeypatch.setattr(FirstWakeGreeter, "_get_state_file", classmethod(lambda cls: state_file))
     yield
 
@@ -217,3 +237,33 @@ def _gemini_rest_path_for_legacy_tests(monkeypatch):
     path is covered by tests/test_gemini_sdk_provider.py, which re-enables it."""
     import app.ai.providers as providers
     monkeypatch.setattr(providers, "GEMINI_USE_SDK", False)
+
+
+@pytest.fixture(autouse=True)
+def _clear_echo_guard_history():
+    """One test's spoken replies must not make the echo guard drop the next
+    test's transcript as a self-echo (order-dependent empty responses)."""
+    from app.voice import echo_guard
+    echo_guard.clear_assistant_replies()
+    yield
+    echo_guard.clear_assistant_replies()
+
+
+@pytest.fixture(autouse=True)
+def _reset_gemini_stt_cooldown():
+    """A test that fakes a Gemini STT HTTP/network failure arms a module-level
+    cooldown; without a reset the next test silently falls back to local
+    Whisper instead of the mocked Gemini response."""
+    from app.voice import stt
+    stt._gemini_stt_skip_until = 0.0
+    yield
+    stt._gemini_stt_skip_until = 0.0
+
+
+@pytest.fixture(autouse=True)
+def _isolate_google_token(tmp_path, monkeypatch):
+    """Point the Google OAuth token file at a temp path, so a real
+    data/google_token.json (once the user signs in) can never make a
+    test hit Gmail/YouTube for real -- e.g. a real YouTube upload."""
+    import app.google.auth as google_auth
+    monkeypatch.setattr(google_auth, "TOKEN_FILE", tmp_path / "google_token.json")

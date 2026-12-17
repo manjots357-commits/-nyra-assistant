@@ -32,7 +32,7 @@ class Ctx:
 
 @pytest.mark.parametrize("phrase,query", [
     ("youtube te gaana laa", "gaana"),
-    ("NYRA youtube te punjabi gaane chalaa do", "punjabi gaane"),
+    ("Cyber youtube te punjabi gaane chalaa do", "punjabi gaane"),
     ("sidhu moosewala youtube te laa", "sidhu moosewala"),
     ("play shape of you on youtube", "shape of you"),
 ])
@@ -52,9 +52,9 @@ def test_spotify_play_phrases_still_go_to_spotify(phrase):
 
 
 def _bot():
-    from app.telegram.bot import NyraTelegramBot
+    from app.telegram.bot import CyberTelegramBot
 
-    return NyraTelegramBot()
+    return CyberTelegramBot()
 
 
 def test_telegram_chat_uses_the_voice_brain(monkeypatch):

@@ -5,7 +5,7 @@ Root causes confirmed from logs/cyber-ai.log:
 1. Local Whisper ('base', STT_LANGUAGE=pa) returned '' for real Punjabi
    commands -> "Maaf karin, samajh nai aayi". Fix: STT_PROVIDER=gemini
    (GeminiSTT) with automatic local fallback; wake loop stays local + "en".
-2. Wake model echoed its prompt ("NYRA 2. NYRA 2. NYRA 3.") and that noise
+2. Wake model echoed its prompt ("Cyber 2. Cyber 2. Cyber 3.") and that noise
    was sent to the AI as a command. Fix: wake-noise-only trailing text is
    ignored; one-breath commands are re-heard by the command STT.
 3. Slow replies: cold model loads (34s), Gemini default thinking, 503s.
@@ -150,9 +150,9 @@ def test_gemini_stt_falls_back_to_local_whisper_when_gemini_is_down(mock_client_
     client = MagicMock()
     mock_client_class.return_value.__enter__.return_value = client
     client.post.return_value = _Resp(503, text="high demand")
-    fb = _FakeFallback("nyra ki haal aa")
+    fb = _FakeFallback("cyber ki haal aa")
     stt = GeminiSTT(api_key="k", model="gemini-3.6-flash", fallback=fb)
-    assert stt.transcribe(_speech()) == "nyra ki haal aa"
+    assert stt.transcribe(_speech()) == "cyber ki haal aa"
     assert fb.calls == 1
     assert client.post.call_count == 2  # one retry before giving up
 
@@ -242,10 +242,10 @@ def test_gemini_conversation_requests_low_thinking(mock_client_class):
 # ---------------------------------------------------------------- wake trailing text
 
 @pytest.mark.parametrize("transcript", [
-    "NYRA 2. NYRA 2. NYRA 2. NYRA 3.",
-    "Cyber. NYRA, Cyber, Cyber. NYRA, Cyber.",
+    "Cyber 2. Cyber 2. Cyber 2. Cyber 3.",
+    "Cyber. Cyber, Cyber, Cyber. Cyber, Cyber.",
     "Hey Cyber, wake up.",
-    "NYRA, Naira",
+    "Cyber, Cyber",
 ])
 def test_wake_word_echo_is_not_treated_as_a_command(transcript):
     assert ws.extract_trailing_text(transcript) is None
@@ -253,7 +253,7 @@ def test_wake_word_echo_is_not_treated_as_a_command(transcript):
 
 @pytest.mark.parametrize("transcript,expected", [
     ("Hey Cyber open Chrome", "open Chrome"),
-    ("NYRA, chrome khol de", "chrome khol de"),
+    ("Cyber, chrome khol de", "chrome khol de"),
     ("Cyber, volume 50 kar de", "volume 50 kar de"),
 ])
 def test_real_trailing_commands_still_pass_through(transcript, expected):
@@ -274,12 +274,12 @@ class _Prov:
 
 
 def test_one_breath_command_is_re_heard_by_gemini(monkeypatch):
-    monkeypatch.setattr(ws, "get_stt_provider", lambda: _FakeGeminiSTT("NYRA, youtube te gaana laa"))
+    monkeypatch.setattr(ws, "get_stt_provider", lambda: _FakeGeminiSTT("Cyber, youtube te gaana laa"))
     assert ws._refine_trailing_text_with_command_stt(_Prov(), "you do take on the") == "youtube te gaana laa"
 
 
 def test_re_heard_wake_only_means_listen_for_command(monkeypatch):
-    monkeypatch.setattr(ws, "get_stt_provider", lambda: _FakeGeminiSTT("NYRA."))
+    monkeypatch.setattr(ws, "get_stt_provider", lambda: _FakeGeminiSTT("Cyber."))
     assert ws._refine_trailing_text_with_command_stt(_Prov(), "thank you very much") is None
 
 
@@ -289,7 +289,7 @@ def test_refine_is_a_no_op_with_local_stt(monkeypatch):
 
 
 def test_refine_is_a_no_op_without_trailing_text_or_audio(monkeypatch):
-    monkeypatch.setattr(ws, "get_stt_provider", lambda: _FakeGeminiSTT("NYRA, x"))
+    monkeypatch.setattr(ws, "get_stt_provider", lambda: _FakeGeminiSTT("Cyber, x"))
     assert ws._refine_trailing_text_with_command_stt(_Prov(), None) is None
 
     class NoAudio:
@@ -305,9 +305,9 @@ def test_wake_provider_keeps_the_triggering_audio():
 
     class STT:
         def transcribe(self, audio, initial_prompt=None):
-            return "NYRA, chrome khol"
+            return "Cyber, chrome khol"
 
-    p = WhisperWakeWordProvider(record_fn=lambda *a, **k: chunk, stt_provider=STT(), phrases=["nyra"])
+    p = WhisperWakeWordProvider(record_fn=lambda *a, **k: chunk, stt_provider=STT(), phrases=["cyber"])
     assert p.listen_once() is True
     assert p.last_audio is chunk
 

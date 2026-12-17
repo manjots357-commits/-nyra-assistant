@@ -1,11 +1,11 @@
 """
-Tests for NYRA_PERSONA and dynamic silence-based audio capture.
+Tests for CYBER_PERSONA and dynamic silence-based audio capture.
 
 Requirements:
-1. app/ai/brain.py: DEFAULT_SYSTEM_INSTRUCTION is NYRA_PERSONA (JARVIS-like,
+1. app/ai/brain.py: DEFAULT_SYSTEM_INSTRUCTION is CYBER_PERSONA (JARVIS-like,
    multilingual Punjabi/Hinglish/English mirroring, voice-first, 1-3 sentences).
 2. app/ai/conversation.py: BrainConversationAIProvider.reply() explicitly passes
-   system_instruction=NYRA_PERSONA to router.generate().
+   system_instruction=CYBER_PERSONA to router.generate().
 3. Canned replies (small talk, greetings, capabilities, black hole/Einstein)
    remain fast-path and never reach the generative provider.
 4. app/voice/microphone.py: record_audio_stream() implements pre-roll (300ms),
@@ -24,7 +24,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.ai.brain import DEFAULT_SYSTEM_INSTRUCTION, NYRA_PERSONA, BrainRouter
+from app.ai.brain import DEFAULT_SYSTEM_INSTRUCTION, CYBER_PERSONA, BrainRouter
 from app.ai.conversation import (
     BLACK_HOLE_REPLY,
     CAPABILITIES_REPLY,
@@ -53,21 +53,21 @@ def _clean_state():
 
 
 # =====================================================================
-# PART A: NYRA_PERSONA Tests
+# PART A: CYBER_PERSONA Tests
 # =====================================================================
 
-def test_nyra_persona_defined_and_is_default_instruction():
-    assert isinstance(NYRA_PERSONA, str)
-    assert "sharp, warm, loyal" in NYRA_PERSONA
-    assert "Punjabi" in NYRA_PERSONA
-    assert "Hinglish" in NYRA_PERSONA
-    assert "English" in NYRA_PERSONA
-    assert "1-2" in NYRA_PERSONA
-    assert "markdown" in NYRA_PERSONA.lower()
-    assert DEFAULT_SYSTEM_INSTRUCTION == NYRA_PERSONA
+def test_cyber_persona_defined_and_is_default_instruction():
+    assert isinstance(CYBER_PERSONA, str)
+    assert "sharp, warm, loyal" in CYBER_PERSONA
+    assert "Punjabi" in CYBER_PERSONA
+    assert "Hinglish" in CYBER_PERSONA
+    assert "English" in CYBER_PERSONA
+    assert "1-2" in CYBER_PERSONA
+    assert "markdown" in CYBER_PERSONA.lower()
+    assert DEFAULT_SYSTEM_INSTRUCTION == CYBER_PERSONA
 
 
-def test_brain_conversation_provider_passes_nyra_persona_to_router():
+def test_brain_conversation_provider_passes_cyber_persona_to_router():
     mock_router = MagicMock()
     provider = BrainConversationAIProvider(router=mock_router)
     provider.is_configured = lambda: True
@@ -76,11 +76,11 @@ def test_brain_conversation_provider_passes_nyra_persona_to_router():
 
     mock_router.generate.assert_called_once()
     _, kwargs = mock_router.generate.call_args
-    assert kwargs.get("system_instruction") == NYRA_PERSONA
+    assert kwargs.get("system_instruction") == CYBER_PERSONA
     assert kwargs.get("prompt") == "What is the nature of consciousness?"
 
 
-def test_brain_router_uses_nyra_persona_when_system_instruction_omitted():
+def test_brain_router_uses_cyber_persona_when_system_instruction_omitted():
     mock_mgr = MagicMock()
     mock_mgr._providers = {}
     router = BrainRouter(provider_manager=mock_mgr)
@@ -90,7 +90,7 @@ def test_brain_router_uses_nyra_persona_when_system_instruction_omitted():
     mock_mgr.generate_with_fallback.assert_called_once()
     _, kwargs = mock_mgr.generate_with_fallback.call_args
     # The persona comes first; the dashboard profile (persona/tone) is appended.
-    assert kwargs.get("system_instruction").startswith(NYRA_PERSONA)
+    assert kwargs.get("system_instruction").startswith(CYBER_PERSONA)
     assert "USER PREFERENCES" in kwargs.get("system_instruction")
 
 

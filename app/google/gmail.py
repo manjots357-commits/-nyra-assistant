@@ -1,5 +1,5 @@
 """
-NYRA Gmail integration — read, search, and send emails by voice.
+Cyber Gmail integration — read, search, and send emails by voice.
 
 Uses the Gmail REST API directly (no google-api-python-client needed)
 with the OAuth2 token from app/google/auth.py.

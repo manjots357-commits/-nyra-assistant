@@ -1,9 +1,9 @@
 "use strict";
 /* ============================================================
-   Backend bridge — same contract as nyra.html
+   Backend bridge — same contract as cyber.html
    ============================================================ */
 const POLL_MS = 700;
-let TOKEN = localStorage.getItem("nyra_token") || "";
+let TOKEN = localStorage.getItem("cyber_token") || "";
 let timer = null;
 let speechStream = null;
 let lastReplyShown = "";
@@ -21,7 +21,7 @@ async function api(path, opts = {}) {
   }
   if (!res.ok) {
     const payload = await res.json().catch(() => ({})) || {};
-    throw new Error(typeof payload.detail === "string" ? payload.detail : payload.error || "NYRA request failed.");
+    throw new Error(typeof payload.detail === "string" ? payload.detail : payload.error || "CYBER request failed.");
   }
   return res.json();
 }
@@ -64,7 +64,7 @@ function setState(s){
     CONVERSATION:{label:"AWAKE", sub:"Ready for your next command", col:"#79e5fb"},
     LISTENING:   {label:"LISTENING", sub:"Microphone active", col:"#92efff"},
     THINKING:    {label:"THINKING", sub:"Processing your request", col:"#b6d5ff"},
-    SPEAKING:    {label:"SPEAKING", sub:"NYRA is replying", col:"#ffca7d"},
+    SPEAKING:    {label:"SPEAKING", sub:"CYBER is replying", col:"#ffca7d"},
     ERROR:       {label:"ERROR", sub:"Kuch galat ho gaya", col:"#ff9295"},
   };
   const m = map[s] || map.STANDBY;
@@ -73,11 +73,11 @@ function setState(s){
   $("stLabel").style.textShadow = "0 0 18px " + m.col + "88";
   $("stSub").textContent = m.sub;
   const hints = {
-    STANDBY: "Say “NYRA, wake up”",
+    STANDBY: "Say “CYBER, wake up”",
     CONVERSATION: "Listening for your next command",
     LISTENING: "Go ahead, I’m listening.",
     THINKING: "Working on your request",
-    SPEAKING: "Say “NYRA, stop” to interrupt",
+    SPEAKING: "Say “CYBER, stop” to interrupt",
     ERROR: "Open Diagnostics to check voice",
   };
   $("wakeHint").textContent = hints[s] || hints.STANDBY;
@@ -100,14 +100,14 @@ async function refresh(){
     $("imageShortcut").hidden = !d.hud_tools.image;
     $("phoneShortcut").hidden = !d.hud_tools.android;
   }
-  // subtitle from latest NYRA turn
+  // subtitle from latest CYBER turn
   const conv = d.conversation || {};
   const turns = conv.turns || conv.history || [];
   if (turns.length){
     const last = turns[turns.length - 1];
     const who = (last.role || last.speaker || "").toLowerCase();
     const txt = last.text || last.message || "";
-    if (who.includes("nyra") || who.includes("assistant")){
+    if (who.includes("cyber") || who.includes("assistant")){
       showReply(txt);
     }
   }
@@ -218,7 +218,7 @@ function showReply(txt){
   if (!txt || txt === lastReplyShown) return;
   lastReplyShown = txt;
   const el = $("subtitle");
-  el.innerHTML = '<span class="you">NYRA</span>' + escapeHtml(txt);
+  el.innerHTML = '<span class="you">CYBER</span>' + escapeHtml(txt);
 }
 function showYou(txt){
   $("subtitle").innerHTML = '<span class="you">TUSI</span>' + escapeHtml(txt);
@@ -249,7 +249,7 @@ let manualVoice = false;
 async function talkNow() {
   if (!connected() || manualVoice) return;
   if (AV.state === "LISTENING") {
-    showStatus("NYRA is already listening.");
+    showStatus("CYBER is already listening.");
     return;
   }
   manualVoice = true;
@@ -314,7 +314,7 @@ function cycleBrowserVoice() {
   }
   browserVoiceIndex = (browserVoiceIndex + 1) % voices.length;
   const voice = voices[browserVoiceIndex];
-  const test = new SpeechSynthesisUtterance("NYRA browser voice check.");
+  const test = new SpeechSynthesisUtterance("CYBER browser voice check.");
   test.voice = voice;
   speechSynthesis.cancel();
   speechSynthesis.speak(test);
@@ -645,6 +645,7 @@ async function streamSpeech(controller){
         if (lines.length) {
           AV.audioLevel = Number(lines.at(-1)) || 0;
           pose.style.opacity = AV.audioLevel;
+          window.CyberVoiceFX?.level(AV.audioLevel);
         }
       }
     } catch (_) {
@@ -735,19 +736,19 @@ function setChat(open){
   $("navChat").classList.toggle("on", open);
   $("navChat").setAttribute("aria-expanded", open);
   $("navHome").classList.toggle("on", !open);
-  try{ localStorage.setItem("nyra_av_chat", open?"1":"0"); }catch(_){}
+  try{ localStorage.setItem("cyber_av_chat", open?"1":"0"); }catch(_){}
   if (open && $("composer")) setTimeout(()=>$("composer").focus(), 50);
 }
 $("navChat").addEventListener("click", ()=> setChat(!document.body.classList.contains("chat-open")));
 $("navHome").addEventListener("click", e=>{ e.preventDefault(); setChat(false); });
-let _chat=false; try{ _chat = localStorage.getItem("nyra_av_chat")==="1"; }catch(_){}
+let _chat=false; try{ _chat = localStorage.getItem("cyber_av_chat")==="1"; }catch(_){}
 setChat(_chat);
 
 /* login */
 function connect(){
   const v = $("tokenInput").value.trim();
   if(!v){ $("loginErr").textContent="Token required."; return; }
-  TOKEN = v; localStorage.setItem("nyra_token", v);
+  TOKEN = v; localStorage.setItem("cyber_token", v);
   $("loginErr").textContent="";
   refresh().then(()=>{ $("login").setAttribute("hidden",""); startPolling(); })
            .catch(()=>{ $("loginErr").textContent="Token rejected."; });

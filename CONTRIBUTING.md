@@ -1,6 +1,6 @@
-# Contributing to NYRA ASSISTANT
+# Contributing to Cyber ASSISTANT
 
-Thank you for your interest in contributing to **NYRA ASSISTANT**! We welcome community contributions to help improve our voice-driven, modular AI operating companion for Windows.
+Thank you for your interest in contributing to **Cyber ASSISTANT**! We welcome community contributions to help improve our voice-driven, modular AI operating companion for Windows.
 
 ## Code of Conduct
 
@@ -42,7 +42,7 @@ This project adheres to the [Contributor Covenant Code of Conduct](CODE_OF_CONDU
 2. **Setup Environment**:
    ```powershell
    git clone https://github.com/manjots357-commits/-nyra-assistant.git
-   cd -nyra-assistant
+   cd -cyber-assistant
    .\scripts\setup.ps1
    ```
 
@@ -62,4 +62,4 @@ This project adheres to the [Contributor Covenant Code of Conduct](CODE_OF_CONDU
 
 ## License
 
-By contributing to NYRA ASSISTANT, you agree that your contributions will be licensed under the project's [MIT License](LICENSE).
+By contributing to Cyber ASSISTANT, you agree that your contributions will be licensed under the project's [MIT License](LICENSE).

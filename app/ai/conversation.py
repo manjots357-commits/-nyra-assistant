@@ -1,8 +1,8 @@
 """
-General conversational layer for NYRA.
+General conversational layer for Cyber.
 
 This is NOT a second assistant or a separate chatbot -- it is one more
-layer inside the SAME NYRA assistant, sitting beside the existing
+layer inside the SAME Cyber assistant, sitting beside the existing
 command registry rather than replacing any part of it:
 
     transcript
@@ -159,7 +159,7 @@ INFORMATIONAL_COMMANDS = frozenset({
     # Phase 10: System Automation
     "scheduler_list", "scheduler_create", "scheduler_cancel",
     "scheduler_start", "scheduler_stop",
-    # NYRA Laptop & Knowledge Upgrades
+    # Cyber Laptop & Knowledge Upgrades
     "find_image", "list_drive_or_folder_files", "user_social_media", "single_platform_account",
     "notebook_accounts", "notebook_emails", "domain_renewal",
     "notebook_web_projects", "notebook_replit", "about_cyber_singh",
@@ -173,10 +173,10 @@ INFORMATIONAL_COMMANDS = frozenset({
 # return to wake-word listening. Matched on the normalized transcript so
 # case/punctuation don't matter.
 EXIT_PHRASES = (
-    "bye nyra", "bye cyber", "goodbye nyra", "goodbye cyber",
-    "good night nyra", "good night cyber", "goodnight nyra", "goodnight cyber",
+    "bye cyber", "goodbye cyber",
+    "good night cyber", "goodnight cyber",
     "stop listening", "conversation end", "end conversation", "stop conversation",
-    "thats all nyra", "thats all cyber", "that s all nyra", "that s all cyber",
+    "thats all cyber", "that s all cyber",
     "thats all", "that s all", "that is all",
     "bye bye", "ok bye", "chalo bye", "chalo theek aa bye", "alvida",
     "bas ehna hi", "bas ho gaya", "shukriya bye", "chalo theek hai bye", "bye for now",
@@ -209,7 +209,7 @@ TIRED_EMPATHY_REPLY = (
     "Tussi aaram karo Manjot. Kam taan hunda rahuga, thodi der rest kar lavo ya koi refreshing music sun lo."
 )
 CAPABILITIES_REPLY = (
-    "ਮੈਂ ਨਾਇਰਾ ਆਂ, ਤੁਹਾਡੀ ਪਰਸਨਲ AI। ਮੈਂ ਚਾਰ ਵੱਡੇ ਕੰਮ ਕਰਦੀ ਆਂ। "
+    "ਮੈਂ ਸਾਈਬਰ ਆਂ, ਤੁਹਾਡੀ ਪਰਸਨਲ AI। ਮੈਂ ਚਾਰ ਵੱਡੇ ਕੰਮ ਕਰਦੀ ਆਂ। "
     "ਇੱਕ, ਪੂਰਾ Windows 11 ਲੈਪਟਾਪ ਕੰਟਰੋਲ: ਐਪਸ ਖੋਲ੍ਹਣੀਆਂ ਤੇ ਬੰਦ ਕਰਨੀਆਂ, ਫਾਈਲਾਂ ਤੇ ਫੋਲਡਰ ਸੰਭਾਲਣੇ, "
     "ਸਿਸਟਮ ਸੈਟਿੰਗਾਂ, ਸਕ੍ਰੀਨਸ਼ਾਟ, ਤੇ ਵੀ ਐੱਸ ਕੋਡ ਅਤੇ Chrome ਚਲਾਉਣਾ। "
     "ਦੋ, ਬ੍ਰਾਊਜ਼ਰ ਤੇ ਵੈੱਬ ਆਟੋਮੇਸ਼ਨ: ਸਰਚ, ਸਾਈਟਾਂ ਖੋਲ੍ਹਣੀਆਂ ਤੇ ਪੇਜ ਚਲਾਉਣੇ। "
@@ -275,7 +275,7 @@ DAY_PLAN_REPLY = "Bas teriyan gallan te kamm layi tayyar aan. Dass, ajj coding, 
 CAPABILITY_CONFIRM_APP_REPLY = "Haanji bilkul, tu bas keh deyi 'Chrome khol' ja 'YouTube khol', main turant khol dyangi."
 
 # Auto-exit reply when consecutive low-signal / silent turns occur
-SILENCE_AUTO_EXIT_REPLY = "ਚੰਗਾ, ਹੁਣ ਮੈਂ ਚੁੱਪ ਹੋ ਜਾਂਦੀ ਹਾਂ। ਲੋੜ ਪਵੇ ਤਾਂ ਨਾਇਰਾ ਕਹਿ ਦੇਣਾ।"
+SILENCE_AUTO_EXIT_REPLY = "ਚੰਗਾ, ਹੁਣ ਮੈਂ ਚੁੱਪ ਹੋ ਜਾਂਦੀ ਹਾਂ। ਲੋੜ ਪਵੇ ਤਾਂ ਸਾਈਬਰ ਕਹਿ ਦੇਣਾ।"
 
 HOW_ARE_YOU_PHRASES = (
     "tussi kive ho", "tusi kive ho", "tu kive aa", "tu kive ho", "kive ho", "aap kaise ho",
@@ -286,13 +286,13 @@ HOW_ARE_YOU_REPLY = "Main bilkul theek aan. Dass, ajj ki karna?"
 
 # Reused from the first-wake turn: real Whisper hallucinations observed
 # in this project's own live logs during silence/background noise. A
-# transcript that is empty or only one of these is AMBIGUOUS -- NYRA
+# transcript that is empty or only one of these is AMBIGUOUS -- Cyber
 # asks the user to repeat instead of acting on it.
 AMBIGUOUS_TRANSCRIPTS = frozenset({
     "thank you", "thank you very much", "thanks", "yeah", "um", "uh", "pardon", "hmm",
     "huh", "ah", "er", "eh", "music", "silence", "noise", ".", "...",
-    "nyra", "cyber", "maira", "unaira", "myra", "naira",
-    "hey nyra", "hey cyber", "cyber nyra", "nyra cyber", "cyber naira", "naira cyber",
+    "cyber", "saiber", "siber", "syber",
+    "hey cyber",
 })
 
 # Tiny, closed set of small-talk replies handled locally -- no AI
@@ -307,7 +307,7 @@ SMALL_TALK_PHRASES = (
 SMALL_TALK_REPLY = "ਚੰਗਾ ਲੱਗਿਆ ਸੁਣ ਕੇ। ਦੱਸੋ, ਕੀ ਕਰਨਾ ਹੈ?"
 
 AMBIGUOUS_REPLY = "ਮਾਫ਼ ਕਰਨਾ, ਸਮਝ ਨਹੀਂ ਆਈ। ਫਿਰ ਤੋਂ ਕਹਿਣਾ?"
-EXIT_REPLY = "ਚੰਗਾ, ਮੈਂ ਸੁਣਨਾ ਬੰਦ ਕਰ ਦਿੱਤਾ। ਲੋੜ ਪਵੇ ਤਾਂ ਨਾਇਰਾ ਕਹਿ ਦੇਣਾ।"
+EXIT_REPLY = "ਚੰਗਾ, ਮੈਂ ਸੁਣਨਾ ਬੰਦ ਕਰ ਦਿੱਤਾ। ਲੋੜ ਪਵੇ ਤਾਂ ਸਾਈਬਰ ਕਹਿ ਦੇਣਾ।"
 
 # How many turns of short-term context are kept for the provider. Small
 # on purpose: this is conversational working memory, not a transcript
@@ -326,14 +326,14 @@ def _normalize(text: str) -> str:
 
 @dataclass
 class ConversationTurn:
-    role: str  # "user" | "nyra"
+    role: str  # "user" | "cyber"
     text: str
 
 
 @dataclass
 class ConversationSession:
     """
-    Short-term conversational state for ONE active NYRA conversation.
+    Short-term conversational state for ONE active Cyber conversation.
     Holds recent turns and current topic context -- never episode/project
     data, never persistent user memory, never credentials.
     """
@@ -430,7 +430,7 @@ class ConversationSession:
 
         messages: list[dict] = []
         for turn in turns_to_include:
-            role = "assistant" if turn.role in ("nyra", "assistant") else "user"
+            role = "assistant" if turn.role in ("cyber", "assistant") else "user"
             content = turn.text.strip()
             # Do not duplicate current user message if it was already recorded
             if current_clean and role == "user" and content.lower() == current_clean:
@@ -501,7 +501,7 @@ class NullConversationAIProvider(ConversationAIProvider):
 
 class BrainConversationAIProvider(ConversationAIProvider):
     """
-    Phase 2: Multi-Model AI Brain provider for NYRA.
+    Phase 2: Multi-Model AI Brain provider for Cyber.
     Routes generative questions through BrainRouter to Claude, OpenAI, or Gemini.
     """
 
@@ -541,17 +541,17 @@ class BrainConversationAIProvider(ConversationAIProvider):
         for item in history:
             role = getattr(item, "role", "") or (item.get("role", "") if isinstance(item, dict) else "")
             text = getattr(item, "text", "") or (item.get("text", "") or item.get("content", "") if isinstance(item, dict) else "")
-            role = "assistant" if role in ("nyra", "assistant") else "user"
+            role = "assistant" if role in ("cyber", "assistant") else "user"
             text = (text or "").strip()
             if text and text != message.strip():
                 context.append({"role": role, "content": text})
 
-        from app.ai.brain import NYRA_PERSONA
+        from app.ai.brain import CYBER_PERSONA
 
         return self._router.generate(
             prompt=message,
             context=context,
-            system_instruction=NYRA_PERSONA,
+            system_instruction=CYBER_PERSONA,
         )
 
 
@@ -582,7 +582,7 @@ def classify_intent(transcript: str, registry=None) -> ConversationIntent:
     The one place conversation-vs-command is decided.
 
     Order matters and is deliberate:
-      1. EXIT       -- an explicit "bye nyra"-style phrase always wins.
+      1. EXIT       -- an explicit "bye cyber"-style phrase always wins.
       2. AMBIGUOUS  -- empty/known-hallucination transcripts never act.
       3. COMMAND    -- ONLY if the EXISTING registry genuinely matches
                        (app.ai.orchestrator.find_command()); this module
@@ -630,7 +630,7 @@ def classify_response_behavior(
     response_text: str = "",
 ) -> ResponseBehavior:
     """
-    Intelligently decides NYRA's response behavior for an utterance:
+    Intelligently decides Cyber's response behavior for an utterance:
       - ACTION_ONLY: Visual UI actions (open app/window) -> execute and stay silent
       - SHORT_ACK: Hardware/setting adjustments -> execute and short natural ack ("Hanji.", "Okay.", "Done.")
       - FULL_RESPONSE: Factual/informational queries, status queries, confirmation prompts, errors
@@ -743,10 +743,10 @@ def build_fast_local_reply(transcript: str, session: ConversationSession | None 
     if not normalized:
         return None
 
-    # 0. Direct greeting phrases ("sat sri akal", "hello nyra", "good morning", etc.)
+    # 0. Direct greeting phrases ("sat sri akal", "hello cyber", "good morning", etc.)
     if normalized in (
         "sat sri akal", "sat shri akal", "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ",
-        "namaste", "hello nyra", "hi nyra", "hey nyra", "good morning nyra", "good evening nyra",
+        "namaste", "hello cyber", "hi cyber", "hey cyber", "good morning cyber", "good evening cyber",
     ) or any(p in normalized for p in ("sat sri akal", "sat shri akal", "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ")):
         session.active_topic = "greeting"
         return "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ ਮਨਜੋਤ ਜੀ! ਦੱਸੋ ਅੱਜ ਕੀ ਹੁਕਮ ਹੈ?"
@@ -911,7 +911,7 @@ def build_fast_local_reply(transcript: str, session: ConversationSession | None 
 
 def build_conversational_reply(transcript: str, session: ConversationSession | None = None) -> str:
     """
-    Produces NYRA's spoken reply for a CONVERSATION-intent transcript.
+    Produces Cyber's spoken reply for a CONVERSATION-intent transcript.
     Checks deterministic local commands and fast-path local replies first (< 0.01s)
     before falling back to BrainConversationAIProvider (live AI).
     Never raises.
@@ -1022,7 +1022,7 @@ def build_conversational_reply(transcript: str, session: ConversationSession | N
     provider = get_conversation_ai_provider()
     try:
         result = provider.reply(transcript, session.history())
-    except Exception as exc:  # pragma: no cover - provider adapters must never crash NYRA
+    except Exception as exc:  # pragma: no cover - provider adapters must never crash Cyber
         logger.warning("Conversational provider failed: %s", exc)
         return build_local_punjabi_brain_reply(
             transcript,

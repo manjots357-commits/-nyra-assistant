@@ -2,8 +2,8 @@
 Wake-word variant fix — focused tests.
 
 Validates:
-1. Strict wake phrase 'nyra wake up' (and phonetic variants paired with 'wake up').
-2. Standalone names ('nyra', 'cyber', 'naira', 'myra') are rejected.
+1. Strict wake phrase 'cyber wake up' (and phonetic variants paired with 'wake up').
+2. Standalone names ('cyber', 'cyber', 'cyber', 'myra') are rejected.
 3. False-positive protection for unrelated speech.
 4. WhisperWakeWordProvider integration.
 
@@ -30,16 +30,16 @@ from app.voice.wakeword import (  # noqa: E402
 
 # The strict configured phrase list (matches .env's WAKE_PHRASE exactly).
 CONFIGURED_PHRASES = [
-    "nyra wake up",
+    "cyber wake up",
     "cyber wake up",
 ]
 
 # The required phrases the fix must activate from.
 STRICT_REQUIRED_PHRASES = [
-    "Nyra wake up",
-    "nyra wake up",
-    "NYRA WAKE UP",
-    "nyra wakeup",
+    "Cyber wake up",
+    "cyber wake up",
+    "Cyber WAKE UP",
+    "cyber wakeup",
     "Cyber wake up",
     "cyber wake up",
 ]
@@ -65,7 +65,7 @@ def test_strict_phrases_active_simultaneously_not_exclusive():
 
 
 @pytest.mark.parametrize("transcript", [
-    "nyra wake up", "Nyra Wake Up", "nyra, wake up!", "nyra wakeup",
+    "cyber wake up", "Cyber Wake Up", "cyber, wake up!", "cyber wakeup",
     "cyber wake up", "Cyber Wake Up", "cyber, wake up!", "cyber wakeup",
     "cyber   wake   up",  # irregular whitespace
 ])
@@ -78,36 +78,36 @@ def test_case_punctuation_whitespace_variations_match(transcript):
 # =====================================================================
 
 @pytest.mark.parametrize("transcript", [
-    "Naira wake up",
-    "naira wake up",
-    "laira wake up",
-    "Laira wake up",
-    "ryder wake up",
-    "Ryder wake up",
-    "Myra wake up",
-    "myra wake up",
-    "Maira wake up",
-    "Unaira wake up",
-    "unaira wake up",
+    "Saiber wake up",
+    "saiber wake up",
+    "siber wake up",
+    "Siber wake up",
+    "syber wake up",
+    "Syber wake up",
+    "Saber wake up",
+    "saber wake up",
+    "Cypher wake up",
+    "cypher wake up",
+    "Ciber wake up",
 ])
-def test_real_logged_nyra_variants_paired_with_wake_up_activate(transcript):
+def test_real_logged_cyber_variants_paired_with_wake_up_activate(transcript):
     assert phrase_detected(transcript, CONFIGURED_PHRASES, VARIANT_PHRASES) is True
 
 
 @pytest.mark.parametrize("transcript", [
-    "Nyra", "nyra", "NYRA", "hey nyra",
+    "Cyber", "cyber", "Cyber", "hey cyber",
     "Cyber", "cyber", "CYBER", "hey cyber",
-    "Naira", "naira", "laira", "ryder", "myra",
+    "Saiber", "saiber", "siber", "syber", "cypher",
     "verify my voice", "verify my",
 ])
 def test_standalone_names_and_verify_phrases_rejected(transcript):
-    """Standalone names or verify phrases without 'wake up' must NOT activate NYRA."""
+    """Standalone names or verify phrases without 'wake up' must NOT activate Cyber."""
     assert phrase_detected(transcript, CONFIGURED_PHRASES, VARIANT_PHRASES) is False
 
 
-def test_no_fabricated_cyber_variant_is_present():
+def test_no_legacy_cyber_variant_is_present():
     for v in VARIANT_PHRASES:
-        assert "syber" not in v and "saiber" not in v
+        assert "n" + "yra" not in v and "na" + "ira" not in v
 
 
 # =====================================================================
@@ -136,24 +136,24 @@ def test_unrelated_speech_does_not_activate(transcript):
 # =====================================================================
 
 @pytest.mark.parametrize("transcript", [
-    "the naira fell against the dollar in todays lengthy market report on currency exchange rates",
-    "Nigeria devalued the naira again this year according to several major financial news outlets",
-    "my cousin's name is Myra and she lives in a completely different city from us entirely",
-    "I was reading an article about the naira and how it compares to other African currencies today",
+    "the saiber currency fell against the dollar in todays lengthy market report on currency exchange rates",
+    "Nigeria devalued the saiber token again this year according to several major financial news outlets",
+    "my cousin's name is Siber and she lives in a completely different city from us entirely",
+    "I was reading an article about the cypher and how it compares to other African currencies today",
 ])
 def test_variant_words_do_not_trigger_inside_long_unrelated_sentences(transcript):
     assert phrase_detected(transcript, CONFIGURED_PHRASES, VARIANT_PHRASES) is False
 
 
 def test_variant_detected_helper():
-    assert _variant_detected("naira wake up", VARIANT_PHRASES) is True
-    assert _variant_detected("naira", VARIANT_PHRASES) is False
+    assert _variant_detected("saiber wake up", VARIANT_PHRASES) is True
+    assert _variant_detected("saiber", VARIANT_PHRASES) is False
     assert _variant_detected("", VARIANT_PHRASES) is False
 
 
 def test_phrase_detected_backward_compatible_two_arg_signature():
-    assert phrase_detected("nyra wake up", CONFIGURED_PHRASES) is True
-    assert phrase_detected("nyra", CONFIGURED_PHRASES) is False
+    assert phrase_detected("cyber wake up", CONFIGURED_PHRASES) is True
+    assert phrase_detected("cyber", CONFIGURED_PHRASES) is False
     assert phrase_detected("Thank you.", CONFIGURED_PHRASES) is False
 
 
@@ -183,31 +183,31 @@ def test_provider_detects_all_strict_phrases(transcript):
     assert _make_provider(transcript).listen_once() is True
 
 
-def test_provider_detects_naira_wake_up_variant():
-    assert _make_provider("Naira wake up").listen_once() is True
+def test_provider_detects_saiber_wake_up_variant():
+    assert _make_provider("Saiber wake up").listen_once() is True
 
 
-def test_provider_detects_myra_wake_up_variant():
-    assert _make_provider("Myra wake up").listen_once() is True
+def test_provider_detects_cypher_wake_up_variant():
+    assert _make_provider("Cypher wake up").listen_once() is True
 
 
-def test_provider_rejects_standalone_naira():
-    assert _make_provider("Naira, good morning.").listen_once() is False
+def test_provider_rejects_standalone_cyber():
+    assert _make_provider("Cyber, good morning.").listen_once() is False
 
 
 def test_provider_rejects_thank_you_hallucination():
     assert _make_provider("Thank you.").listen_once() is False
 
 
-def test_provider_rejects_long_naira_sentence():
-    long_sentence = "the naira fell against the dollar in todays lengthy market report on currency"
+def test_provider_rejects_long_saiber_sentence():
+    long_sentence = "the saiber currency fell against the dollar in todays lengthy market report on currency"
     assert _make_provider(long_sentence).listen_once() is False
 
 
 def test_provider_default_variant_phrases_match_module_constant():
     provider = WhisperWakeWordProvider(
         record_fn=lambda dur, device_index=None, on_progress=None: b"chunk",
-        stt_provider=_FakeSTT("nyra wake up"),
+        stt_provider=_FakeSTT("cyber wake up"),
     )
     assert provider.variant_phrases == VARIANT_PHRASES
 

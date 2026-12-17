@@ -1,5 +1,5 @@
 """
-NYRA — AI NATIVE SOCIAL MEDIA AGENT TEAM (`app/agents/social_team.py`)
+Cyber — AI NATIVE SOCIAL MEDIA AGENT TEAM (`app/agents/social_team.py`)
 Implements Both:
 1. The official `CLAUDE.md` File-System Architecture inside `data/social_team/`:
    - `CLAUDE.md` & `README.md`
@@ -211,7 +211,7 @@ DEFAULT_OWNER_FILES: dict[str, str] = {
 
 ## Mandatory Voice Rules
 1. Hook in the first 3 seconds with a sharp visual or contrarian insight.
-2. Speak like an engineer who builds real systems (NYRA, autonomous agents, high-converting US B2B funnels).
+2. Speak like an engineer who builds real systems (Cyber, autonomous agents, high-converting US B2B funnels).
 3. Keep paragraphs tight and actionable.
 
 ## Banned Words & Phrases (Voice Check Fails Immediately If Present)
@@ -250,7 +250,7 @@ Any proposed spend exceeding `$50.00` daily or `$350.00` campaign cap must be fl
   1. Gen-Z & Millennial AI builders, creators, and tech enthusiasts following the Cyber Singh sci-fi universe.
   2. US B2B founders and marketing leaders seeking high-converting web funnels and autonomous AI agent teams.
 - **Key Proof Points:**
-  - Built NYRA: local-first bilingual holographic AI laptop agent with once-per-boot voice biometrics.
+  - Built Cyber: local-first bilingual holographic AI laptop agent with once-per-boot voice biometrics.
   - Built the 9-Agent AI Social Media Team operating on transparent markdown files (`CLAUDE.md`).
 """,
 }

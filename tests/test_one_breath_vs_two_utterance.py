@@ -1,7 +1,7 @@
 """
 Focused tests for the URGENT diagnostic's Area B: wake word + command in
 ONE continuous utterance must work, and the original two-utterance flow
-("NYRA" [pause] "How are you?") must keep working too -- neither one
+("Cyber" [pause] "How are you?") must keep working too -- neither one
 regresses the other.
 
 app.voice.wake_service.extract_trailing_text() (already implemented)
@@ -30,7 +30,7 @@ from app.voice.wake_service import extract_trailing_text, run_wake_loop_iteratio
 # =====================================================================
 
 def test_exact_reported_one_breath_utterance_extracts_the_command():
-    trailing = extract_trailing_text("NYRA, you have a big problem this time")
+    trailing = extract_trailing_text("Cyber, you have a big problem this time")
     assert trailing == "you have a big problem this time"
 
 
@@ -45,8 +45,8 @@ def test_exact_reported_one_breath_utterance_with_cyber():
 # =====================================================================
 
 def test_bare_wake_word_alone_extracts_nothing():
-    assert extract_trailing_text("NYRA") is None
-    assert extract_trailing_text("NYRA.") is None
+    assert extract_trailing_text("Cyber") is None
+    assert extract_trailing_text("Cyber.") is None
     assert extract_trailing_text("Cyber") is None
 
 
@@ -72,7 +72,7 @@ def test_one_breath_utterance_skips_fresh_recording_and_uses_trailing_text():
     def fake_run_test(device_index=None, **kwargs):
         fresh_recording_calls.append(kwargs.get("stt_provider"))
 
-    provider = FakeProviderWithTranscript("NYRA, you have a big problem this time")
+    provider = FakeProviderWithTranscript("Cyber, you have a big problem this time")
     result = run_wake_loop_iteration(provider, run_test_fn=fake_run_test)
 
     assert result is True
@@ -93,19 +93,19 @@ def test_bare_wake_word_opens_a_genuinely_fresh_recording():
     def fake_run_test(device_index=None, **kwargs):
         calls.append(kwargs)
 
-    provider = FakeProviderWithTranscript("NYRA")
+    provider = FakeProviderWithTranscript("Cyber")
     result = run_wake_loop_iteration(provider, run_test_fn=fake_run_test)
 
     assert result is True
     assert len(calls) == 1
     # No trailing-text stub was injected -- the normal, unmodified path
     # (a real new recording) runs, exactly as it always did for the
-    # two-utterance flow ("NYRA" [pause] "How are you?").
+    # two-utterance flow ("Cyber" [pause] "How are you?").
     assert "stt_provider" not in calls[0]
 
 
 def test_two_utterance_flow_second_utterance_still_reaches_command_pipeline():
-    """"NYRA" (wake, no trailing speech) then, separately, "How are you?"
+    """"Cyber" (wake, no trailing speech) then, separately, "How are you?"
     spoken into the fresh recording that opens -- proves the SECOND
     utterance is still captured and handed to the pipeline normally."""
     captured_transcript = {}
@@ -119,7 +119,7 @@ def test_two_utterance_flow_second_utterance_still_reaches_command_pipeline():
         stt = kwargs.get("stt_provider") or _HowAreYouSTT()
         captured_transcript["text"] = stt.transcribe(None)
 
-    provider = FakeProviderWithTranscript("NYRA")
+    provider = FakeProviderWithTranscript("Cyber")
     run_wake_loop_iteration(provider, run_test_fn=fake_run_test)
 
     assert captured_transcript["text"] == "How are you?"
@@ -127,7 +127,7 @@ def test_two_utterance_flow_second_utterance_still_reaches_command_pipeline():
 
 # =====================================================================
 # Trailing-text extraction must not misfire on ordinary speech that
-# merely contains "nyra"/"cyber" as a substring deep in a sentence
+# merely contains "cyber"/"cyber" as a substring deep in a sentence
 # =====================================================================
 
 def test_extraction_only_anchors_on_an_actual_wake_phrase_match():

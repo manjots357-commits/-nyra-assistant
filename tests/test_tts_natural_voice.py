@@ -150,7 +150,8 @@ def test_humanize_keeps_existing_terminal_punctuation(terminator):
     "raw,expected",
     [
         ("Okay opening Chrome", "Okay, opening Chrome."),
-        ("Sure launching VS Code", "Sure, launching VS Code."),
+        # "VS Code" is respelled "V S Code" so the voice never says "versus".
+        ("Sure launching VS Code", "Sure, launching V S Code."),
         ("Done closing the browser", "Done, closing the browser."),
         ("Sorry I didn't catch that", "Sorry, I didn't catch that."),
     ],

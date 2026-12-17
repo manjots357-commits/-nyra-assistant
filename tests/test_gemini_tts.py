@@ -1,10 +1,10 @@
 """
-Gemini TTS (TTS_PROVIDER=gemini): NYRA's natural Punjabi voice.
+Gemini TTS (TTS_PROVIDER=gemini): Cyber's natural Punjabi voice.
 
 Edge TTS has no Punjabi voice. Gemini TTS samples (Kore / Aoede) were
 generated on the real laptop on 2026-09-25 with gemini-3.8-flash-tts;
 the same request shape is used here. Any Gemini failure must fall back
-to the existing Edge chain so NYRA never goes silent.
+to the existing Edge chain so Cyber never goes silent.
 """
 from __future__ import annotations
 

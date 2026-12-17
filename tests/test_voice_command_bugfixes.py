@@ -1,6 +1,6 @@
-"""Targeted regression tests for the 3 NYRA voice-command bug fixes:
+"""Targeted regression tests for the 3 Cyber voice-command bug fixes:
 
-1. No "Cyber" hallucination in STT prompts + wake words ("NYRA"/"Cyber") are
+1. No "Cyber" hallucination in STT prompts + wake words ("Cyber"/"Cyber") are
    never treated as YouTube search queries (open https://www.youtube.com/ instead).
 2. STT normalization ("versus code" / "vs code" -> "VS Code") and Windows
    VS Code executable path resolution (%LOCALAPPDATA%, Program Files, PATH).
@@ -33,22 +33,22 @@ from app.windows import launcher
 # 1. Remove "Cyber" Hallucination from STT & YouTube wake-word guard
 # ---------------------------------------------------------------------------
 
-def test_stt_prompts_have_no_cyber_and_keep_nyra():
+def test_stt_prompts_name_cyber_cleanly():
     for prompt_name, prompt in (
         ("GEMINI_STT_PROMPT", stt_mod.GEMINI_STT_PROMPT),
         ("COMMAND_STT_PROMPT", stt_mod.COMMAND_STT_PROMPT),
     ):
-        assert "NYRA" in prompt, f"{prompt_name} must name NYRA"
-        assert "cyber" not in prompt.lower(), f"{prompt_name} must not mention Cyber"
+        assert "Cyber" in prompt, f"{prompt_name} must name Cyber"
+        assert ("n" + "yra") not in prompt.lower(), f"{prompt_name} must not mention legacy assistant name"
     assert "ONLY" in stt_mod.GEMINI_STT_PROMPT
 
 
 @pytest.mark.parametrize("phrase", [
-    "NYRA YouTube kholo",
-    "NYRA YouTube open karo",
-    "NYRA YouTube open kar do",
+    "Cyber YouTube kholo",
     "Cyber YouTube open karo",
-    "Cyber NYRA, YouTube kholo",
+    "Cyber YouTube open kar do",
+    "Cyber YouTube open karo",
+    "Hey Cyber, YouTube kholo",
     "open YouTube",
 ])
 def test_youtube_open_phrases_route_to_open_youtube_not_search(phrase):
@@ -58,13 +58,13 @@ def test_youtube_open_phrases_route_to_open_youtube_not_search(phrase):
 
 
 @pytest.mark.parametrize("raw,expected", [
-    ("nyra", ""),
-    ("NYRA", ""),
     ("cyber", ""),
     ("Cyber", ""),
-    ("cyber nyra", ""),
-    ("hey nyra", ""),
-    ("nyra cyber singh", "cyber singh"),
+    ("cyber", ""),
+    ("Cyber", ""),
+    ("hey cyber", ""),
+    ("saiber", ""),
+    ("cyber cyber singh", "cyber singh"),
     ("cyber singh episode", "cyber singh episode"),
     ("cyber punjabi songs", "punjabi songs"),
 ])
@@ -74,10 +74,10 @@ def test_clean_spoken_query_strips_bare_wake_words_but_keeps_cyber_singh(raw, ex
 
 @pytest.mark.parametrize("phrase", [
     "youtube search cyber",
-    "youtube search nyra",
-    "youtube search cyber nyra",
+    "youtube search cyber",
+    "youtube search hey cyber",
     "cyber youtube te search karo",
-    "nyra youtube te chalaa",
+    "cyber youtube te chalaa",
 ])
 def test_commands_youtube_search_with_only_wake_word_opens_homepage(phrase):
     opened_home = []
@@ -110,7 +110,7 @@ def test_commands_youtube_search_keeps_real_cyber_singh_query():
         def __getattr__(self, name):
             return lambda *a, **k: None
 
-    res = execute_command("NYRA YouTube te Cyber Singh search karo", context=_Ctx(), use_agent=False)
+    res = execute_command("Cyber YouTube te Cyber Singh search karo", context=_Ctx(), use_agent=False)
     assert res.ok
     assert len(opened_urls) == 1
     parsed = urlparse(opened_urls[0])
@@ -120,12 +120,12 @@ def test_commands_youtube_search_keeps_real_cyber_singh_query():
 
 @pytest.mark.parametrize("action,target", [
     ("youtube_search", "Cyber"),
-    ("youtube_search", "NYRA"),
-    ("youtube_search", "Cyber NYRA"),
+    ("youtube_search", "Cyber"),
+    ("youtube_search", "Hey Cyber"),
     ("youtube_search", "YouTube"),
     ("youtube_play", "Cyber"),
     ("open_website", "Cyber YouTube"),
-    ("open_website", "NYRA YouTube"),
+    ("open_website", "Cyber YouTube"),
 ])
 def test_gemini_agent_browser_control_never_searches_wake_word_on_youtube(monkeypatch, action, target):
     urls = []
@@ -138,7 +138,7 @@ def test_gemini_agent_browser_control_never_searches_wake_word_on_youtube(monkey
 def test_gemini_agent_browser_control_keeps_real_cyber_singh_search(monkeypatch):
     urls = []
     monkeypatch.setattr(launcher, "open_url", lambda u: urls.append(u))
-    res = ga.browser_control("youtube_search", "NYRA Cyber Singh")
+    res = ga.browser_control("youtube_search", "Cyber Cyber Singh")
     assert res["ok"]
     assert urls == ["https://www.youtube.com/results?search_query=Cyber+Singh"]
 
@@ -156,17 +156,17 @@ def test_gemini_agent_strips_wake_prefix_and_ignores_bare_wake_words():
             )
 
     client = pytypes.SimpleNamespace(models=_Models())
-    assert ga.run_agent("NYRA", client=client, models=["gemini-3.5-flash-lite"]) is None
-    assert ga.run_agent("Cyber NYRA", client=client, models=["gemini-3.5-flash-lite"]) is None
+    assert ga.run_agent("Cyber", client=client, models=["gemini-3.5-flash-lite"]) is None
+    assert ga.run_agent("Hey Cyber", client=client, models=["gemini-3.5-flash-lite"]) is None
     assert calls == []
 
-    ga.run_agent("Cyber NYRA, YouTube kholo", client=client, models=["gemini-3.5-flash-lite"])
+    ga.run_agent("Hey Cyber, YouTube kholo", client=client, models=["gemini-3.5-flash-lite"])
     assert calls == [("gemini-3.5-flash-lite", "YouTube kholo")]
 
 
-def test_bare_cyber_nyra_is_ambiguous_not_conversation():
-    assert classify_intent("Cyber NYRA") is ConversationIntent.AMBIGUOUS
-    assert classify_intent("NYRA Cyber") is ConversationIntent.AMBIGUOUS
+def test_bare_cyber_cyber_is_ambiguous_not_conversation():
+    assert classify_intent("Cyber") is ConversationIntent.AMBIGUOUS
+    assert classify_intent("Hey Cyber") is ConversationIntent.AMBIGUOUS
 
 
 def test_os_router_never_rewrites_wake_word_as_youtube_search(monkeypatch):
@@ -181,7 +181,7 @@ def test_os_router_never_rewrites_wake_word_as_youtube_search(monkeypatch):
 
 @pytest.mark.parametrize("raw,expected", [
     ("versus code kholo", "VS Code kholo"),
-    ("NYRA open versus code", "NYRA open VS Code"),
+    ("Cyber open versus code", "Cyber open VS Code"),
     ("open vs code", "open VS Code"),
     ("v.s. code open karo", "VS Code open karo"),
     ("v s code khol de", "VS Code khol de"),
@@ -199,17 +199,17 @@ def test_gemini_stt_normalizes_versus_code_output(mock_client_cls):
     client.post.return_value = pytypes.SimpleNamespace(
         status_code=200,
         text="",
-        json=lambda: {"candidates": [{"content": {"parts": [{"text": "NYRA versus code kholo"}]}}]},
+        json=lambda: {"candidates": [{"content": {"parts": [{"text": "Cyber versus code kholo"}]}}]},
     )
     stt = stt_mod.GeminiSTT(api_key="k", model="gemini-3.5-flash-lite")
     t = np.arange(16000) / 16000.0
     speech = (0.1 * np.sin(2 * np.pi * 220 * t)).astype("float32")
-    assert stt.transcribe(speech) == "NYRA VS Code kholo"
+    assert stt.transcribe(speech) == "Cyber VS Code kholo"
 
 
 @pytest.mark.parametrize("phrase", [
     "versus code kholo",
-    "NYRA open versus code",
+    "Cyber open versus code",
     "v.s. code open karo",
     "VS Code open kar do",
     "open vs code",
@@ -284,7 +284,7 @@ def test_gemini_agent_open_versus_code_uses_resolved_vscode(monkeypatch, tmp_pat
 
 def test_default_models_are_3_5_flash_lite_with_3_8_flash_fallback(monkeypatch):
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
-    monkeypatch.delenv("NYRA_AGENT_MODEL", raising=False)
+    monkeypatch.delenv("CYBER_AGENT_MODEL", raising=False)
     assert Settings().gemini_model == "gemini-3.5-flash-lite"
     assert ga.DEFAULT_AGENT_MODEL == "gemini-3.5-flash-lite"
     assert ga.FALLBACK_AGENT_MODELS == ("gemini-3.8-flash",)
@@ -313,8 +313,8 @@ def test_gemini_agent_falls_back_from_3_5_flash_lite_to_3_8_flash(monkeypatch):
                 candidates=[pytypes.SimpleNamespace(content=content)],
             )
 
-    monkeypatch.delenv("NYRA_AGENT_MODEL", raising=False)
-    reply = ga.run_agent("NYRA YouTube kholo", client=pytypes.SimpleNamespace(models=_Models()))
+    monkeypatch.delenv("CYBER_AGENT_MODEL", raising=False)
+    reply = ga.run_agent("Cyber YouTube kholo", client=pytypes.SimpleNamespace(models=_Models()))
     assert reply is not None and reply.ok
     assert tried == ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
     ga._model_cooldown.clear()

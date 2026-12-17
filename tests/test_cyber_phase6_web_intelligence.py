@@ -1,5 +1,5 @@
 """
-NYRA Phase 6: Universal Knowledge + Web Intelligence Test Suite.
+Cyber Phase 6: Universal Knowledge + Web Intelligence Test Suite.
 
 Verifies:
 1. Knowledge intent classification (6 distinct intents).
@@ -104,8 +104,8 @@ def test_determine_research_depth():
 # =====================================================================
 
 def test_generate_search_query_strips_filler():
-    q = generate_search_query("Nyra please research quantum computing for me")
-    assert "nyra" not in q.lower()
+    q = generate_search_query("Cyber please research quantum computing for me")
+    assert "cyber" not in q.lower()
     assert "please" not in q.lower()
     assert "quantum computing" in q
 

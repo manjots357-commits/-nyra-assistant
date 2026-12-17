@@ -1,5 +1,5 @@
 """
-NYRA voice lock -- save Manjot's voice print (run: enroll_my_voice.bat).
+Cyber voice lock -- save Manjot's voice print (run: enroll_my_voice.bat).
 
 Records the lines in app.voice.speaker_verify.ENROLL_LINES, saves the
 averaged voice print to data/voice_profile.json (numbers only -- no audio
@@ -47,7 +47,7 @@ def main() -> int:
     )
 
     print("=" * 60)
-    print(" NYRA voice lock - apni awaaz save karo")
+    print(" Cyber voice lock - apni awaaz save karo")
     print("=" * 60)
     _log([f"[START] {datetime.now().isoformat(timespec='seconds')}"])
     device = resolve_device_index(interactive=False)
@@ -89,7 +89,7 @@ def main() -> int:
     print(f"\nAwaaz save ho gayi: {path}")
     _log([f"[SAVED] {path} samples={profile['samples']} self_scores={profile['self_scores']}"])
 
-    own = verifier.verify(_record("\nTEST 1: Enter dabao te bolo:  NYRA wake up and verify my voice\n",
+    own = verifier.verify(_record("\nTEST 1: Enter dabao te bolo:  Cyber wake up and verify my voice\n",
                                   device, record_audio, VoiceError))
     print(f"  Tuhadi awaaz: status={own.status} score={own.score}")
     _log([f"[TEST own] status={own.status} score={own.score}"])
@@ -110,7 +110,7 @@ def main() -> int:
     print(" DONE. Hun .env file vich eh 2 lines rakho:")
     print("   SPEAKER_VERIFY_ENABLED=true")
     print(f"   SPEAKER_VERIFY_THRESHOLD={suggestion}")
-    print(" Fir NYRA restart karo te bolo: NYRA wake up and verify my voice")
+    print(" Fir Cyber restart karo te bolo: Cyber wake up and verify my voice")
     print("=" * 60)
     return 0
 
