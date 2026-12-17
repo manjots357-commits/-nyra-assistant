@@ -185,12 +185,12 @@ def test_orb_colour_follows_real_backend_state_only():
 
     html = (Path(__file__).resolve().parents[1] / "app" / "dashboard" / "static" / "cyber.html").read_text(encoding="utf-8")
     script = html.split("<script>")[1].split("</script>")[0]
-    assert 'id="reactorOrb"' in html
-    assert "Orb.setMood(Orb.moodFor(state, data.not_understood === true))" in script
-    assert 'if (state === "LISTENING") return "listen";' in script
-    assert 'if (state === "SPEAKING") return "speak";' in script
-    assert 'if (state === "ERROR") return "error";' in script
+    assert 'class="hood"' in html
+    assert "const m = modeFor(d); if (m !== mode) UI.setMode(m);" in script
+    assert "if (s === 'LISTENING') return 'listening';" in script
+    assert "if (s === 'SPEAKING') return 'speaking';" in script
+    assert "[data-mode=speaking] .hood" in html and "[data-mode=listening] .hood" in html
     assert "Math.random" not in script
-    assert "body.hidden-tab" in html  # paused when the tab is hidden
+    assert "document.hidden" in script  # polling paused when the tab is hidden
 
 

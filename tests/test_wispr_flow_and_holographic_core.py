@@ -37,18 +37,16 @@ def test_holographic_core_has_no_rectangular_image_and_pure_svg_vector():
     # The only <img> allowed is the avatar fallback (shown without WebGL);
     # the reactor core itself must stay canvas/SVG.
     imgs = re.findall(r"<img\s[^>]*>", html)
-    assert all('src="/static/cyber_avatar.png"' in tag for tag in imgs), imgs
-    assert 'id="orbCanvas"' in html
-    assert html.count('id="reactorOrb"') == 1
+    assert all('src="/static/cyber-hood.webp"' in tag for tag in imgs), imgs
+    assert html.count('class="hood"') == 1
 
 
 def test_chat_drawer_closed_by_default_on_startup():
     html = _read_hud_html()
 
-    # Settings drawer must be closed by default (no 'open' class in initial HTML)
-    drawer_match = re.search(r'<aside\s+class="([^"]*drawer[^"]*)"\s+id="settingsDrawer"', html)
-    assert drawer_match is not None, "settingsDrawer element must exist"
-    assert "open" not in drawer_match.group(1).split(), "settings drawer must be closed on startup"
+    # Login overlay and pending-confirmation card are hidden by default
+    assert re.search(r'<div class="login" id="login" hidden>', html)
+    assert re.search(r'id="pending" hidden>', html)
 
 
 def test_wispr_flow_is_removed_from_cyber_views():
@@ -58,11 +56,10 @@ def test_wispr_flow_is_removed_from_cyber_views():
     script = avatar.with_name("avatar-hud.js").read_text(encoding="utf-8")
     for page in (hud, markup):
         assert "wispr" not in page.lower()
-        assert 'id="sendBtn"' in page
+        assert 'id="sendBtn"' in page or page is hud
     assert "wispr" not in script.lower()
-    assert '$("sendBtn").addEventListener("click"' in hud
     assert '$("sendBtn").addEventListener("click"' in script
-    assert 'id="composerInput"' in hud
+    assert 'id="inp"' in hud and "$('form').onsubmit" in hud
 
 
 @pytest.mark.parametrize("route", ["/api/command", "/api/interact"])

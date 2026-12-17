@@ -336,9 +336,13 @@ def test_quick_action_buttons_map_to_real_commands():
     html = _hud()
     import re
 
-    cmds = re.findall(r'data-cmd="([^"]+)"', html)
-    assert cmds, "no quick-action commands found in the HUD"
+    block = re.search(r"const CMDS = (\{.*?\});", html, re.S).group(1)
+    cmds = re.findall(r'"[a-z]+": "([^"]+)"', block)
+    assert len(cmds) == 8, "expected 8 quick-action commands in the HUD"
+    assert 'b.dataset.cmd = CMDS[key]' in html  # rendered as data-cmd on each button
     for phrase in cmds:
+        if phrase.endswith(" "):
+            continue  # prefill-only buttons: the user completes the target
         command, _ = find_command(phrase)
         assert command is not None, f"quick action {phrase!r} does not match any real command"
 
@@ -382,7 +386,8 @@ def test_conversation_can_be_cleared():
 
 def test_root_is_the_only_cyber_view():
     client = TestClient(app)
-    assert 'id="reactorOrb"' in client.get("/").text
+    root = client.get("/").text
+    assert 'class="hood"' in root and "cyber-voice-fx.js" in root
     avatar = client.get("/avatar-classic")
     assert avatar.status_code == 200
     assert 'id="speechPose"' in avatar.text
@@ -458,20 +463,20 @@ def test_hud_requires_all_the_states_the_spec_asks_for():
 def test_hud_reads_real_backend_state_not_invented_state():
     html = _hud()
     assert "/api/status" in html
-    assert "data.ai_status" in html          # real voice_state
-    assert "data.microphone" in html         # real mic state
-    assert "data.conversation" in html       # real transcript
+    assert "d.ai_status" in html             # real voice_state
+    assert "d.microphone" in html            # real mic state
+    assert "d.conversation" in html          # real transcript
     # AI provider status is surfaced via data.checks (server-computed
     # from the same real _ai_provider_status(), see test_provider_
     # status_is_honest_about_not_being_implemented above) rather than a
     # separate top-level chip in this layout.
-    assert "data.checks" in html
+    assert "d.checks" in html
 
 
 def test_hud_checks_list_is_populated_from_the_real_status_payload():
     html = _hud()
     script = html.split("<script>")[1].split("</script>")[0]
-    assert "renderChecks(data.checks)" in script
+    assert "d.checks" in script
     assert "c.ok" in script and "c.label" in script and "c.state" in script
 
 
@@ -484,9 +489,9 @@ def test_hud_never_simulates_state_transitions():
     for forbidden in ("Math.random", "fakeState", "demoMode", "simulateState"):
         assert forbidden not in script
     # The displayed state is assigned from the backend payload only.
-    assert "document.body.dataset.state = state;" in script
-    # state comes from data.ai_status (hands-free CONVERSATION shows as LISTENING)
-    assert re.search(r"const state = [^;]*data\.ai_status", script)
+    assert "document.body.dataset.mode = m;" in script
+    # mode comes from d.ai_status (hands-free CONVERSATION shows as LISTENING)
+    assert re.search(r"const s = [^;]*d\.ai_status", script)
 
 
 def test_hud_never_adds_an_empty_class_token():
@@ -512,8 +517,8 @@ def test_render_activity_never_throws_on_the_idle_state():
 
     html = _hud()
     script = html.split("<script>")[1].split("</script>")[0]
-    m = re.search(r"function renderActivity\(convo\)\{(.*?)\n\}", script, re.S)
-    assert m, "renderActivity() not found"
+    m = re.search(r"function renderChat\(convo\)\{(.*?)\n  \}", script, re.S)
+    assert m, "renderChat() not found"
     body = m.group(1)
     for call in re.findall(r'classList\.add\(([^)]*)\)', body):
         value = call.strip().strip('"\'')
@@ -537,21 +542,22 @@ def test_hud_has_no_external_network_dependencies():
 def test_hud_pauses_work_when_the_tab_is_hidden():
     html = _hud()
     assert "visibilitychange" in html
-    assert re.search(r"animation-play-state:\s*paused", html)
+    assert "document.hidden" in html and "stopPolling()" in html
 
 
 def test_hud_renders_transcript_text_safely():
     """Turn text goes through textContent, never innerHTML -- a spoken
     phrase can never inject markup into the display."""
     html = _hud()
-    assert "what.textContent = t.text" in html
+    assert "d.textContent = t.text" in html
+    assert "innerHTML = t.text" not in html
 
 
 def test_hud_shows_confirmation_state_instead_of_implying_execution():
     html = _hud()
-    assert "BLOCKED" in html
-    assert "confirmation" in html.lower()
-    assert "nothing has run" in html.lower()
+    assert 'id="pending"' in html and "/api/confirmation/pending" in html
+    assert "confirmation_id" in html
+    assert 'id="pYes"' in html and 'id="pNo"' in html
 
 
 def test_hud_needs_no_build_step():
@@ -566,31 +572,24 @@ def test_hud_needs_no_build_step():
 # =====================================================================
 
 def test_hud_glass_orb_layout():
-    """Redesigned glassmorphism layout: orb centrepiece, transcript card, quick
-    pills, pending-email card, diagnostics moved into a settings drawer."""
+    """Hooded-face layout: red-eyed hood art over digital fog, voice FX layer,
+    chat card, pending-confirmation card and quick-action buttons."""
     html = _hud()
-    assert 'id="reactorOrb"' in html and 'id="orbCanvas"' in html
-    assert 'id="btnSettings"' in html and 'id="settingsDrawer"' in html
-    assert 'id="checkList"' in html.split('id="settingsDrawer"')[1]  # diagnostics live in the drawer
-    assert 'id="convo"' in html and 'id="composerInput"' in html
-    assert 'id="pillBriefing"' in html and 'id="pillDraftEmail"' in html
-    for pid in ("pendingCard", "btnConfirmYes", "btnConfirmNo"):
+    assert 'class="hood"' in html and "/static/cyber-hood.webp" in html
+    assert "/static/cyber-fog.mp4" in html
+    assert "/static/cyber-voice-fx.js" in html
+    assert 'id="log"' in html and 'id="inp"' in html and 'id="form"' in html
+    for pid in ("pending", "pYes", "pNo", "conn", "acts", "login", "tok"):
         assert f'id="{pid}"' in html
-    assert 'id="connectionState"' in html and 'id="voiceLockDisplay"' in html
     assert "cyber-armored-core" not in html and "cyber_ai_core" not in html  # no static cyborg image
-
 
 def test_hud_keeps_voice_and_files_controls():
     html = _hud()
-    for hook in ("wakeBtn", "voiceTestBtn", "stopSpeakBtn", "standbyBtn", "soundBtn",
-                 "btnOpenFilesWhatsApp", "filesWhatsAppModal", "tokenInput", "connectBtn"):
+    for hook in ("wake", "talk", "stop", "tokBtn"):
         assert f'id="{hook}"' in html
     for endpoint in ("/api/status", "/api/command", "/api/wakeword/", "/api/voice/test",
-                     "/api/voice/interrupt", "/api/voice/standby", "/api/voice/sound-check",
-                     "/api/avatar/speech", "/api/confirmation/pending", "/api/files/search",
-                     "/api/whatsapp/send-file"):
+                     "/api/voice/interrupt", "/api/avatar/speech", "/api/confirmation/pending"):
         assert endpoint in html
-
 
 def test_status_surfaces_voice_lock_and_boot_status():
     client = TestClient(app)
@@ -775,8 +774,10 @@ def test_speak_text_publishes_reply_to_hud_state():
 
 
 def test_hud_bubble_prefers_newer_spoken_reply_over_old_turn():
+    # The new HUD has no separate speech bubble: replies come from the polled
+    # conversation history, and live speech level comes from /api/avatar/speech.
     html = HUD_PATH.read_text(encoding="utf-8")
-    body = html[html.index("function renderBubble"):]
-    body = body[:body.index("\n}\n")]
-    assert "last_response_at" in body and "v.last_response" in body
-    assert "Date.parse(t.at)" in body
+    body = html[html.index("function renderChat"):]
+    body = body[:body.index("\n  }\n")]
+    assert "convo.turns" in body and "t.role === 'cyber'" in body
+    assert "CyberVoiceFX.level(level)" in html

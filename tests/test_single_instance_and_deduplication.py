@@ -178,9 +178,9 @@ def test_hud_html_has_no_duplicate_elements_or_overlapping_cores():
     assert hud_path.is_file(), "cyber.html must exist in static dir"
     content = hud_path.read_text(encoding="utf-8")
 
-    # Exactly ONE orb container and ONE canvas; no static core artwork
-    assert content.count('id="reactorOrb"') == 1
-    assert content.count('id="orbCanvas"') == 1
+    # Exactly ONE hood face and ONE actions container; no static core artwork
+    assert content.count('class="hood"') == 1
+    assert content.count('id="acts"') == 1
     assert "cyber_ai_core" not in content and "cyber-armored-core" not in content
 
     # Zero duplicate element IDs

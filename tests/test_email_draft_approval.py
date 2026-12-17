@@ -91,7 +91,7 @@ def test_pending_endpoint_shows_draft_then_clears_after_no(_clean):
 def test_cyber_glass_page_served():
     client, _ = _client()
     r = client.get("/")
-    assert r.status_code == 200 and client.get("/cyber").status_code == 200 and 'id="reactorOrb"' in r.text
+    assert r.status_code == 200 and client.get("/cyber").status_code == 200 and 'class="hood"' in r.text
 
 
 # ---- voice send flow: a pending draft wins over every other route ----
